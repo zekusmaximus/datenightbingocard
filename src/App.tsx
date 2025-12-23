@@ -8,6 +8,7 @@ import IdeaDetail from "./pages/IdeaDetail";
 import Settings from "./pages/Settings";
 import MemoryBook from "./pages/MemoryBook";
 import NotFound from "./pages/NotFound";
+import { PWAPrompt } from "./components/PWAPrompt";
 
 const queryClient = new QueryClient();
 
@@ -24,6 +25,7 @@ const App = () => (
           <Route path="/memory-book" element={<MemoryBook />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        <PWAPrompt />
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
