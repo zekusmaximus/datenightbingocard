@@ -1,21 +1,75 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Download, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useBoardStore } from '@/stores/boardStore';
 import { toast } from 'sonner';
+import { pdf } from '@react-pdf/renderer';
+import { MemoryBookPDF } from '@/components/pdf/MemoryBookPDF';
+import { supabase } from '@/integrations/supabase/client';
 
 export default function MemoryBook() {
   const navigate = useNavigate();
   const { board, squares, photos } = useBoardStore();
+  const [isGenerating, setIsGenerating] = useState(false);
 
   const completedSquares = squares
     .filter((s) => s.status === 'completed')
     .sort((a, b) => (a.completed_at || '').localeCompare(b.completed_at || ''));
 
   const handleDownload = async () => {
-    toast.info('PDF generation coming soon!', {
-      description: 'This feature uses @react-pdf/renderer for keepsake-quality exports.',
-    });
+    if (!board || completedSquares.length === 0) return;
+
+    setIsGenerating(true);
+    try {
+      // Fetch actual photo URLs for the PDF
+      const photoUrls: { square_id: string; url: string }[] = [];
+      
+      for (const photo of photos) {
+        const completedSquare = completedSquares.find(s => s.id === photo.square_id);
+        if (completedSquare) {
+          const { data } = await supabase.storage
+            .from('date_bingo_photos')
+            .createSignedUrl(photo.storage_path, 3600); // 1 hour expiry
+          
+          if (data?.signedUrl) {
+            photoUrls.push({
+              square_id: photo.square_id,
+              url: data.signedUrl,
+            });
+          }
+        }
+      }
+
+      const blob = await pdf(
+        <MemoryBookPDF
+          board={board}
+          completedSquares={completedSquares}
+          photos={photoUrls}
+        />
+      ).toBlob();
+
+      // Create download link
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${board.board_title.replace(/\s+/g, '-')}-Memory-Book.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      toast.success('Memory Book downloaded!', {
+        description: 'Your keepsake PDF has been saved.',
+      });
+    } catch (error) {
+      console.error('PDF generation error:', error);
+      toast.error('Failed to generate PDF', {
+        description: 'Please try again.',
+      });
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   if (!board) return null;
@@ -37,7 +91,7 @@ export default function MemoryBook() {
         ) : (
           <div className="space-y-6">
             <div className="text-center py-8 border-b border-border">
-              <h2 className="font-display text-3xl font-bold">{board.board_title}</h2>
+              <h2 className="font-display text-3xl font-bold text-primary">{board.board_title}</h2>
               <p className="text-muted-foreground mt-2">{board.person_a} & {board.person_b} • {board.year}</p>
               <p className="text-sm text-muted-foreground mt-1">{completedSquares.length} completed dates</p>
             </div>
@@ -45,25 +99,41 @@ export default function MemoryBook() {
             {completedSquares.map((square) => {
               const squarePhotos = photos.filter((p) => p.square_id === square.id);
               return (
-                <div key={square.id} className="border border-border rounded-lg p-4 space-y-3">
+                <div key={square.id} className="border border-border rounded-lg p-4 space-y-3 bg-card">
                   <div>
-                    <h3 className="font-display text-xl font-semibold">{square.title}</h3>
-                    <p className="text-sm text-muted-foreground">{square.completed_at}</p>
+                    <h3 className="font-display text-xl font-semibold text-primary">{square.title}</h3>
+                    <p className="text-sm text-muted-foreground">
+                      {square.completed_at && new Date(square.completed_at).toLocaleDateString('en-US', {
+                        weekday: 'long',
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                      })}
+                    </p>
                   </div>
                   {square.teaser && <p className="text-muted-foreground italic">{square.teaser}</p>}
                   {square.description && <p className="text-sm">{square.description}</p>}
                   {square.date_notes && (
-                    <div className="bg-muted/50 rounded p-3">
+                    <div className="bg-muted/50 rounded-lg p-3">
+                      <p className="text-xs font-medium text-primary mb-1">Notes from the Date</p>
                       <p className="text-sm">{square.date_notes}</p>
                     </div>
                   )}
                   {square.vibe_rating && (
-                    <p className="text-sm">Vibe: {'❤️'.repeat(square.vibe_rating)}</p>
+                    <p className="text-sm">
+                      <span className="text-muted-foreground">Vibe: </span>
+                      <span className="text-accent">{'❤️'.repeat(square.vibe_rating)}</span>
+                    </p>
                   )}
                   {squarePhotos.length > 0 && (
                     <div className="grid grid-cols-3 gap-2">
                       {squarePhotos.map((photo) => (
-                        <img key={photo.id} src={photo.url} alt="" className="rounded aspect-square object-cover" />
+                        <img 
+                          key={photo.id} 
+                          src={photo.url} 
+                          alt="" 
+                          className="rounded-lg aspect-square object-cover border border-border" 
+                        />
                       ))}
                     </div>
                   )}
@@ -74,10 +144,23 @@ export default function MemoryBook() {
         )}
       </main>
 
-      <footer className="p-4 border-t border-border bg-card/50">
-        <Button className="w-full" onClick={handleDownload} disabled={completedSquares.length === 0}>
-          <Download className="w-4 h-4 mr-2" />
-          Download PDF
+      <footer className="p-4 border-t border-border bg-card/50 backdrop-blur-sm">
+        <Button 
+          className="w-full" 
+          onClick={handleDownload} 
+          disabled={completedSquares.length === 0 || isGenerating}
+        >
+          {isGenerating ? (
+            <>
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              Generating PDF...
+            </>
+          ) : (
+            <>
+              <Download className="w-4 h-4 mr-2" />
+              Download Memory Book
+            </>
+          )}
         </Button>
       </footer>
     </div>
