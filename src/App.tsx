@@ -9,6 +9,7 @@ import Settings from "./pages/Settings";
 import MemoryBook from "./pages/MemoryBook";
 import NotFound from "./pages/NotFound";
 import { PWAPrompt } from "./components/PWAPrompt";
+import { AppInitializer } from "./components/AppInitializer";
 
 const queryClient = new QueryClient();
 
@@ -18,13 +19,15 @@ const App = () => (
       <Toaster />
       <Sonner position="top-center" />
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          <Route path="/idea/:id" element={<IdeaDetail />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/memory-book" element={<MemoryBook />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <AppInitializer>
+          <Routes>
+            <Route path="/" element={<Index />} />
+            <Route path="/idea/:id" element={<IdeaDetail />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/memory-book" element={<MemoryBook />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </AppInitializer>
         <PWAPrompt />
       </BrowserRouter>
     </TooltipProvider>
