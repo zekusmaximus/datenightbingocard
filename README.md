@@ -8,12 +8,12 @@ This is the 2027 edition. The 2026 card is still here, kept as it was.
 
 - **The card.** A 5x5 sheet. Write a date idea in a square, press and hold to daub it when it has happened, then keep a photo and a line each about it. The foot of the card shows one blot per date; nothing counts what is left.
 - **Lines.** Rows, columns and diagonals are detected. A finished line gets a streak of ink and is called out on both phones.
-- **Sealed squares.** Either person can write an idea as a surprise for the other. It sits under foil until it is scratched open.
+- **Sealed squares.** Either person can write an idea as a surprise for the other. It sits under foil until it is scratched open. While a new idea is being written, the other phone is told only that someone is writing in that square; the words follow when the form is closed.
 - **The caller.** "Call a date" rolls out a bingo ball that names a square. It can be pencilled in and added to a calendar. It never sends reminders.
 - **Envelopes.** Five small prizes the two write for each other, opened by patterns on the card: the first date, three in a row, a line, two lines, a full house.
 - **A new card each year.** In December one person makes next year's card, carrying over the ideas that still sound good. It can be prepared in secret and handed over with an invitation (a link, a QR code or a printed ticket). The first time it is opened it plays an opening that looks back at the year before.
 - **Last year's card is kept.** Once the new card is handed over, the old one becomes a keepsake: late dates and memories can still be added and corrected, one square at a time, but its ideas and photos can no longer be removed, and nothing can change many of its squares at once. This is enforced by the database, so neither an old copy of the app nor a bug can wipe a year that is over.
-- **The keepers.** The dates that happened, as a book, with a PDF export.
+- **The keepers.** The dates that happened, as a book, with a PDF export. On an iPhone every download (the book, the photos, a full copy, a calendar entry) goes through the share sheet, because a Home Screen app cannot save files any other way.
 - **Two phones in step.** A change on one phone shows on the other within a second or so; if the live connection is down, the app catches up when it comes back to the foreground. Changes made without a connection are kept and sent later.
 
 ## How a phone gets on a card
@@ -87,8 +87,12 @@ e2e/rehearse-upgrade.sh        # resets the local database to the 2026 schema, s
 npm run test:db                # row-level security, hand-over, kept cards, live sync, against that database
 npm run build && node e2e/serve.mjs --dir dist --port 4173 &
 node e2e/ritual.cjs --origin=http://127.0.0.1:4173   # the whole yearly ritual on two phones in a real browser
+node e2e/edges.cjs --origin=http://127.0.0.1:4173    # the awkward moments: no signal, a borrowed phone, an app closed mid-save
+node e2e/sw-update.cjs dist                          # a newer build waits for the end of a sentence, or of the opening
 node e2e/sw-takeover.cjs <2026-build-dir> <new-build-dir>   # a phone on the 2026 build moves to the new one by itself
 ```
+
+The browser checks need [Playwright](https://playwright.dev) with Chromium, which is not a dependency of the app. They have only ever run in Chromium: sound, vibration, the share sheet and the Home Screen behave differently on a real iPhone and need a look there.
 
 Two read-only helpers for a live database:
 
@@ -97,7 +101,7 @@ psql "$DB_URL" -At -f e2e/schema-fingerprint.sql   # one line per column, policy
 psql "$DB_URL" -f e2e/smoke.sql                    # plays a couple's year in one transaction and rolls it back; ends with "SMOKE TEST PASSED"
 ```
 
-`e2e/rehearse-upgrade.sh` reads the Supabase CLI path and working directory from `SUPABASE_BIN` and `SUPABASE_WORKDIR`.
+`e2e/rehearse-upgrade.sh` replaces everything in the local database. It runs `supabase` from the path; set `SUPABASE_BIN` to use another copy.
 
 ## Deploying
 
@@ -121,7 +125,9 @@ The 2027 migration (`supabase/migrations/20261223171938_2027_edition.sql`) is ad
 1. In December, one person taps **Make the {year} card**, chooses which ideas come along, and chooses whether it is a gift. A gift is visible only on the phone that made it.
 2. They write new ideas, seal a few as surprises, write their line (shown in the opening), seal an envelope or two, and can **rehearse the opening** as often as they like. Nothing is saved by a rehearsal.
 3. On the night they tap **Give it**. The card is now on every phone that was on last year's card, and last year's card becomes a keepsake. The invitation screen shows a QR code and a link, and can print a ticket.
-4. The other person opens the link (or the app). The opening plays once: last year's card, each date that happened, the giver's line, then the new card, which they daub together for the first time.
+4. The other person opens the link (or the app). The opening plays once: last year's card, each date that happened, the giver's line, then the new card, which they daub together for the first time. It can be watched again from settings.
+
+With only one phone at hand, the giver taps **Play it on this phone** and passes it over. Until it is handed back, that phone keeps the giver's own surprises under foil.
 
 ## Privacy and security
 

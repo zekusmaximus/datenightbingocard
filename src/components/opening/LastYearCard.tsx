@@ -6,7 +6,7 @@
 //   away      nothing: the scenes are playing
 //   returned  the card again, marks on the dates that happened
 //   piled     the ideas that did not happen drift into a heap at the foot of the screen
-//   back      turned over: where the ink came through, and the giver's line
+//   back      turned over, and closer: where the ink came through, and the giver's line
 //
 // The sheet is printed with 25 blank squares. Every written square is a piece of
 // paper lying on it: the ones that happened stay on the card (and turn with it), the
@@ -52,6 +52,30 @@ interface Geometry {
   cell: number;
   /** From the bottom edge of the grid down to the middle of the heap. */
   drop: number;
+  /** How much larger the card can be once it is turned over and has the screen to itself. */
+  grow: number;
+  /** How far down it then sits, to be in the middle of that room. */
+  shift: number;
+}
+
+/** The widest the turned card gets, on a tablet or a computer. */
+const BACK_MAX_WIDTH = 420;
+
+/**
+ * On a short screen the card is drawn small, to leave room for the caption and the heap
+ * under it. Neither is there any more when it turns over, and its back is what they have
+ * come to read: so it comes closer, as far as the screen allows.
+ */
+function turnedRoom(card: HTMLElement): Pick<Geometry, 'grow' | 'shift'> {
+  const area = card.parentElement;
+  const box = card.getBoundingClientRect();
+  if (!area || box.width === 0 || box.height === 0) return { grow: 1, shift: 0 };
+  const outer = area.getBoundingClientRect();
+  const style = getComputedStyle(area);
+  const top = outer.top + parseFloat(style.paddingTop);
+  const bottom = outer.bottom - parseFloat(style.paddingBottom);
+  const grow = Math.max(1, Math.min(Math.min(outer.width * 0.92, BACK_MAX_WIDTH) / box.width, (bottom - top) / box.height));
+  return { grow, shift: grow > 1 ? (top + bottom) / 2 - (box.top + box.height / 2) : 0 };
 }
 
 function isSealed(square: Square): boolean {
@@ -73,7 +97,7 @@ function Face({ square, skin, year }: { square: Square; skin: Skin; year: number
       <>
         <span className="halftone absolute inset-0" />
         {done && <Mark skin={skin} seed={square.id} className="absolute inset-0" />}
-        <span className={cn('t-numeral relative', done ? 'text-white' : 'text-hall')} style={{ fontSize: 'clamp(15px, 6.4vw, 25px)' }}>
+        <span className={cn('t-numeral relative', done ? 'text-white' : 'text-hall')} style={{ fontSize: 'min(clamp(15px, 6.4vw, 25px), var(--op-w) * 0.075)' }}>
           {yearDigits(year)}
         </span>
       </>
@@ -94,7 +118,7 @@ function Face({ square, skin, year }: { square: Square; skin: Skin; year: number
   );
 }
 
-/** Type sizes for the line on the back, in pixels. The last few are for a very small screen. */
+/** Type sizes for the line on the back, in pixels. The last few are for a phone held sideways. */
 const LINE_SIZES = [26, 24, 22, 20, 18, 16.5, 15, 14, 13, 12, 11];
 /** Line breaks they typed are kept down to this size; below it the line runs on instead. */
 const KEEP_BREAKS_TO = 15;
@@ -154,6 +178,7 @@ function BackText({ back }: { back: BackLine }) {
 }
 
 export function LastYearCard({ board, squares, skin, kept, rest, stage, back, reduced, pileAnchor }: LastYearCardProps) {
+  const cardRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const [geometry, setGeometry] = useState<Geometry | null>(null);
 
@@ -161,7 +186,8 @@ export function LastYearCard({ board, squares, skin, kept, rest, stage, back, re
   // it sits clear of the caption on a small phone and near the foot on a tall one.
   useLayoutEffect(() => {
     const layer = layerRef.current;
-    if (!layer) return;
+    const card = cardRef.current;
+    if (!layer || !card) return;
     const measure = () => {
       const box = layer.getBoundingClientRect();
       const anchor = pileAnchor.current?.getBoundingClientRect();
@@ -169,8 +195,10 @@ export function LastYearCard({ board, squares, skin, kept, rest, stage, back, re
         size: box.width,
         cell: (box.width - GAP * (GRID_SIZE - 1)) / GRID_SIZE,
         drop: anchor ? anchor.top + anchor.height / 2 - box.bottom : box.width * 0.45,
+        ...turnedRoom(card),
       };
-      setGeometry((prev) => (prev && prev.size === next.size && prev.drop === next.drop ? prev : next));
+      const same = (prev: Geometry) => prev.size === next.size && prev.drop === next.drop && prev.grow === next.grow && prev.shift === next.shift;
+      setGeometry((prev) => (prev && same(prev) ? prev : next));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -220,9 +248,10 @@ export function LastYearCard({ board, squares, skin, kept, rest, stage, back, re
   };
 
   const onCard = stage === 'whole' || stage === 'returned';
+  const closer = { '--op-back-grow': geometry?.grow ?? 1, '--op-back-shift': `${geometry?.shift ?? 0}px` } as CSSProperties;
 
   return (
-    <div className="op-card" data-stage={stage}>
+    <div ref={cardRef} className="op-card" data-stage={stage} style={closer}>
       <div className={cn('op-flipper', turned && 'is-turned', reduced && 'is-still')}>
         <div className="op-face op-face-front">
           <div className="op-sheet" style={{ opacity: sheetShown ? 1 : 0 }}>

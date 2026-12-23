@@ -193,7 +193,8 @@
   position: relative;
   /* As wide as the phone allows, but never so tall that the caption and the heap
      under it run into the foot of a short screen. */
-  width: clamp(11rem, min(90vw, 100dvh - 25rem), 22.5rem);
+  --op-w: clamp(11rem, min(90vw, 100dvh - 25rem), 22.5rem);
+  width: var(--op-w);
   perspective: 1400px;
 }
 .op-flipper {
@@ -201,7 +202,9 @@
   transform-style: preserve-3d;
   transition: transform 600ms cubic-bezier(0.45, 0, 0.2, 1);
 }
-.op-flipper.is-turned { transform: rotateY(180deg); }
+/* It comes closer as it turns (LastYearCard works out how much room there is). The back
+   is laid out at that larger size and scaled down by as much, so its type stays sharp. */
+.op-flipper.is-turned { transform: translateY(var(--op-back-shift)) rotateY(180deg) scale(var(--op-back-grow)); }
 .op-face {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
@@ -212,9 +215,12 @@
 .op-face-front { position: relative; }
 .op-face-back {
   position: absolute;
-  inset: 0;
+  left: 50%;
+  top: 50%;
+  width: calc(100% * var(--op-back-grow));
+  height: calc(100% * var(--op-back-grow));
   opacity: 0;
-  transform: rotateY(180deg);
+  transform: translate(-50%, -50%) rotateY(180deg) scale(calc(1 / var(--op-back-grow)));
 }
 .op-flipper.is-turned .op-face-front { opacity: 0; }
 .op-flipper.is-turned .op-face-back { opacity: 1; }
@@ -222,7 +228,7 @@
 .op-flipper.is-still,
 .op-flipper.is-still.is-turned { transform: none; }
 .op-flipper.is-still .op-face { transition: opacity 450ms ease; }
-.op-flipper.is-still .op-face-back { transform: none; }
+.op-flipper.is-still .op-face-back { transform: translate(-50%, calc(-50% + var(--op-back-shift))); }
 
 /* The printed sheet: paper, title, the five letters, 25 blank squares. */
 .op-sheet {
@@ -251,7 +257,7 @@
   white-space: nowrap;
   font-family: var(--font-hall);
   font-weight: 800;
-  font-size: 1.5rem;
+  font-size: min(1.5rem, var(--op-w) * 0.1);
   line-height: 1.05;
 }
 .op-sheet-names {
@@ -269,7 +275,7 @@
 .skin-2026 .op-sheet-title {
   font-family: "Cormorant Garamond", Georgia, serif;
   font-weight: 700;
-  font-size: 1.625rem;
+  font-size: min(1.625rem, var(--op-w) * 0.105);
   line-height: 1.05;
 }
 .skin-2026 .op-sheet-names {
@@ -293,7 +299,7 @@
   color: #fff;
   font-family: var(--font-hall);
   font-weight: 900;
-  font-size: 1.875rem;
+  font-size: min(1.875rem, var(--op-w) * 0.12);
   line-height: 1;
 }
 .skin-2026 .op-letter {
@@ -349,14 +355,16 @@
   hyphens: auto;
   font-family: var(--font-hall);
   font-weight: 700;
-  font-size: clamp(8.5px, 2.9vw, 12px);
+  /* On a short screen the card is a miniature, and its words shrink with it: each date
+     that happened is about to be shown on its own, as large as the screen allows. */
+  font-size: min(clamp(8.5px, 2.9vw, 12px), var(--op-w) * 0.0385);
   line-height: 1.04;
   font-variation-settings: "opsz" 12;
 }
 .skin-2026 .op-cell-title {
   font-family: "Nunito", system-ui, sans-serif;
   font-weight: 600;
-  font-size: clamp(7.5px, 2.5vw, 10px);
+  font-size: min(clamp(7.5px, 2.5vw, 10px), var(--op-w) * 0.031);
   line-height: 1.16;
   font-variation-settings: normal;
 }

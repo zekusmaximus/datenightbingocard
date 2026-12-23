@@ -25,45 +25,20 @@ import nunitoViet400 from '@fontsource/nunito/files/nunito-vietnamese-400-normal
 import nunitoViet600 from '@fontsource/nunito/files/nunito-vietnamese-600-normal.woff?url';
 import { BINGO_LETTERS } from '@/lib/bingo';
 import { fitInside, type BookCell, type BookContent, type BookEntry, type BookImage } from './bookContent';
+import { fontStack, loadFontStacks } from './fontStacks';
 
 // Type ships with the app (static .woff files; the engine reads neither variable fonts
 // nor woff2), so the book never depends on somebody else's URL staying put.
-// The files come split by alphabet, so each family is a stack: a letter the first file
-// lacks (the \u0142 in "z\u0142oty", the \u1EDF in "ph\u1EDF") is taken from the next.
-function family(name: string, files: readonly (readonly [string, string, string])[], heavy: number, light: number): string[] {
-  return files.map(([regular, italic, bold], i) => {
-    const part = i === 0 ? name : `${name} ${i + 1}`;
-    Font.register({
-      family: part,
-      fonts: [
-        { src: regular, fontWeight: light },
-        { src: italic, fontWeight: light, fontStyle: 'italic' },
-        { src: bold, fontWeight: heavy },
-      ],
-    });
-    return part;
-  });
-}
-const SERIF = family(
-  'Cormorant Garamond',
-  [
-    [cormorant500, cormorant500Italic, cormorant700],
-    [cormorantExt500, cormorantExt500Italic, cormorantExt700],
-    [cormorantViet500, cormorantViet500Italic, cormorantViet700],
-  ],
-  700,
-  500,
-);
-const SANS = family(
-  'Nunito',
-  [
-    [nunito400, nunito400Italic, nunito600],
-    [nunitoExt400, nunitoExt400Italic, nunitoExt600],
-    [nunitoViet400, nunitoViet400Italic, nunitoViet600],
-  ],
-  600,
-  400,
-);
+const SERIF = fontStack('Cormorant Garamond', { regular: 500, bold: 700 }, [
+  { regular: cormorant500, italic: cormorant500Italic, bold: cormorant700 },
+  { regular: cormorantExt500, italic: cormorantExt500Italic, bold: cormorantExt700 },
+  { regular: cormorantViet500, italic: cormorantViet500Italic, bold: cormorantViet700 },
+]);
+const SANS = fontStack('Nunito', { regular: 400, bold: 600 }, [
+  { regular: nunito400, italic: nunito400Italic, bold: nunito600 },
+  { regular: nunitoExt400, italic: nunitoExt400Italic, bold: nunitoExt600 },
+  { regular: nunitoViet400, italic: nunitoViet400Italic, bold: nunitoViet600 },
+]);
 // Their words are never broken with a hyphen they did not write.
 Font.registerHyphenationCallback((word) => [word]);
 
@@ -350,6 +325,7 @@ export function MemoryBook({ content, images }: { content: BookContent; images: 
 }
 
 /** Draws the book. `images` holds the photos that could be loaded, keyed by where they are stored. */
-export function makeMemoryBook(content: BookContent, images: Record<string, BookImage>): Promise<Blob> {
+export async function makeMemoryBook(content: BookContent, images: Record<string, BookImage>): Promise<Blob> {
+  await loadFontStacks();
   return pdf(<MemoryBook content={content} images={images} />).toBlob();
 }

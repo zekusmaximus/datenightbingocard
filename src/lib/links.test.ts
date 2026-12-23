@@ -1,5 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import { extractCode, invitationLink, normalizeCode, readInvitation, spokenCode, stripInvitation } from './links';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  clearLeft,
+  clearPendingInvitation,
+  extractCode,
+  invitationIn,
+  invitationLink,
+  leftCodes,
+  markLeft,
+  normalizeCode,
+  pendingInvitation,
+  readInvitation,
+  spokenCode,
+  stripInvitation,
+  takeInvitationFromAddress,
+} from './links';
 
 const CODE = 'u7c3-j849-jedy-m2dd';
 
@@ -50,5 +64,115 @@ describe('invitation links', () => {
     expect(stripInvitation(`https://example.app/#j=${CODE}&p=a`)).toBe('/');
     expect(stripInvitation(`https://example.app/?j=${CODE}&clock=2026-12-31T23:59:00`)).toBe('/?clock=2026-12-31T23%3A59%3A00');
     expect(stripInvitation('https://example.app/keepers?x=1#top')).toBe('/keepers?x=1#top');
+  });
+});
+
+/** As much of a browser's storage as these helpers use. */
+function storage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+    clear: () => items.clear(),
+    key: () => null,
+    get length() {
+      return items.size;
+    },
+  };
+}
+
+/** A tab at this address. Returns what its address bar reads. */
+function tabAt(href: string): () => string {
+  const url = new URL(href);
+  let shown = href;
+  vi.stubGlobal('window', {
+    location: { hash: url.hash, search: url.search, href },
+    history: { state: null, replaceState: (_state: unknown, _title: string, next: string) => (shown = next) },
+  });
+  return () => shown;
+}
+
+describe('an invitation in waiting', () => {
+  beforeEach(() => {
+    vi.stubGlobal('sessionStorage', storage());
+    clearPendingInvitation();
+  });
+  afterEach(() => {
+    clearPendingInvitation();
+    vi.unstubAllGlobals();
+  });
+
+  it('tells a tapped link from the address the Home Screen app starts at', () => {
+    expect(invitationIn(new URL(`https://example.app/#j=${CODE}&p=a`))).toEqual({ code: CODE, persona: 'a', from: 'link' });
+    expect(invitationIn(new URL(`https://example.app/?j=${CODE}`))).toEqual({ code: CODE, persona: null, from: 'start' });
+    expect(invitationIn(new URL(`https://example.app/?j=aaaa-bbbb-cccc-dddd#j=${CODE}`))).toEqual({ code: CODE, persona: null, from: 'link' });
+    expect(invitationIn(new URL('https://example.app/keepers'))).toBeNull();
+  });
+
+  it('leaves the address and waits until it is cleared', () => {
+    const address = tabAt(`https://example.app/#j=${CODE}&p=a`);
+    takeInvitationFromAddress();
+    expect(address()).toBe('/');
+    expect(pendingInvitation()).toEqual({ code: CODE, persona: 'a', from: 'link' });
+    expect(pendingInvitation()).toEqual({ code: CODE, persona: 'a', from: 'link' });
+    clearPendingInvitation();
+    expect(pendingInvitation()).toBeNull();
+  });
+
+  it('is still there after the page is loaded again', async () => {
+    tabAt(`https://example.app/#j=${CODE}&p=b`);
+    takeInvitationFromAddress();
+    vi.resetModules();
+    const reloaded = await import('./links');
+    expect(reloaded.pendingInvitation()).toEqual({ code: CODE, persona: 'b', from: 'link' });
+  });
+
+  it('ignores something else stored in its place', () => {
+    for (const raw of ['not json', '{}', '{"code":"nope"}', 'null']) {
+      sessionStorage.setItem('datebingo.invitation', raw);
+      expect(pendingInvitation()).toBeNull();
+    }
+  });
+
+  it('works without storage, for as long as the page lives', () => {
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('blocked');
+      },
+      removeItem: () => {
+        throw new Error('blocked');
+      },
+    });
+    const address = tabAt(`https://example.app/#j=${CODE}`);
+    takeInvitationFromAddress();
+    expect(address()).toBe('/');
+    expect(pendingInvitation()?.code).toBe(CODE);
+  });
+});
+
+describe('a phone taken off the card', () => {
+  beforeEach(() => vi.stubGlobal('localStorage', storage()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('remembers which codes it left, until it is let back on', () => {
+    expect(leftCodes()).toBeNull();
+    markLeft([CODE, 'aaaa-bbbb-cccc-dddd', CODE]);
+    expect(leftCodes()).toEqual([CODE, 'aaaa-bbbb-cccc-dddd']);
+    clearLeft();
+    expect(leftCodes()).toBeNull();
+  });
+
+  it('counts as having left even when it knew no codes', () => {
+    markLeft([]);
+    expect(leftCodes()).toEqual([]);
+  });
+
+  it('is not confused by something else stored in its place', () => {
+    localStorage.setItem('datebingo.left', '{"a":1}');
+    expect(leftCodes()).toEqual([]);
+    localStorage.setItem('datebingo.left', 'not json');
+    expect(leftCodes()).toBeNull();
   });
 });

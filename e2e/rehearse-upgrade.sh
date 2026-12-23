@@ -4,15 +4,27 @@
 #   2. seeded with a lived-in 2026 card (e2e/seed-2026.mjs)
 #   3. the 2027 migration applied on top, in one transaction
 # Usage: e2e/rehearse-upgrade.sh [--stop-before-migration]
+#
+# The local stack must be running. Everything in the LOCAL database is replaced.
+#   SUPABASE_BIN      the Supabase CLI (default: supabase)
+#   SUPABASE_PROJECT  the project_id the stack was started with (default: the one in supabase/config.toml)
+#   DB_URL            the local database, for the migration step
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WORKDIR="${SUPABASE_WORKDIR:-/tmp/claude-0/s/254984404936/scratchpad/sblocal}"
-SUPABASE="${SUPABASE_BIN:-/tmp/claude-0/s/254984404936/scratchpad/sbcli/node_modules/.bin/supabase}"
+SUPABASE="${SUPABASE_BIN:-supabase}"
 DB_URL="${DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
 
-rm -f "$WORKDIR"/supabase/migrations/*.sql
-cp "$ROOT"/supabase/migrations/20251223060938_*.sql "$WORKDIR/supabase/migrations/"
-"$SUPABASE" db reset --workdir "$WORKDIR" --yes >/dev/null 2>&1 || "$SUPABASE" db reset --workdir "$WORKDIR" >/dev/null 2>&1
+# The CLI resets to whatever migrations it finds in its working directory. It is given a
+# throw-away one that holds the 2026 migration alone, so the real folder is never touched.
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+mkdir -p "$STAGE/supabase/migrations"
+cp "$ROOT/supabase/config.toml" "$STAGE/supabase/config.toml"
+if [[ -n "${SUPABASE_PROJECT:-}" ]]; then
+  sed -i.bak "s/^project_id = .*/project_id = \"$SUPABASE_PROJECT\"/" "$STAGE/supabase/config.toml"
+fi
+cp "$ROOT"/supabase/migrations/20251223060938_*.sql "$STAGE/supabase/migrations/"
+"$SUPABASE" db reset --local --workdir "$STAGE" >"$STAGE/reset.log" 2>&1 || { cat "$STAGE/reset.log" >&2; exit 1; }
 echo "reset to 2026 schema"
 
 (cd "$ROOT" && node e2e/seed-2026.mjs)

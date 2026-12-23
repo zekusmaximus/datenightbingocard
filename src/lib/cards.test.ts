@@ -11,6 +11,8 @@ import {
   personaOn,
   pickActiveBoard,
   previousBoard,
+  WRITING_MS,
+  writingHere,
 } from './cards';
 import type { Board, Member, Square } from '@/types';
 
@@ -145,6 +147,28 @@ describe('people and seals', () => {
     const opened = { ...sealed, revealed_at: '2027-03-01T00:00:00Z' };
     expect(isSealedFor(opened, 'a')).toBe(false);
     expect(isSealedByMe(opened, 'b')).toBe(false);
+  });
+});
+
+describe('someone writing in a blank square', () => {
+  const now = Date.parse('2027-01-02T20:00:00Z');
+  const claimed = square('n', 4, { author: 'b', updated_at: '2027-01-02T19:58:00Z' });
+
+  it('is named on the other phone, and not on their own', () => {
+    expect(writingHere(claimed, 'a', now)).toBe('b');
+    expect(writingHere(claimed, 'b', now)).toBeNull();
+    expect(writingHere(claimed, null, now)).toBeNull();
+  });
+
+  it('wears off when nothing more is heard from them', () => {
+    expect(writingHere(claimed, 'a', Date.parse(claimed.updated_at) + WRITING_MS - 1)).toBe('b');
+    expect(writingHere(claimed, 'a', Date.parse(claimed.updated_at) + WRITING_MS)).toBeNull();
+  });
+
+  it('is only said of a blank square', () => {
+    expect(writingHere({ ...claimed, status: 'filled', title: 'Pho run' }, 'a', now)).toBeNull();
+    expect(writingHere({ ...claimed, is_free: true }, 'a', now)).toBeNull();
+    expect(writingHere({ ...claimed, author: null }, 'a', now)).toBeNull();
   });
 });
 
