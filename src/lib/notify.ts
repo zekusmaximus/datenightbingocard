@@ -16,4 +16,8 @@ export const notify = {
   info(message: string, description?: string): void {
     toast(message, { description });
   },
+  /** Something just happened that can be taken back for a few seconds. */
+  undo(message: string, onUndo: () => void, seconds = 8): void {
+    toast(message, { duration: seconds * 1000, action: { label: 'Undo', onClick: onUndo } });
+  },
 };

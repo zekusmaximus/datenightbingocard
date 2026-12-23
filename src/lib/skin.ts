@@ -9,9 +9,21 @@ export function skinFor(board: Pick<Board, 'year'>): Skin {
 }
 
 /**
- * Whether a card should open with the ball drop on this phone: it continues an
- * earlier year, it has been handed over, and this phone has not watched it yet.
+ * Whether a card should open with its opening on this phone: it continues an earlier
+ * year, it has been handed over, nobody has opened it yet, and this phone has not
+ * watched it. "Nobody has opened it yet" matters on an iPhone, where the browser and
+ * the Home Screen app are two separate phones as far as the web is concerned: once
+ * the card has been opened in one, the other goes straight to the card.
  */
-export function needsOpening(board: Pick<Board, 'id' | 'year' | 'previous_board_id' | 'released_at'>, seen: Record<string, true>): boolean {
-  return skinFor(board) === 'hall' && board.previous_board_id !== null && board.released_at !== null && !seen[board.id];
+export function needsOpening(
+  board: Pick<Board, 'id' | 'year' | 'previous_board_id' | 'released_at' | 'opened_at'>,
+  seen: Record<string, true>,
+): boolean {
+  return (
+    skinFor(board) === 'hall' &&
+    board.previous_board_id !== null &&
+    board.released_at !== null &&
+    board.opened_at === null &&
+    !seen[board.id]
+  );
 }

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BINGO_LETTERS, cardProgress, type BingoLine } from '@/lib/bingo';
 import { on } from '@/lib/bus';
-import { personaOn, photosOf } from '@/lib/cards';
+import { personaOn, photosOf, previousBoard } from '@/lib/cards';
+import { skinFor } from '@/lib/skin';
 import { hashSeed, streakPath } from '@/lib/ink';
 import { useCard } from '@/stores/card';
 import { personaName, type Board, type Square } from '@/types';
@@ -40,6 +41,16 @@ export function BingoGrid({ board, squares, onOpen, quiet = false }: BingoGridPr
   const photos = useCard((s) => s.photos);
   const photoUrls = useCard((s) => s.photoUrls);
   const persona = personaOn(members, userId, board.id);
+  const boards = useCard((s) => s.boards);
+  const allSquares = useCard((s) => s.squares);
+
+  // Where last year's dates happened, their ink has come through onto this sheet.
+  const lastYear = quiet ? null : previousBoard(boards, board);
+  const watermarks = useMemo(() => {
+    if (!lastYear) return new Set<number>();
+    return new Set(allSquares.filter((s) => s.board_id === lastYear.id && s.status === 'completed').map((s) => s.position));
+  }, [allSquares, lastYear]);
+  const watermarkShape = lastYear && skinFor(lastYear) === '2026' ? 'heart' : 'blot';
 
   const progress = useMemo(() => cardProgress(squares), [squares]);
   const oneToGo = useMemo(() => new Set(quiet ? [] : progress.oneAway.map((n) => n.missing)), [progress, quiet]);
@@ -107,6 +118,7 @@ export function BingoGrid({ board, squares, onOpen, quiet = false }: BingoGridPr
                 photoUrl={square.status === 'completed' && path ? photoUrls[path] : undefined}
                 freshInk={fresh.has(square.id)}
                 glint={square.id === glintId}
+                watermark={watermarks.has(square.position) ? watermarkShape : null}
                 onOpen={onOpen}
               />
             );

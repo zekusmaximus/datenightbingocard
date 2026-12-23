@@ -47,21 +47,21 @@ const { data: squares } = await c.from('squares').select('*').eq('board_id', nex
 const at = (p) => squares.find((s) => s.position === p);
 const write = (p, fields) => c.from('squares').update({ status: 'filled', author: 'b', ...fields }).eq('id', at(p).id);
 
-ok('w2', await write(2, { title: 'Cook a new cuisine', teaser: 'You pick the country', size: 'evening', tags: ['home', 'food'] }));
-ok('w6', await write(6, { title: 'Thrift flip', teaser: 'Ten dollars each', size: 'day', tags: ['silly'] }));
-ok('w7', await write(7, { title: 'Stargazing', teaser: 'Blankets, a flask, the hill behind the reservoir.', description: 'Wait for a clear night with no moon. Bring the big thermos and the star app. Phones away after ten minutes.', size: 'evening', tags: ['outdoors', 'free', 'after dark'] }));
-ok('w10', await write(10, { title: 'Museum late', teaser: 'Friday lates, then noodles.', size: 'evening', tags: ['art'] }));
-ok('w11', await write(11, { title: 'Ferry day trip', size: 'day', tags: ['outdoors'] }));
-ok('w13', await write(13, { title: 'Tasting menu', teaser: 'Somewhere with a view', size: 'evening', tags: ['food', 'splurge'] }));
-ok('w14', await write(14, { title: 'Board-game café', size: 'evening', tags: ['games'] }));
-ok('w17', await write(17, { title: 'Ice skating', size: 'evening', tags: ['winter'] }));
-ok('w18', await write(18, { title: 'Road trip, no map', size: 'weekend', tags: ['adventure'] }));
-ok('w21', await write(21, { title: 'Paint and sip', size: 'evening', tags: ['creative'] }));
-ok('w24', await write(24, { title: 'Pottery class, round two', size: 'day', tags: ['creative'] }));
+ok('w2', await write(2, { title: 'Cook a new cuisine', teaser: 'You pick the country', tags: ['home', 'food'] }));
+ok('w6', await write(6, { title: 'Thrift flip', teaser: 'Ten dollars each', tags: ['silly'] }));
+ok('w7', await write(7, { title: 'Stargazing', teaser: 'Blankets, a flask, the hill behind the reservoir.', description: 'Wait for a clear night with no moon. Bring the big thermos and the star app. Phones away after ten minutes.', tags: ['outdoors', 'free', 'after dark'] }));
+ok('w10', await write(10, { title: 'Museum late', teaser: 'Friday lates, then noodles.', tags: ['art'] }));
+ok('w11', await write(11, { title: 'Ferry day trip', tags: ['outdoors'] }));
+ok('w13', await write(13, { title: 'Tasting menu', teaser: 'Somewhere with a view', tags: ['food', 'splurge'] }));
+ok('w14', await write(14, { title: 'Board-game café', tags: ['games'] }));
+ok('w17', await write(17, { title: 'Ice skating', tags: ['winter'] }));
+ok('w18', await write(18, { title: 'Road trip, no map', tags: ['adventure'] }));
+ok('w21', await write(21, { title: 'Paint and sip', tags: ['creative'] }));
+ok('w24', await write(24, { title: 'Pottery class, round two', tags: ['creative'] }));
 // Three surprises for Ashley.
-ok('s3', await write(3, { title: 'Hot air balloon at dawn', teaser: 'Bring a jumper. No heels.', is_surprise: true, size: 'day' }));
-ok('s16', await write(16, { title: 'The restaurant from our first date', teaser: 'You have been here before.', is_surprise: true, size: 'evening' }));
-ok('s22', await write(22, { title: 'Night train to the coast', teaser: 'Pack for one night.', is_surprise: true, size: 'weekend' }));
+ok('s3', await write(3, { title: 'Hot air balloon at dawn', teaser: 'Bring a jumper. No heels.', is_surprise: true }));
+ok('s16', await write(16, { title: 'The restaurant from our first date', teaser: 'You have been here before.', is_surprise: true }));
+ok('s22', await write(22, { title: 'Night train to the coast', teaser: 'Pack for one night.', is_surprise: true }));
 // 20 stays blank: "Add an idea".
 
 ok('dedication', await c.from('boards').update({ dedication: 'More of these, with you. Happy New Year.' }).eq('id', nextId));

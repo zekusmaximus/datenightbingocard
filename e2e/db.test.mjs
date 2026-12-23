@@ -206,9 +206,13 @@ test('next year starts as a surprise: only the person preparing it can see it', 
   assert.equal(squares.filter((s) => s.status === 'filled').length, 4);
   assert.equal(squares.filter((s) => s.status === 'empty').length, 21);
 
-  // Nobody else can see it yet, by any route.
+  // Nobody else can see it yet, by any route. They can tell that next year has been
+  // started (so their phone stops offering to start it), and nothing more.
   const { data: hidden } = await partner.from('boards').select('id').eq('id', id);
   assert.equal(hidden.length, 0);
+  const { data: lastYear } = await partner.from('boards').select('next_started_at, archived_at').eq('id', boardId).single();
+  assert.ok(lastYear.next_started_at);
+  assert.equal(lastYear.archived_at, null, 'last year is not kept until the new card is given');
   const { data: hiddenSquares } = await partner.from('squares').select('id').eq('board_id', id);
   assert.equal(hiddenSquares.length, 0);
   await partner.rpc('sync_my_cards');
@@ -249,12 +253,25 @@ test('giving the card puts it on every phone from last year', async () => {
   const { data: again } = await creator.rpc('give_board', { p_board_id: nextId });
   assert.equal(new Date(again).getTime(), new Date(at).getTime(), 'giving twice keeps the first moment');
 
+  // Giving adds nobody by itself: a phone still running the 2026 app keeps seeing one card.
+  const { data: notYet } = await partner.from('boards').select('year').order('year');
+  assert.deepEqual(notYet.map((b) => b.year), [2026]);
+  // What it does see is that last year's card is now kept, which is the new app's cue to ask.
+  const { data: nudge } = await partner.from('boards').select('archived_at, next_started_at').eq('id', boardId).single();
+  assert.ok(nudge.archived_at);
+  assert.ok(nudge.next_started_at);
+
+  // The new app asks when it opens, and gets the card.
+  const { data: synced, error: syncError } = await partner.rpc('sync_my_cards');
+  assert.ifError(syncError);
+  assert.equal(synced.length, 2);
   const { data: boards } = await partner.from('boards').select('id, year, released_at, given_by, dedication').order('year');
   assert.deepEqual(boards.map((b) => b.year), [2026, 2027]);
   assert.equal(boards[1].given_by, 'b');
   assert.equal(boards[1].dedication, 'More of these, with you.');
-  const { data: members } = await partner.from('board_members').select('user_id').eq('board_id', nextId);
-  assert.ok(members.length >= 4, 'every device on the 2026 card is on the 2027 card');
+  const { data: mine } = await partner.from('board_members').select('board_id, persona').eq('board_id', nextId);
+  assert.ok(mine.length >= 1);
+  await lateJoiner.rpc('sync_my_cards');
 
   const { error: outsiderGive } = await outsider.rpc('give_board', { p_board_id: nextId });
   assert.ok(outsiderGive);
@@ -390,17 +407,15 @@ test('persona is remembered on every year', async () => {
   assert.ok(notMine);
 });
 
-test('surprise, size, lines and up-next fields are writable by members', async () => {
+test('surprise, plan, lines and up-next fields are writable by members', async () => {
   const { data: sq } = await creator.from('squares').select('id').eq('board_id', nextId).eq('position', 1).single();
   const { error } = await creator.from('squares').update({
     title: 'Secret thing', teaser: 'Wear shoes you can run in', status: 'filled',
-    is_surprise: true, author: 'b', size: 'evening', planned_for: '2027-02-14',
+    is_surprise: true, author: 'b', planned_for: '2027-02-14',
   }).eq('id', sq.id);
   assert.ifError(error);
   const { error: badAuthor } = await creator.from('squares').update({ author: 'x' }).eq('id', sq.id);
   assert.ok(badAuthor);
-  const { error: badSize } = await creator.from('squares').update({ size: 'fortnight' }).eq('id', sq.id);
-  assert.ok(badSize);
   assert.ifError((await partner.from('squares').update({ revealed_at: new Date().toISOString(), line_a: 'I guessed it.' }).eq('id', sq.id)).error);
   assert.ifError((await creator.from('squares').update({ line_b: 'You did not.' }).eq('id', sq.id)).error);
 

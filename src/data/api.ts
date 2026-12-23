@@ -269,7 +269,6 @@ export async function resetCard(boardId: string): Promise<void> {
     is_surprise: false,
     revealed_at: null,
     author: null,
-    size: null,
     planned_for: null,
     line_a: null,
     line_b: null,

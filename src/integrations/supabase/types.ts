@@ -65,6 +65,7 @@ export type Database = {
           dedication: string | null;
           given_by: string | null;
           id: string;
+          next_started_at: string | null;
           opened_at: string | null;
           person_a: string;
           person_b: string;
@@ -85,6 +86,7 @@ export type Database = {
           dedication?: string | null;
           given_by?: string | null;
           id?: string;
+          next_started_at?: string | null;
           opened_at?: string | null;
           person_a?: string;
           person_b?: string;
@@ -104,6 +106,7 @@ export type Database = {
           dedication?: string | null;
           given_by?: string | null;
           id?: string;
+          next_started_at?: string | null;
           opened_at?: string | null;
           person_a?: string;
           person_b?: string;
@@ -248,7 +251,6 @@ export type Database = {
           planned_for: string | null;
           position: number;
           revealed_at: string | null;
-          size: string | null;
           status: string;
           tags: string[];
           teaser: string | null;
@@ -273,7 +275,6 @@ export type Database = {
           planned_for?: string | null;
           position: number;
           revealed_at?: string | null;
-          size?: string | null;
           status?: string;
           tags?: string[];
           teaser?: string | null;
@@ -297,7 +298,6 @@ export type Database = {
           planned_for?: string | null;
           position?: number;
           revealed_at?: string | null;
-          size?: string | null;
           status?: string;
           tags?: string[];
           teaser?: string | null;

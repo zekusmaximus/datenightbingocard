@@ -34,8 +34,16 @@ export interface TileProps {
   freshInk: boolean;
   /** Let this sealed square glint now and then. */
   glint?: boolean;
+  /**
+   * Last year's ink came through the paper here: a date happened on this position of
+   * last year's card. Drawn in the paper's own tone, never in pink.
+   */
+  watermark?: 'heart' | 'blot' | null;
   onOpen: (square: Square) => void;
 }
+
+const HEART_PATH =
+  'M50 82 C22 62 12 46 12 33 C12 21 21 13 31 13 C39 13 46 17 50 24 C54 17 61 13 69 13 C79 13 88 21 88 33 C88 46 78 62 50 82 Z';
 
 function describe(square: Square, props: TileProps, sealed: boolean): string {
   const call = callNumber(square.board_id, square.position).label;
@@ -54,7 +62,7 @@ function describe(square: Square, props: TileProps, sealed: boolean): string {
 }
 
 function TileImpl(props: TileProps) {
-  const { square, year, persona, authorName, oneToGo, upNext, photoUrl, freshInk, glint, onOpen } = props;
+  const { square, year, persona, authorName, oneToGo, upNext, photoUrl, freshInk, glint, watermark, onOpen } = props;
   const done = square.status === 'completed';
   const sealed = !done && isSealedFor(square, persona);
   const sealedByMe = !done && isSealedByMe(square, persona);
@@ -75,6 +83,12 @@ function TileImpl(props: TileProps) {
         square.is_free && 'halftone',
       )}
     >
+      {watermark && !done && !sealed && (
+        <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false" className="pointer-events-none absolute inset-[14%] h-[72%] w-[72%] text-news-3 opacity-60">
+          {watermark === 'heart' ? <path d={HEART_PATH} fill="currentColor" /> : <circle cx="50" cy="50" r="40" fill="currentColor" />}
+        </svg>
+      )}
+
       {/* One to go: a dashed pink ring behind the words. */}
       {oneToGo && !done && !sealed && (
         <span aria-hidden="true" className="absolute inset-[6px] rounded-full border-[2.5px] border-dashed border-pink opacity-75" />

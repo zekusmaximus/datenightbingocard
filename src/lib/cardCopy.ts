@@ -16,9 +16,13 @@ export function lineName(line: BingoLine): string {
   return 'a diagonal';
 }
 
-/** "5 daubed" */
+/**
+ * The tally, in words, for screen readers. On screen the blots themselves are the
+ * count and no number is printed.
+ */
 export function tallyText(done: number): string {
-  return done === 0 ? 'No ink yet' : `${done} daubed`;
+  if (done === 0) return 'No ink on the card yet';
+  return done === 1 ? 'One square daubed' : `${done} squares daubed`;
 }
 
 /** The italic aside beside the tally. Empty when there is nothing worth saying. */

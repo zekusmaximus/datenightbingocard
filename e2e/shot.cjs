@@ -36,7 +36,7 @@ const has = (name) => args.includes(`--${name}`);
     const { page, problems } = await phone(browser, {
       session: person?.session ?? null,
       prefs: person
-        ? { sound: false, activeBoardId: null, openingSeen: seen && sandbox.nextId ? { [sandbox.nextId]: true } : {}, seenDone: {}, callerSize: 'any', personaHint: person.persona, installCoachDismissed: true, midnightSeen: {} }
+        ? { sound: false, activeBoardId: null, openingSeen: seen && sandbox.nextId ? { [sandbox.nextId]: true } : {}, seenDone: {}, callerMood: null, personaHint: person.persona, installCoachDismissed: true, midnightSeen: {} }
         : null,
       scale: Number(get('scale', '1')),
       viewport: { width: Number(get('width', '390')), height: Number(get('height', '844')) },

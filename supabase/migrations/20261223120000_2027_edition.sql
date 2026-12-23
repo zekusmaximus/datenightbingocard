@@ -22,6 +22,7 @@ alter table public.boards
   add column if not exists dedication text,
   add column if not exists opened_at timestamptz,
   add column if not exists archived_at timestamptz,
+  add column if not exists next_started_at timestamptz,
   add column if not exists up_next_square_id uuid,
   add column if not exists up_next_at timestamptz,
   add column if not exists updated_at timestamptz not null default now();
@@ -44,6 +45,7 @@ comment on column public.boards.given_by is 'Which of the two prepared the card 
 comment on column public.boards.dedication is 'One line from the giver, shown when the card is opened for the first time.';
 comment on column public.boards.opened_at is 'When the other person first opened the card.';
 comment on column public.boards.archived_at is 'Set when next year''s card is handed over. A kept card can gain memories but its ideas and photos can no longer be removed.';
+comment on column public.boards.next_started_at is 'Set when someone starts next year''s card from this one. Phones use it to stop offering to start another; it says nothing about what is on the new card.';
 comment on column public.boards.up_next_square_id is 'The date the caller picked: the square that is up next.';
 
 -- Cards that existed before this migration were always visible to both people.
@@ -87,7 +89,6 @@ alter table public.squares
   add column if not exists revealed_at timestamptz,
   add column if not exists author text,
   add column if not exists created_by uuid,
-  add column if not exists size text,
   add column if not exists planned_for date,
   add column if not exists line_a text,
   add column if not exists line_b text,
@@ -99,10 +100,6 @@ begin
     alter table public.squares
       add constraint squares_author_check check (author is null or author in ('a', 'b'));
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'squares_size_check') then
-    alter table public.squares
-      add constraint squares_size_check check (size is null or size in ('evening', 'day', 'weekend'));
-  end if;
   if not exists (select 1 from pg_constraint where conname = 'boards_up_next_square_id_fkey') then
     alter table public.boards
       add constraint boards_up_next_square_id_fkey
@@ -112,7 +109,6 @@ end $$;
 
 comment on column public.squares.is_free is 'The free space in the middle: the night the card was opened.';
 comment on column public.squares.is_surprise is 'Written by one person as a surprise for the other; hidden behind foil until revealed_at is set.';
-comment on column public.squares.size is 'How much time the date needs: an evening, a day or a weekend. Used by the caller.';
 comment on column public.squares.line_a is 'One line about the date from person A; line_b is person B''s.';
 comment on column public.squares.carried_from is 'The square on an earlier card this idea was carried over from.';
 
@@ -589,21 +585,22 @@ begin
   )
   returning id into v_new;
 
-  if v_gift then
-    insert into public.board_members (board_id, user_id, persona)
-    select v_new, m.user_id, m.persona from public.board_members m
-    where m.board_id = p_board_id and m.user_id = v_uid;
-  else
-    insert into public.board_members (board_id, user_id, persona)
-    select v_new, m.user_id, m.persona from public.board_members m where m.board_id = p_board_id
-    on conflict (board_id, user_id) do nothing;
-  end if;
+  -- Only the maker's phone is put on the new card here. Every other phone gets it by
+  -- asking (sync_my_cards, which only the new app calls) once it has been handed over.
+  -- The 2026 app shows whichever card it happens to find first, so it must never be
+  -- given a second one.
+  insert into public.board_members (board_id, user_id, persona)
+  select v_new, m.user_id, m.persona from public.board_members m
+  where m.board_id = p_board_id and m.user_id = v_uid;
 
   perform public.deal_squares(v_new, true, v_uid);
 
-  if not v_gift then
-    update public.boards set archived_at = coalesce(archived_at, now()) where id = p_board_id;
-  end if;
+  -- Tell the other phones that next year has been started (so they stop offering to
+  -- start it), without saying anything about the new card itself.
+  update public.boards
+  set next_started_at = coalesce(next_started_at, now()),
+      archived_at = case when v_gift then archived_at else coalesce(archived_at, now()) end
+  where id = p_board_id;
 
   -- Bring the chosen ideas along. Only squares from last year's card, one per position,
   -- never onto the free space.
@@ -612,14 +609,13 @@ begin
       teaser = o.teaser,
       description = o.description,
       tags = o.tags,
-      size = o.size,
       author = o.author,
       status = 'filled',
       carried_from = o.id
   from (
     select distinct on ((c ->> 'position')::int)
       (c ->> 'position')::int as position,
-      s.id, s.title, s.teaser, s.description, s.tags, s.size, s.author
+      s.id, s.title, s.teaser, s.description, s.tags, s.author
     from jsonb_array_elements(coalesce(p_carry, '[]'::jsonb)) c
     join public.squares s on s.id = (c ->> 'square_id')::uuid
     where s.board_id = p_board_id
@@ -634,7 +630,7 @@ begin
 end;
 $$;
 
--- Hand a prepared card over: from now on everyone on last year's card can open it.
+-- Hand a prepared card over: from now on every phone on last year's card can pick it up.
 create or replace function public.give_board(p_board_id uuid)
 returns timestamptz
 language plpgsql
@@ -664,15 +660,9 @@ begin
   where id in (select l from public.board_lineage(p_board_id) l)
     and year < (select year from public.boards where id = p_board_id);
 
-  -- Everyone on earlier years of this couple's cards is on this one too.
-  insert into public.board_members (board_id, user_id, persona)
-  select distinct on (m.user_id) p_board_id, m.user_id, m.persona
-  from public.board_members m
-  where m.board_id in (select l from public.board_lineage(p_board_id) l)
-    and m.board_id <> p_board_id
-  order by m.user_id, m.persona nulls last
-  on conflict (board_id, user_id) do nothing;
-
+  -- Nobody is added to the card here: each phone on an earlier year picks it up the next
+  -- time the new app asks (sync_my_cards). The update to last year's card above is what
+  -- nudges phones that are open right now to ask.
   return v_at;
 end;
 $$;

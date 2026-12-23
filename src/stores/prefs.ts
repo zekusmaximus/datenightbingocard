@@ -2,7 +2,7 @@
 // shown. Stored in localStorage; losing it costs nothing but a repeated animation.
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { DateSize, Persona } from '@/types';
+import type { Persona } from '@/types';
 
 interface PrefsState {
   /** Hall sounds on or off. */
@@ -13,8 +13,8 @@ interface PrefsState {
   openingSeen: Record<string, true>;
   /** Positions that were done the last time this phone looked at each card. */
   seenDone: Record<string, number[]>;
-  /** The caller's last answer to "How long have you got?". */
-  callerSize: DateSize | 'any';
+  /** The label the caller was last asked to stick to, if any ("outdoors", "home"...). */
+  callerMood: string | null;
   /** Which person this phone is, kept here too so it survives until the card loads. */
   personaHint: Persona | null;
   /** The "add to Home Screen" coach has been dismissed. */
@@ -27,7 +27,7 @@ interface PrefsState {
   markOpeningSeen: (boardId: string) => void;
   forgetOpening: (boardId: string) => void;
   setSeenDone: (boardId: string, positions: number[]) => void;
-  setCallerSize: (size: DateSize | 'any') => void;
+  setCallerMood: (mood: string | null) => void;
   setPersonaHint: (persona: Persona | null) => void;
   dismissInstallCoach: () => void;
   markMidnightSeen: (year: number) => void;
@@ -40,7 +40,7 @@ export const usePrefs = create<PrefsState>()(
       activeBoardId: null,
       openingSeen: {},
       seenDone: {},
-      callerSize: 'any',
+      callerMood: null,
       personaHint: null,
       installCoachDismissed: false,
       midnightSeen: {},
@@ -55,7 +55,7 @@ export const usePrefs = create<PrefsState>()(
           return { openingSeen: next };
         }),
       setSeenDone: (boardId, positions) => set((s) => ({ seenDone: { ...s.seenDone, [boardId]: positions } })),
-      setCallerSize: (callerSize) => set({ callerSize }),
+      setCallerMood: (callerMood) => set({ callerMood }),
       setPersonaHint: (personaHint) => set({ personaHint }),
       dismissInstallCoach: () => set({ installCoachDismissed: true }),
       markMidnightSeen: (year) => set((s) => ({ midnightSeen: { ...s.midnightSeen, [String(year)]: true } })),

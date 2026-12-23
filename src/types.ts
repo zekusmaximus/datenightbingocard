@@ -6,9 +6,6 @@ export type Persona = 'a' | 'b';
 
 export type SquareStatus = 'empty' | 'filled' | 'completed';
 
-/** How much time a date needs. The caller asks "How long have you got?". */
-export type DateSize = 'evening' | 'day' | 'weekend';
-
 export interface Board {
   id: string;
   couple_code: string;
@@ -31,6 +28,8 @@ export interface Board {
   opened_at: string | null;
   /** Set when next year's card is handed over: the card is kept and can only gain memories. */
   archived_at: string | null;
+  /** Set when someone has started next year's card from this one (it may still be a surprise). */
+  next_started_at: string | null;
   /** The square the caller picked: what is up next. */
   up_next_square_id: string | null;
   up_next_at: string | null;
@@ -62,7 +61,7 @@ export interface Square {
   /** Who wrote the idea. */
   author: Persona | null;
   created_by: string | null;
-  size: DateSize | null;
+  /** A day the two of them pencilled in for this date. */
   planned_for: string | null;
   /** One line about the date from each of them. */
   line_a: string | null;
@@ -107,7 +106,6 @@ export type SquarePatch = Partial<
     | 'is_surprise'
     | 'revealed_at'
     | 'author'
-    | 'size'
     | 'planned_for'
     | 'line_a'
     | 'line_b'

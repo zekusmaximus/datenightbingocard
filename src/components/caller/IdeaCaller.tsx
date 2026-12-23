@@ -1,10 +1,7 @@
 // Placeholder: replaced by "Call an idea" (a suggestion from the built-in deck).
-import type { DateSize } from '@/types';
-
 export interface CalledIdea {
   title: string;
   teaser: string;
-  size: DateSize;
   tags: string[];
 }
 

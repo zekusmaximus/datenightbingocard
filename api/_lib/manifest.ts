@@ -13,8 +13,8 @@ export function buildManifest(startUrl = '/') {
     display: 'standalone' as const,
     orientation: 'portrait' as const,
     lang: 'en',
-    theme_color: '#14102A',
-    background_color: '#14102A',
+    theme_color: '#1F3FCC',
+    background_color: '#1F3FCC',
     icons: [
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

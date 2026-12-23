@@ -19,8 +19,6 @@ import { cardNumber, isBeingPrepared, previousBoard } from '@/lib/cards';
 import { useCard, useMyPersona, useSquares } from '@/stores/card';
 import { otherPersona, personaName, type Board, type Square } from '@/types';
 
-const MAX_TALLY_BLOTS = 6;
-
 function Masthead({ board }: { board: Board }) {
   const boards = useCard((s) => s.boards);
   return (
@@ -31,23 +29,26 @@ function Masthead({ board }: { board: Board }) {
   );
 }
 
+/**
+ * The foot of the sheet. The ink is the count: one small blot per date that happened,
+ * and a remark only when there is something to say. No number is printed, because a
+ * number that sits unchanged for months turns into a reproach.
+ */
 function Foot({ squares }: { squares: Square[] }) {
   const progress = useMemo(() => cardProgress(squares), [squares]);
   const phrase = statusPhrase(progress);
-  const shown = Math.min(progress.done, MAX_TALLY_BLOTS);
   return (
-    <div className="paper mx-3 flex min-h-[54px] items-center justify-between gap-3 border-t-2 border-hall px-3 py-2" aria-live="polite">
-      <div className="flex flex-none items-center gap-1.5">
-        {shown > 0 && (
-          <span className="flex items-center gap-1" aria-hidden="true">
-            {Array.from({ length: shown }, (_, i) => (
-              <MiniBlot key={i} seed={`tally-${i}`} className="h-4 w-4" />
-            ))}
-          </span>
-        )}
-        <span className="t-label ml-0.5 whitespace-nowrap">{tallyText(progress.done)}</span>
+    <div className="paper mx-3 flex min-h-[46px] items-center justify-between gap-3 border-t-2 border-hall px-3 py-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1" role="img" aria-label={tallyText(progress.done)}>
+        {Array.from({ length: progress.done }, (_, i) => (
+          <MiniBlot key={i} seed={`tally-${i}`} className="h-[15px] w-[15px]" />
+        ))}
       </div>
-      {phrase && <p className="t-caption min-w-0 text-right italic leading-tight">{phrase}</p>}
+      {phrase && (
+        <p className="t-caption max-w-[60%] flex-none text-right italic leading-tight" aria-live="polite">
+          {phrase}
+        </p>
+      )}
     </div>
   );
 }
@@ -85,6 +86,26 @@ function LastYearCorner({ board }: { board: Board }) {
   );
 }
 
+/**
+ * Shown once, straight after the card is opened for the first time: the free space was
+ * daubed a moment ago, so offer to put tonight's photo on it.
+ */
+function FirstNightSlip({ onAdd, onDismiss }: { onAdd: () => void; onDismiss: () => void }) {
+  return (
+    <div className="paper mx-3 mt-2 flex items-center justify-between gap-3 border-2 border-hall px-3 py-2 animate-fade-in" role="status">
+      <p className="t-caption min-w-0">Tonight is your free space. Add a photo of it?</p>
+      <div className="flex flex-none items-center gap-1">
+        <button type="button" className="btn btn-printed btn-small" onClick={onAdd}>
+          Add a photo
+        </button>
+        <button type="button" className="btn btn-plain btn-small" onClick={onDismiss}>
+          Later
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function CardScreen({ board }: { board: Board }) {
   const navigate = useNavigate();
   const squares = useSquares(board.id);
@@ -114,6 +135,22 @@ export default function CardScreen({ board }: { board: Board }) {
   }, [navigate, params, setParams]);
   const onOpenTile = useCallback((square: Square) => openSquare(square.id), [openSquare]);
 
+  // "?first=1" is how the opening hands over to the card.
+  const firstNight = params.get('first') === '1';
+  const freeSquare = squares.find((s) => s.is_free) ?? null;
+  const dismissFirstNight = useCallback(() => {
+    const next = new URLSearchParams(params);
+    next.delete('first');
+    setParams(next, { replace: true });
+  }, [params, setParams]);
+  const addFirstPhoto = useCallback(() => {
+    if (!freeSquare) return;
+    const next = new URLSearchParams(params);
+    next.delete('first');
+    next.set('sq', freeSquare.id);
+    setParams(next);
+  }, [freeSquare, params, setParams]);
+
   return (
     <div className="on-blue flex min-h-dvh flex-col overflow-hidden">
       <div className="app-column relative flex min-h-dvh flex-col safe-top">
@@ -121,6 +158,9 @@ export default function CardScreen({ board }: { board: Board }) {
         {isBeingPrepared(board) && <PreparingNotice board={board} />}
         <BingoGrid board={board} squares={squares} onOpen={onOpenTile} />
         <Foot squares={squares} />
+        {firstNight && freeSquare?.status === 'completed' && !openId && (
+          <FirstNightSlip onAdd={addFirstPhoto} onDismiss={dismissFirstNight} />
+        )}
         <NextEnvelopeLine board={board} squares={squares} />
         <CallerRack board={board} squares={squares} onOpenSquare={openSquare} />
 

@@ -8,9 +8,9 @@ const card = (done: number[]) =>
 
 describe('what the card says', () => {
   it('counts what was gained and never what is left', () => {
-    expect(tallyText(0)).toBe('No ink yet');
-    expect(tallyText(1)).toBe('1 daubed');
-    expect(tallyText(5)).toBe('5 daubed');
+    expect(tallyText(0)).toBe('No ink on the card yet');
+    expect(tallyText(1)).toBe('One square daubed');
+    expect(tallyText(5)).toBe('5 squares daubed');
     for (const n of [0, 1, 4, 12, 25]) {
       expect(tallyText(n)).not.toMatch(/of|left|%|\//);
     }
