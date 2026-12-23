@@ -41,4 +41,11 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
     });
     expect(row.is_surprise && row.revealed_at === null, 'the seal stayed broken');
   });
+
+  check('the middle square keeps its ink until the card is opened', 'prepared', async (t) => {
+    const jeff = await t.as('jeff', { wait: false });
+    await tile(jeff.page, 12).click();
+    await sheet(jeff.page).getByText('It gets its ink when the card is opened.').waitFor();
+    expect((await daubRing(jeff.page).count()) === 0, 'there is a ring to daub it with');
+  });
 };

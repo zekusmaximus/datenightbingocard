@@ -67,7 +67,7 @@ function toolsFor(browser, sb, slug) {
   });
 
   /** One of the two phones. Goes straight to the card unless `opening` is set. */
-  const as = async (who, { opening = false, at = '/', wait = true, ...options } = {}) => {
+  const as = async (who, { opening = false, at = '/', wait = true, before, ...options } = {}) => {
     const device = await phone(browser, {
       session: sb[who].session,
       prefs: prefs(sb[who].persona, opening || !sb.nextId ? {} : { openingSeen: { [sb.nextId]: true } }),
@@ -75,8 +75,9 @@ function toolsFor(browser, sb, slug) {
       ...options,
     });
     contexts.push(device);
+    if (before) await before(device.context);
     await device.page.goto(ORIGIN + at, { waitUntil: 'load' });
-    if (wait && !opening && at === '/') await device.page.locator('[data-position="12"]').waitFor({ timeout: 15000 });
+    if (wait && !opening && at === '/') await device.page.locator('[data-position="12"], [data-kept-position="12"]').first().waitFor({ timeout: 15000 });
     return device;
   };
 

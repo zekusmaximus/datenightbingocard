@@ -9,6 +9,8 @@ interface AskChoices {
   onAct?: () => void | 'stay';
   end: string;
   onEnd: () => void;
+  /** Nothing has to be decided now: it leaves by itself after this long. */
+  seconds?: number;
 }
 
 export const notify = {
@@ -30,16 +32,17 @@ export const notify = {
   },
   /**
    * Something the person has to decide on: it stays until one of the two is tapped (or it
-   * is pushed aside, which decides nothing). The same id replaces the notice. Without `act`
-   * there is only the way to end it. An onAct that returns "stay" leaves the notice up.
+   * is pushed aside, which decides nothing), unless it comes with a number of seconds. The
+   * same id replaces the notice. Without `act` there is only the way to end it. An onAct
+   * that returns "stay" leaves the notice up.
    */
   ask(id: string, message: string, choices: AskChoices): void {
-    const { description, act, onAct, end, onEnd } = choices;
+    const { description, act, onAct, end, onEnd, seconds } = choices;
     const ending = { label: end, onClick: onEnd };
     toast(message, {
       id,
       description,
-      duration: Infinity,
+      duration: seconds ? seconds * 1000 : Infinity,
       action: act
         ? {
             label: act,

@@ -71,6 +71,11 @@ describe('asideNotice', () => {
     expect(notice.act).toBeUndefined();
   });
 
+  it('stands in the way only for a question', () => {
+    expect(asideNotice(aside({ kind: 'homeless', patch: { title: 'Night swim' } }), facts).passing).toBe(true);
+    expect(asideNotice(aside(), facts).passing).toBeUndefined();
+  });
+
   it('hands back words a kept card no longer takes', () => {
     expect(asideNotice(aside({ kind: 'refused', patch: { teaser: 'Two spoons' } }), { ...facts, year: 2026 })).toEqual({
       message: 'The 2026 card is kept now and takes no new ideas. You wrote: “Two spoons”',

@@ -69,6 +69,8 @@ export interface AsideNotice {
   act?: string;
   /** The button that ends it. */
   end: string;
+  /** There is nothing to decide yet, so the notice need not stand in the way for it. */
+  passing?: boolean;
 }
 
 export interface AsideFacts {
@@ -87,7 +89,7 @@ export function asideNotice(aside: Pick<Aside, 'kind' | 'patch'>, facts: AsideFa
   const quote = `“${quoteOf(aside.patch)}”`;
   const who = facts.otherName || 'The other phone';
   if (aside.kind === 'homeless') {
-    return { message: `The card is full, so ${quote} has no square yet.`, description: 'It goes on the first square that comes free.', end: 'Let it go' };
+    return { message: `The card is full, so ${quote} has no square yet.`, description: 'It goes on the first square that comes free.', end: 'Let it go', passing: true };
   }
   if (aside.kind === 'refused') {
     return { message: `The ${facts.year} card is kept now and takes no new ideas. You wrote: ${quote}`, act: 'Copy it', end: 'Let it go' };

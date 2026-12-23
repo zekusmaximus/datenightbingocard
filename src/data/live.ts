@@ -97,6 +97,12 @@ function onVisibility(): void {
   }
 }
 
+/** The phone has its connection back: what waits to be sent goes now, not when its pause is over. */
+function onOnline(): void {
+  refresh();
+  void useCard.getState().flushOutbox();
+}
+
 /** Call once after the app has loaded. Safe to call again. */
 export function startLiveUpdates(): void {
   if (started || typeof document === 'undefined') return;
@@ -118,7 +124,7 @@ export function startLiveUpdates(): void {
   });
 
   document.addEventListener('visibilitychange', onVisibility);
-  window.addEventListener('online', refresh);
+  window.addEventListener('online', onOnline);
   window.addEventListener('pageshow', onVisibility);
   schedulePoll();
 }
@@ -129,7 +135,7 @@ export function stopLiveUpdates(): void {
   unsubscribeStore?.();
   unsubscribeStore = null;
   document.removeEventListener('visibilitychange', onVisibility);
-  window.removeEventListener('online', refresh);
+  window.removeEventListener('online', onOnline);
   window.removeEventListener('pageshow', onVisibility);
   if (pollTimer) clearTimeout(pollTimer);
   if (bellTimer) clearTimeout(bellTimer);

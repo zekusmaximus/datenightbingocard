@@ -1,6 +1,7 @@
 // Says what became of words that could not go where they were written (src/lib/aside.ts),
-// and asks what to do with them. A notice stays until it is answered. One that is pushed
-// off the screen instead decides nothing: it comes back when the app is next opened.
+// and asks what to do with them. A question stays until it is answered. One that is pushed
+// off the screen, or a notice that leaves by itself, decides nothing: the words are still
+// on this phone, and it comes back when the app is next opened.
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { copyText } from '@/components/give/share';
@@ -11,6 +12,8 @@ import { notify } from '@/lib/notify';
 import { wordsOf } from '@/lib/outbox';
 import { personaNow, useCard } from '@/stores/card';
 import { otherPersona, personaName } from '@/types';
+
+const PASSING_SECONDS = 12;
 
 const noticeId = (aside: Pick<Aside, 'id'>) => `aside:${aside.id}`;
 
@@ -45,7 +48,7 @@ export function AsideNotices() {
       const square = squares.find((s) => s.id === aside.squareId);
       if (!board || !square) continue;
       const me = personaNow({ members, userId, guest: null }, board.id);
-      const { message, description, act, end } = asideNotice(aside, {
+      const { message, description, act, end, passing } = asideNotice(aside, {
         otherName: me ? personaName(board, otherPersona(me)) : '',
         label: callNumber(board.id, square.position).label,
         year: board.year,
@@ -66,6 +69,7 @@ export function AsideNotices() {
         },
         end,
         onEnd: () => useCard.getState().answerAside(aside.id, false),
+        seconds: passing ? PASSING_SECONDS : undefined,
       });
     }
     for (const id of [...shown.current.keys()]) {
