@@ -3,16 +3,16 @@
 // The "newer build" is a copy of the given one with another title and a changed
 // revision, so one build is enough.
 //
-//   node e2e/sw-update.cjs <dist>
+//   node e2e/sw-update.cjs <dist> [--browser=webkit]
 //
 // Needs the local Supabase stack, like e2e/edges.cjs. Takes about 40 seconds.
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { chromium, phone, sleep, STATE, ROOT } = require('./lib.cjs');
+const { launch, phone, sleep, STATE, ROOT } = require('./lib.cjs');
 
-const DIST = path.resolve(process.argv[2] ?? path.join(ROOT, 'dist'));
+const DIST = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? path.join(ROOT, 'dist'));
 const NEWER = fs.mkdtempSync(path.join(os.tmpdir(), 'date-bingo-newer-'));
 const TITLE = 'Date Bingo, newer';
 
@@ -69,7 +69,7 @@ async function visit(browser, name, stage, port, run) {
 
 (async () => {
   makeNewer();
-  const browser = await chromium.launch();
+  const browser = await launch();
   const results = await Promise.all([
     visit(browser, 'a newer build waits for the end of a sentence', 'played', 4321, async ({ sb, origin, deploy, lookForUpdate, controlled }) => {
       const prefs = { sound: false, openingSeen: { [sb.nextId]: true }, seenDone: {}, personaHint: 'b', installCoachDismissed: true, midnightSeen: {}, openedUnsent: {}, activeBoardId: null, callerMood: null };

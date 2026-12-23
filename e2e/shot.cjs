@@ -14,9 +14,10 @@
 //   --reduced          ask for reduced motion
 //   --width= --height= viewport (default 390x844)
 //   --scale=1|2        device scale factor (default 1: enough for checking your own work)
+//   --browser=webkit   Safari's engine instead of Chromium
 const path = require('node:path');
 const fs = require('node:fs');
-const { chromium, phone, settle, sleep, STATE } = require('./lib.cjs');
+const { launch, phone, settle, sleep, STATE } = require('./lib.cjs');
 
 const args = process.argv.slice(2);
 const get = (name, fallback) => {
@@ -31,7 +32,7 @@ const has = (name) => args.includes(`--${name}`);
   const who = get('as', 'ashley');
   const person = who === 'nobody' ? null : sandbox[who];
   const seen = get('opening', 'seen') === 'seen';
-  const browser = await chromium.launch();
+  const browser = await launch();
   try {
     const { page, problems } = await phone(browser, {
       session: person?.session ?? null,

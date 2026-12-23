@@ -4,29 +4,30 @@
 // closing and reopening.
 //
 //   node e2e/sw-takeover.cjs <old-dist> <new-dist> [--invitation=<couple code>] [--session=<sandbox>:<jeff|ashley>]
+//                            [--browser=webkit] [--port=4311]
 //
 // With --invitation, the first thing opened after the deploy is an invitation link (the
 // way it happens when the link arrives in a message): the old build answers first, and
 // the new one must still receive the invitation and start the opening. --session puts a
 // sandbox phone's sign-in in the browser first (see e2e/sandbox.mjs).
-const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { launch, ENGINE } = require('./lib.cjs');
 
 const flags = process.argv.slice(2).filter((a) => a.startsWith('--'));
 const flag = (name) => (flags.find((a) => a.startsWith(`--${name}=`)) || '').slice(name.length + 3) || null;
 const [oldDir, newDir] = process.argv.slice(2).filter((a) => !a.startsWith('--')).map((p) => path.resolve(p));
 const INVITATION = flag('invitation');
 const SESSION = flag('session');
-const PORT = 4311;
+const PORT = Number(flag('port') ?? 4311);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   const server = spawn(process.execPath, [path.join(__dirname, 'serve.mjs'), '--dir', oldDir, '--port', String(PORT)], { stdio: 'inherit' });
   await sleep(1500);
-  const browser = await chromium.launch();
+  const browser = await launch();
   let failed = false;
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -42,7 +43,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.goto(ORIGIN, { waitUntil: 'load' });
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 30000 });
     const oldTitle = await page.title();
-    console.log(`old build loaded and controlled by its worker: "${oldTitle}"`);
+    console.log(`${ENGINE}: old build loaded and controlled by its worker: "${oldTitle}"`);
 
     await fetch(`${ORIGIN}/__switch?dir=${encodeURIComponent(newDir)}`);
     console.log('new build deployed to the same origin');

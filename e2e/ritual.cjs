@@ -14,7 +14,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { chromium, phone, sleep, STATE, ROOT } = require('./lib.cjs');
+const { launch, ENGINE, phone, sleep, STATE, ROOT } = require('./lib.cjs');
 
 const args = process.argv.slice(2);
 const get = (name, fallback) => {
@@ -90,7 +90,7 @@ const prefsFor = (persona, extra = {}) => ({
   execFileSync(process.execPath, [path.join(ROOT, 'e2e', 'sandbox.mjs'), `--name=${name}`, '--stage=2026'], { cwd: ROOT, stdio: 'pipe' });
   const sandbox = JSON.parse(fs.readFileSync(path.join(STATE, `sandbox-${name}.json`), 'utf8'));
 
-  const browser = await chromium.launch();
+  const browser = await launch();
   const problems = [];
   const track = (who, list) => problems.push({ who, list });
 
@@ -328,7 +328,9 @@ const prefsFor = (persona, extra = {}) => ({
         const r = el.getBoundingClientRect();
         const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         const hidden = Boolean(el.closest('[aria-hidden="true"]'));
-        const selectable = getComputedStyle(el).userSelect !== 'none';
+        const style = getComputedStyle(el);
+        // Safari knows it by its prefixed name only.
+        const selectable = (style.userSelect ?? style.webkitUserSelect) !== 'none';
         return hidden && !selectable && top && top.tagName === 'CANVAS' ? 'under foil' : `exposed (hidden=${hidden}, selectable=${selectable}, top=${top && top.tagName})`;
       });
       if (state !== 'under foil' && state !== 'absent') throw new Error(`the sealed idea is ${state}`);
