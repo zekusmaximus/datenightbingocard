@@ -17,6 +17,7 @@ import type { Board, Member, Square } from '@/types';
 const board = (id: string, year: number, previous: string | null = null, extra: Partial<Board> = {}): Board => ({
   archived_at: null,
   next_started_at: null,
+  next_started_by: null,
   id,
   couple_code: 'aaaa-bbbb-cccc-dddd',
   board_title: `${year} Date Bingo`,

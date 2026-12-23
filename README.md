@@ -12,13 +12,15 @@ This is the 2027 edition. The 2026 card is still here, kept as it was.
 - **The caller.** "Call a date" rolls out a bingo ball that names a square. It can be pencilled in and added to a calendar. It never sends reminders.
 - **Envelopes.** Five small prizes the two write for each other, opened by patterns on the card: the first date, three in a row, a line, two lines, a full house.
 - **A new card each year.** In December one person makes next year's card, carrying over the ideas that still sound good. It can be prepared in secret and handed over with an invitation (a link, a QR code or a printed ticket). The first time it is opened it plays an opening that looks back at the year before.
-- **Last year's card is kept.** Once the new card is handed over, the old one becomes a keepsake: late dates and memories can still be added, but its ideas and photos can no longer be removed. This is enforced by the database.
+- **Last year's card is kept.** Once the new card is handed over, the old one becomes a keepsake: late dates and memories can still be added and corrected, one square at a time, but its ideas and photos can no longer be removed, and nothing can change many of its squares at once. This is enforced by the database, so neither an old copy of the app nor a bug can wipe a year that is over.
 - **The keepers.** The dates that happened, as a book, with a PDF export.
 - **Two phones in step.** A change on one phone shows on the other within a second or so; if the live connection is down, the app catches up when it comes back to the foreground. Changes made without a connection are kept and sent later.
 
 ## How a phone gets on a card
 
 There are no passwords. Each phone signs in anonymously and is put on a card by the **couple code**, which travels in an invitation link (`https://your-site/#j=xxxx-xxxx-xxxx-xxxx`). The code sits in the URL fragment, so opening the link does not send it to any server; the app then takes it out of the address bar. The only places the app itself sends the code are the database (to join) and its own two functions below, whose request logs only the project owner can read.
+
+While a card is being prepared as a gift it is on the phone that started it and nowhere else. If that person opens the app somewhere else and tells it whose phone it is (Safari and a Home Screen app count as two different phones), it offers to bring the unfinished card over. The other person's phones are never offered this, and show last year's card exactly as it was.
 
 Phones forget anonymous sign-ins more easily than accounts (Safari clears a site's storage after seven days without a visit unless the site is on the Home Screen). The app therefore keeps three ways back in, tried in this order: the saved sign-in, the last copy of the card saved on the phone, and a first-party cookie set by `/api/session`. If all three are gone, the invitation link or the code puts the phone back on the card. Keep the link somewhere you can find it, for example in the message thread it was sent in.
 
@@ -83,6 +85,8 @@ npm test                       # unit tests for the rules and the store helpers
 npm run test:api               # the /api functions
 e2e/rehearse-upgrade.sh        # resets the local database to the 2026 schema, seeds a lived-in 2026 card, applies the 2027 migration on top
 npm run test:db                # row-level security, hand-over, kept cards, live sync, against that database
+npm run build && node e2e/serve.mjs --dir dist --port 4173 &
+node e2e/ritual.cjs --origin=http://127.0.0.1:4173   # the whole yearly ritual on two phones in a real browser
 node e2e/sw-takeover.cjs <2026-build-dir> <new-build-dir>   # a phone on the 2026 build moves to the new one by itself
 ```
 
@@ -123,7 +127,9 @@ The 2027 migration (`supabase/migrations/20261223120000_2027_edition.sql`) is ad
 
 - Row-level security on every table: a phone sees a card only if it has been put on it with the couple code. The couple code is 16 characters from a 31-letter alphabet, generated from the database's strong random source.
 - A card being prepared as a gift is visible only to the phone preparing it until it is given. Other phones learn only that next year's card has been started, which is what stops them from offering to start another.
-- Sealed squares and sealed envelopes are hidden by the app, not by the database: a courtesy between two people, not a secret from a determined partner.
+- Sealed squares and sealed envelopes are hidden by the app, not by the database: a courtesy between two people, not a secret from a determined partner. The same goes for "whose phone is this": it is the phone's own word.
+- Live sync announces additions and changes only to phones on the card. Removals are not announced at all (the database cannot check who may hear about a row that is gone); the app nudges the square a removed photo was on instead.
+- One visitor cannot fill the database: a phone can start a handful of cards, and every text field has a ceiling.
 - Photos are stored in a private bucket and read through signed links. Images only, 5 MB each.
 - "A new code" in settings replaces the code on every year's card at once; old links stop working, phones already on the card stay on it.
 

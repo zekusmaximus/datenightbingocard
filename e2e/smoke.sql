@@ -11,7 +11,8 @@ do $smoke$
 declare
   u1 constant uuid := gen_random_uuid();   -- the phone that makes the card
   u2 constant uuid := gen_random_uuid();   -- the other phone
-  u3 constant uuid := gen_random_uuid();   -- a stranger
+  u3 constant uuid := gen_random_uuid();   -- a stranger at first, later the giver's second phone
+  u4 constant uuid := gen_random_uuid();   -- a stranger throughout
   v_old uuid;
   v_new uuid;
   v_code text;
@@ -65,6 +66,13 @@ begin
 
   -- ---- phone 1 prepares next year's card as a surprise ----
   perform set_config('request.jwt.claims', json_build_object('sub', u1, 'role', 'authenticated')::text, true);
+  v_refused := false;
+  begin
+    perform public.start_next_year(v_old, '[]'::jsonb, true);
+  exception when others then v_refused := true;
+  end;
+  if not v_refused then raise exception 'FAILED: a gift was started by a phone that has not said whose it is'; end if;
+  perform public.set_my_persona(v_old, 'b');
   v_new := public.start_next_year(
     v_old,
     jsonb_build_array(jsonb_build_object('square_id', (select id from public.squares where board_id = v_old and position = 3), 'position', 12)),
@@ -92,6 +100,24 @@ begin
   exception when others then v_refused := true;
   end;
   if not v_refused then raise exception 'FAILED: the other phone could start a second card'; end if;
+  -- It says it is the other person's phone: the unfinished card is not for it.
+  perform public.set_my_persona(v_old, 'a');
+  v_refused := false;
+  begin
+    perform public.claim_prepared_card(v_old);
+  exception when others then v_refused := true;
+  end;
+  if not v_refused then raise exception 'FAILED: the other person''s phone could bring the surprise over'; end if;
+  select count(*) into v_n from public.boards where id = v_new;
+  if v_n <> 0 then raise exception 'FAILED: the surprise is visible after a refused claim'; end if;
+
+  -- ---- the giver's own second phone (another browser, a new sign-in) can ----
+  perform set_config('request.jwt.claims', json_build_object('sub', u3, 'role', 'authenticated')::text, true);
+  perform public.join_board_by_code(v_code, true);
+  perform public.set_my_persona(v_old, 'b');
+  if public.claim_prepared_card(v_old) <> v_new then raise exception 'FAILED: the giver''s other phone did not get the card'; end if;
+  select count(*) into v_n from public.squares where board_id = v_new;
+  if v_n <> 25 then raise exception 'FAILED: the claimed card shows % squares', v_n; end if;
 
   -- ---- phone 1 gives it; phone 2 picks it up ----
   perform set_config('request.jwt.claims', json_build_object('sub', u1, 'role', 'authenticated')::text, true);
@@ -125,7 +151,7 @@ begin
 
   -- ---- envelopes ----
   insert into public.prizes (board_id, rung, giver, text, sealed_at) values (v_new, 'first', 'b', 'smoke', now());
-  perform set_config('request.jwt.claims', json_build_object('sub', u3, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', u4, 'role', 'authenticated')::text, true);
   select count(*) into v_n from public.prizes where board_id = v_new;
   if v_n <> 0 then raise exception 'FAILED: a stranger can read an envelope'; end if;
 
@@ -134,6 +160,9 @@ begin
   perform set_config('request.jwt.claims', '', true);
   set local role anon;
   if public.heartbeat() is null then raise exception 'FAILED: heartbeat returned nothing'; end if;
+  -- Signed out, the tables read as empty rather than failing.
+  select count(*) into v_n from public.boards;
+  if v_n <> 0 then raise exception 'FAILED: a signed-out reader sees % cards', v_n; end if;
   v_refused := false;
   begin
     perform public.sync_my_cards();

@@ -30,6 +30,8 @@ export interface Board {
   archived_at: string | null;
   /** Set when someone has started next year's card from this one (it may still be a surprise). */
   next_started_at: string | null;
+  /** Which of the two started it as a gift. Their other phones may bring the unfinished card over. */
+  next_started_by: Persona | null;
   /** The square the caller picked: what is up next. */
   up_next_square_id: string | null;
   up_next_at: string | null;

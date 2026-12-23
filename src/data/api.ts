@@ -129,6 +129,16 @@ export async function startNextYear(boardId: string, carry: CarryItem[], asGift:
   return data;
 }
 
+/**
+ * Brings a gift that is still being prepared onto this phone. Only for a phone that
+ * says it belongs to the person preparing it (see claim_prepared_card in the migration).
+ */
+export async function claimPreparedCard(previousBoardId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('claim_prepared_card', { p_board_id: previousBoardId });
+  if (error || !data) throw toDataError(error, "Couldn't bring the card over. Open it on the phone you started it on.");
+  return data;
+}
+
 /** Hands a prepared card over: it appears on every phone from last year's card. */
 export async function giveCard(boardId: string): Promise<string> {
   const { data, error } = await supabase.rpc('give_board', { p_board_id: boardId });
@@ -240,6 +250,9 @@ export async function deletePhoto(photo: Photo): Promise<void> {
   if (error) throw toDataError(error, "Couldn't remove the photo. Try again.");
   const paths = photo.thumb_path ? [photo.storage_path, photo.thumb_path] : [photo.storage_path];
   await supabase.storage.from(PHOTO_BUCKET).remove(paths);
+  // Removals are not announced to other phones (see the migration, "Live sync"), so
+  // touch the square the photo was on: that change is, and the other phone looks again.
+  await supabase.from('squares').update({ updated_at: new Date().toISOString() }).eq('id', photo.square_id);
 }
 
 // ---------------------------------------------------------------- whole-card operations

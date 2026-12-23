@@ -60,6 +60,18 @@ async function hold(page, locator, ms) {
   await page.mouse.up();
 }
 
+/** A phone nobody has seen before: a new anonymous sign-in, with its own Supabase client. */
+async function freshSignIn(url) {
+  const { createClient } = require('@supabase/supabase-js');
+  const memory = new Map();
+  const client = createClient(url, process.env.SUPABASE_ANON_KEY || 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH', {
+    auth: { persistSession: true, autoRefreshToken: false, storage: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v), removeItem: (k) => void memory.delete(k) } },
+  });
+  const { data, error } = await client.auth.signInAnonymously();
+  if (error) throw error;
+  return { client, session: data.session };
+}
+
 const prefsFor = (persona, extra = {}) => ({
   sound: false,
   activeBoardId: null,
@@ -120,6 +132,42 @@ const prefsFor = (persona, extra = {}) => ({
       await sleep(900);
       await jp.getByRole('button', { name: 'Close' }).first().click();
       await jp.locator('[data-position]', { hasText: 'Lighthouse walk' }).first().waitFor({ timeout: 8000 });
+    });
+
+    await step("the giver's other browser can bring the unfinished card over; the other person's phone is shown nothing", null, async () => {
+      // Safari and a Home Screen app are separate phones to the web: a new sign-in,
+      // on last year's card through its code, that has not said whose it is.
+      const other = await freshSignIn(sandbox.url);
+      const { error: joinError } = await other.client.rpc('join_board_by_code', { p_couple_code: sandbox.code2026, p_all_years: true });
+      if (joinError) throw joinError;
+      const second = await phone(browser, { session: other.session, prefs: prefsFor(null), scale: 1 });
+      track("giver's other browser", second.problems);
+      const sp = second.page;
+      await sp.goto(`${ORIGIN}/`, { waitUntil: 'load' });
+      await sp.locator('[data-kept-position="1"]').waitFor({ timeout: 15000 });
+      // Before it says whose phone it is, last year's card and nothing else.
+      if (/2027/.test(await sp.locator('body').innerText())) throw new Error('an unknown phone was told about 2027');
+      const whose = sp.getByRole('dialog').getByRole('button', { name: 'Jeff' });
+      await whose.waitFor({ timeout: 8000 });
+      await whose.click();
+      await sp.getByText('You started the 2027 card somewhere else.').waitFor({ timeout: 8000 });
+      await shot(sp, 'bring-it-over');
+      await sp.getByRole('button', { name: 'Bring it to this phone' }).click();
+      await sp.getByText(/Only this phone can see this card/).waitFor({ timeout: 15000 });
+      await sp.locator('[data-position]', { hasText: 'Lighthouse walk' }).first().waitFor({ timeout: 8000 });
+      if (await sp.locator('button.op-open').count()) throw new Error("the opening played on the giver's own phone");
+      await second.context.close();
+
+      // The other person's phone, on the new app, before the card is given.
+      const hers = await phone(browser, { session: sandbox.ashley.session, prefs: prefsFor('a'), scale: 1 });
+      track("other person's phone", hers.problems);
+      await hers.page.goto(`${ORIGIN}/`, { waitUntil: 'load' });
+      await hers.page.locator('[data-kept-position="1"]').waitFor({ timeout: 15000 });
+      await sleep(1500);
+      const seen = await hers.page.locator('body').innerText();
+      if (/2027|somewhere else|Bring it/.test(seen)) throw new Error('the surprise shows on the other phone');
+      await shot(hers.page, 'other-phone-before-giving');
+      await hers.context.close();
     });
 
     await step('the giver writes a line, checks the list and gives the card', jp, async () => {
@@ -368,17 +416,11 @@ const prefsFor = (persona, extra = {}) => ({
 
     await step('a phone stranded on a blank stray card is pointed at the real one', null, async () => {
       // The 2026 app made a fresh, empty card whenever a phone lost its sign-in.
-      const { createClient } = require('@supabase/supabase-js');
-      const memory = new Map();
-      const client = createClient(sandbox.url, process.env.SUPABASE_ANON_KEY || 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH', {
-        auth: { persistSession: true, autoRefreshToken: false, storage: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v), removeItem: (k) => void memory.delete(k) } },
-      });
-      const { data: signedIn, error: signInError } = await client.auth.signInAnonymously();
-      if (signInError) throw signInError;
+      const { client, session: straySession } = await freshSignIn(sandbox.url);
       const { data: strayId, error: createError } = await client.rpc('create_board_with_squares', { p_person_a: 'Ashley', p_person_b: 'Jeff', p_board_title: '2026 Date Bingo' });
       if (createError) throw createError;
       sql(`update public.boards set year = 2026 where id = '${strayId}'`);
-      const stray = await phone(browser, { session: signedIn.session, prefs: prefsFor(null), scale: 1 });
+      const stray = await phone(browser, { session: straySession, prefs: prefsFor(null), scale: 1 });
       track('stranded phone', stray.problems);
       const sp = stray.page;
       await sp.goto(`${ORIGIN}/`, { waitUntil: 'load' });

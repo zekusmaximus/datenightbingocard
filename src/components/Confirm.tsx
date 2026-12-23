@@ -1,6 +1,6 @@
 // "Are you sure?" as a sheet. For anything that cannot be undone, the person types a
 // word first, so a stray tap can never do it.
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Sheet } from './Sheet';
 
 interface ConfirmProps {
@@ -19,6 +19,7 @@ interface ConfirmProps {
 }
 
 export function Confirm({ open, onOpenChange, title, body, confirmLabel, danger = false, typeToConfirm, onConfirm }: ConfirmProps) {
+  const bodyId = useId();
   const [typed, setTyped] = useState('');
   const [working, setWorking] = useState(false);
   useEffect(() => {
@@ -46,7 +47,7 @@ export function Confirm({ open, onOpenChange, title, body, confirmLabel, danger 
       open={open}
       onOpenChange={onOpenChange}
       title={title}
-      description={body}
+      describedBy={bodyId}
       footer={
         <div className="flex gap-3">
           <button type="button" className="btn btn-outline flex-1" onClick={() => onOpenChange(false)}>
@@ -58,7 +59,9 @@ export function Confirm({ open, onOpenChange, title, body, confirmLabel, danger 
         </div>
       }
     >
-      <p className="t-body">{body}</p>
+      <p id={bodyId} className="t-body">
+        {body}
+      </p>
       {typeToConfirm && (
         <div className="mt-4">
           <label className="field-label" htmlFor="confirm-word">

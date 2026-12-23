@@ -12,8 +12,10 @@ interface SheetProps {
   /** Read by screen readers as the sheet's name. Shown as the heading unless `hideTitle`. */
   title: string;
   hideTitle?: boolean;
-  /** One sentence for screen readers about what the sheet is for. */
+  /** One sentence for screen readers about what the sheet is for, when nothing on it says so. */
   description?: string;
+  /** The id of text on the sheet that already says what it is for (read once, not twice). */
+  describedBy?: string;
   children: ReactNode;
   /** Pinned under the scrolling content: the thumb zone. */
   footer?: ReactNode;
@@ -31,6 +33,7 @@ export function Sheet({
   title,
   hideTitle = false,
   description,
+  describedBy,
   children,
   footer,
   className,
@@ -42,7 +45,8 @@ export function Sheet({
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-ink/55" />
         <Drawer.Content
-          aria-describedby={description ? undefined : undefined}
+          // Named text on the sheet, or the hidden sentence below, or nothing at all.
+          {...(describedBy ? { 'aria-describedby': describedBy } : description ? {} : { 'aria-describedby': undefined })}
           className={cn(
             'paper fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-[460px] flex-col border-t-[3px] border-hall outline-none',
             tall ? 'h-[92dvh]' : 'max-h-[92dvh]',
@@ -59,11 +63,7 @@ export function Sheet({
               <Glyph name="close" />
             </Drawer.Close>
           </div>
-          {description ? (
-            <Drawer.Description className="visually-hidden">{description}</Drawer.Description>
-          ) : (
-            <Drawer.Description className="visually-hidden">{title}</Drawer.Description>
-          )}
+          {description && !describedBy && <Drawer.Description className="visually-hidden">{description}</Drawer.Description>}
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6 pt-2">{children}</div>
           {footer && (
             <div className="flex-none border-t-2 border-hall px-5 pt-3" style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom))' }}>

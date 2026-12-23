@@ -22,7 +22,8 @@ import { coupleNames, yearDigits } from '@/lib/cardCopy';
 import { lineageOf, nextBoard } from '@/lib/cards';
 import { now } from '@/lib/clock';
 import { skinFor } from '@/lib/skin';
-import { useActiveBoard, useBoard, useCard, useSquares } from '@/stores/card';
+import { notify } from '@/lib/notify';
+import { useActiveBoard, useBoard, useCard, useMyPersona, useSquares } from '@/stores/card';
 import { usePrefs } from '@/stores/prefs';
 import type { Board, Square } from '@/types';
 
@@ -82,11 +83,40 @@ function BlankCardNotice({ year }: { year: number }) {
   );
 }
 
+/**
+ * This phone says it belongs to the person who started next year's card as a gift, but
+ * the card is not on it: they started it in another browser, on another phone, or this
+ * one forgot its sign-in. The other person's phones never see this.
+ */
+function BringItOver({ board }: { board: Board }) {
+  const [working, setWorking] = useState(false);
+  const bring = async () => {
+    if (working) return;
+    setWorking(true);
+    try {
+      await useCard.getState().claimPrepared(board.id);
+    } catch (error) {
+      notify.error(error);
+      setWorking(false);
+    }
+  };
+  return (
+    <section className="mx-3 mb-4 px-1 text-white" aria-label={`The ${board.year + 1} card`}>
+      <h2 className="t-heading">You started the {board.year + 1} card somewhere else.</h2>
+      <p className="t-body mt-1">Another browser, another phone, or this one before it forgot. It can come here too.</p>
+      <button type="button" className="btn btn-paper mt-3" onClick={() => void bring()} disabled={working}>
+        {working ? 'Bringing it over' : 'Bring it to this phone'}
+      </button>
+    </section>
+  );
+}
+
 function KeptCard({ board, atHome }: { board: Board; atHome: boolean }) {
   const navigate = useNavigate();
   const boards = useCard((s) => s.boards);
   const squares = useSquares(board.id);
   const newer = nextBoard(boards, board);
+  const persona = useMyPersona(board.id);
   const skin = skinFor(board);
   const [params, setParams] = useSearchParams();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -129,6 +159,8 @@ function KeptCard({ board, atHome }: { board: Board; atHome: boolean }) {
   // (perhaps as a surprise this phone cannot see), this place stays empty and says nothing.
   const offerNextYear = !newer && board.next_started_at === null;
   const blank = squares.length > 0 && squares.every((s) => s.is_free || (s.status === 'empty' && (s.title ?? '').trim() === ''));
+  // Started as a gift by the person this phone says it belongs to, and not here.
+  const mineElsewhere = !newer && board.next_started_at !== null && persona !== null && (board.next_started_by ?? null) === persona;
   const mastheadTitle = Boolean(board.archived_at || newer);
   const CardTitle = mastheadTitle ? 'h2' : 'h1';
 
@@ -137,6 +169,7 @@ function KeptCard({ board, atHome }: { board: Board; atHome: boolean }) {
       <div className="app-column flex min-h-dvh flex-col safe-top">
         <Masthead board={board} newer={newer} />
         {offerNextYear && (blank ? <BlankCardNotice year={board.year} /> : <NextYearNotice year={board.year} />)}
+        {mineElsewhere && <BringItOver board={board} />}
 
         {skin === '2026' ? (
           <article className="skin-2026 kept-skin paper mx-3 rounded-lg px-3 pb-3 pt-4 shadow-[0_2px_0_rgba(21,18,63,0.25)] sm:-rotate-[0.6deg]">

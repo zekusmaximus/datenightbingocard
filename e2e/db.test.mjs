@@ -107,6 +107,9 @@ test('calls the 2026 app makes still work', async () => {
   assert.ifError(e2);
   const { count } = await device.client.from('squares').select('*', { count: 'exact', head: true }).eq('board_id', newId);
   assert.equal(count, 25);
+  // That app only knows 2026 and says so in the title: its card is a 2026 card, whenever it is made.
+  const { data: made } = await device.client.from('boards').select('year, board_title').eq('id', newId).single();
+  assert.equal(made.year, 2026);
 });
 
 test('outsiders are kept out', async () => {
@@ -132,6 +135,38 @@ test('outsiders are kept out', async () => {
 
   const { error: wrongCode } = await outsider.rpc('join_board_by_code', { p_couple_code: 'zzzz-zzzz-zzzz-zzzz' });
   assert.match(wrongCode.message, /Invalid couple code/);
+
+  // A photo record on their own card cannot point at a square on someone else's.
+  const theirSquare = sql(`select id from public.squares where board_id = '${boardId}' and position = 0`);
+  const { error: crossCard } = await outsider.from('photos').insert({ board_id: own, square_id: theirSquare, storage_path: `${own}/x/y`, mime: 'image/jpeg', bytes: 1 });
+  assert.ok(crossCard, 'a photo must belong to a square on the same card');
+});
+
+test('one visitor cannot fill the database', async () => {
+  const visitor = await freshDevice();
+  const made = [];
+  for (let i = 0; i < 5; i++) {
+    const { data, error } = await visitor.client.rpc('create_board_with_squares', { p_person_a: 'A', p_person_b: 'B', p_year: 2040 + i });
+    assert.ifError(error);
+    made.push(data);
+  }
+  const { error: sixth } = await visitor.client.rpc('create_board_with_squares', { p_person_a: 'A', p_person_b: 'B', p_year: 2046 });
+  assert.match(sixth.message, /too many cards/);
+
+  // Names and titles are cut to size on the way in, and cannot be stretched afterwards.
+  const other = await freshDevice();
+  const { data: long } = await other.client.rpc('create_board_with_squares', { p_person_a: 'x'.repeat(5000), p_person_b: 'B', p_board_title: 'y'.repeat(5000), p_year: 2050 });
+  const { data: cut } = await other.client.from('boards').select('person_a, board_title').eq('id', long).single();
+  assert.equal(cut.person_a.length, 60);
+  assert.equal(cut.board_title.length, 120);
+  assert.ok((await other.client.from('boards').update({ person_a: 'x'.repeat(61) }).eq('id', long)).error);
+
+  const { data: sq } = await other.client.from('squares').select('id').eq('board_id', long).eq('position', 0).single();
+  assert.ok((await other.client.from('squares').update({ title: 'x'.repeat(201) }).eq('id', sq.id)).error);
+  assert.ok((await other.client.from('squares').update({ description: 'x'.repeat(4001) }).eq('id', sq.id)).error);
+  assert.ok((await other.client.from('squares').update({ tags: Array.from({ length: 13 }, (_, i) => `t${i}`) }).eq('id', sq.id)).error);
+  // What the app itself allows fits with room to spare.
+  assert.ifError((await other.client.from('squares').update({ title: 'x'.repeat(60), teaser: 'x'.repeat(80), description: 'x'.repeat(600), date_notes: 'x'.repeat(4000), line_a: 'x'.repeat(160), tags: ['a', 'b', 'c', 'd', 'e', 'f'] }).eq('id', sq.id)).error);
 });
 
 test('signed-out callers can only send a heartbeat', async () => {
@@ -148,6 +183,17 @@ test('signed-out callers can only send a heartbeat', async () => {
   assert.ok(new Date(beat).getTime() > Date.now() - 60_000);
   const { data: rows } = await anon.from('app_heartbeat').select('*');
   assert.equal((rows ?? []).length, 0, 'the heartbeat table itself is not readable');
+
+  // Reading the tables signed out is an empty answer, not an error: the live-sync
+  // service checks every change as every listener, and one error there silences everyone.
+  for (const table of ['boards', 'squares', 'photos', 'prizes']) {
+    const { data, error } = await anon.from(table).select('*').limit(1);
+    assert.ifError(error);
+    assert.equal(data.length, 0);
+  }
+  // Nobody who comes in through the API may empty a table.
+  const rights = sql(`select string_agg(distinct privilege_type, ',' order by privilege_type) from information_schema.role_table_grants where table_schema = 'public' and grantee in ('anon', 'authenticated') and table_name in ('boards', 'board_members', 'squares', 'photos', 'prizes', 'app_heartbeat')`);
+  assert.equal(rights, 'DELETE,INSERT,SELECT,UPDATE');
 });
 
 test('couple codes are well formed and unpredictable enough', () => {
@@ -231,6 +277,64 @@ test('next year starts as a surprise: only the person preparing it can see it', 
   assert.equal(after[0].title, old[0].title);
 });
 
+test("the giver's other phone can bring the unfinished card over; nobody else can", async () => {
+  // Jeff opens the app somewhere else (Safari and a Home Screen app are separate phones
+  // to the web): a new sign-in, joined with last year's code.
+  const second = await freshDevice();
+  assert.ifError((await second.client.rpc('join_board_by_code', { p_couple_code: seed.coupleCode, p_all_years: true })).error);
+  const { data: lastYear } = await second.client.from('boards').select('next_started_at, next_started_by').eq('id', boardId).single();
+  assert.ok(lastYear.next_started_at);
+  assert.equal(lastYear.next_started_by, 'b');
+
+  // Until the phone says whose it is, there is nothing for it.
+  const { error: nobody } = await second.client.rpc('claim_prepared_card', { p_board_id: boardId });
+  assert.match(nobody.message, /no card to bring over/);
+
+  // Ashley's phone is told the same, and still sees nothing.
+  assert.ifError((await partner.rpc('set_my_persona', { p_board_id: boardId, p_persona: 'a' })).error);
+  const { error: notHers } = await partner.rpc('claim_prepared_card', { p_board_id: boardId });
+  assert.match(notHers.message, /no card to bring over/);
+  const { data: stillHidden } = await partner.from('boards').select('id').eq('id', nextId);
+  assert.equal(stillHidden.length, 0);
+
+  // Someone who is not on last year's card is not even asked.
+  const stranger = await freshDevice();
+  const { error: no } = await stranger.client.rpc('claim_prepared_card', { p_board_id: boardId });
+  assert.match(no.message, /Not authorized/);
+
+  // Jeff's other phone says it is Jeff's, and gets the card with everything on it.
+  assert.ifError((await second.client.rpc('set_my_persona', { p_board_id: boardId, p_persona: 'b' })).error);
+  const { data: claimed, error } = await second.client.rpc('claim_prepared_card', { p_board_id: boardId });
+  assert.ifError(error);
+  assert.equal(claimed, nextId);
+  const { data: mine } = await second.client.from('squares').select('id').eq('board_id', nextId);
+  assert.equal(mine.length, 25);
+  const { data: me } = await second.client.from('board_members').select('persona').eq('board_id', nextId).eq('user_id', second.userId).single();
+  assert.equal(me.persona, 'b');
+  // Asking twice is harmless.
+  assert.equal((await second.client.rpc('claim_prepared_card', { p_board_id: boardId })).data, nextId);
+});
+
+test('a gift needs to know who it is from', async () => {
+  const couple = await freshDevice();
+  const { data: card } = await couple.client.rpc('create_board_with_squares', { p_person_a: 'Ana', p_person_b: 'Ben', p_year: 2031, p_free_space: true });
+  const { error: whose } = await couple.client.rpc('start_next_year', { p_board_id: card, p_as_gift: true });
+  assert.match(whose.message, /whose phone this is first/);
+  // Made together needs no giver.
+  const { data: together, error } = await couple.client.rpc('start_next_year', { p_board_id: card, p_as_gift: false });
+  assert.ifError(error);
+  const { data: both } = await couple.client.from('boards').select('released_at, given_by, year').eq('id', together).single();
+  assert.ok(both.released_at);
+  assert.equal(both.given_by, null);
+  assert.equal(both.year, 2032);
+  // Calling give on a card both people already have changes nothing.
+  assert.ifError((await couple.client.rpc('set_my_persona', { p_board_id: together, p_persona: 'a' })).error);
+  assert.ifError((await couple.client.rpc('give_board', { p_board_id: together })).error);
+  assert.ifError((await couple.client.rpc('give_board', { p_board_id: card })).error);
+  const { data: after } = await couple.client.from('boards').select('given_by').in('id', [card, together]);
+  assert.deepEqual(after.map((b) => b.given_by), [null, null]);
+});
+
 test('the person preparing it can write a dedication, and a second phone can help with the new code', async () => {
   assert.ifError((await creator.from('boards').update({ dedication: 'More of these, with you.' }).eq('id', nextId)).error);
   const { error: tooLong } = await creator.from('boards').update({ dedication: 'x'.repeat(401) }).eq('id', nextId);
@@ -280,6 +384,16 @@ test('giving the card puts it on every phone from last year', async () => {
   assert.ifError(openError);
   const { data: openedAgain } = await lateJoiner.rpc('mark_board_opened', { p_board_id: nextId });
   assert.equal(new Date(openedAgain).getTime(), new Date(opened).getTime(), 'the first opening is the one that is kept');
+
+  // The line it was opened with stays, whoever tries to change it.
+  const { error: reword } = await partner.from('boards').update({ dedication: null }).eq('id', nextId);
+  assert.match(reword.message, /has been opened/);
+  const { error: rewordByGiver } = await creator.from('boards').update({ dedication: 'Something else.' }).eq('id', nextId);
+  assert.match(rewordByGiver.message, /has been opened/);
+  const { data: line } = await partner.from('boards').select('dedication').eq('id', nextId).single();
+  assert.equal(line.dedication, 'More of these, with you.');
+  // Renaming the card is still fine.
+  assert.ifError((await partner.from('boards').update({ board_title: '2027 Date Bingo' }).eq('id', nextId)).error);
 });
 
 test('a kept card can gain memories but cannot be wiped', async () => {
@@ -325,6 +439,13 @@ test('a kept card can gain memories but cannot be wiped', async () => {
   }).select().single();
   assert.ifError(addError);
   assert.ok(added.id);
+
+  // One statement that changes many squares of a kept card is a wipe, even if it leaves
+  // the ideas alone. The apps only ever change one square at a time.
+  const { error: sweep } = await partner.from('squares').update({ status: 'filled', completed_at: null, date_notes: null, vibe_rating: null, line_a: null, line_b: null }).eq('board_id', boardId);
+  assert.match(sweep.message, /one at a time/);
+  const { data: untouched } = await partner.from('squares').select('status').eq('board_id', boardId);
+  assert.equal(untouched.filter((s) => s.status === 'completed').length, 4);
 
   // This year's card is not kept: its photos and ideas stay fully editable.
   const { data: sq27 } = await partner.from('squares').select('id').eq('board_id', nextId).eq('position', 0).single();
@@ -476,7 +597,7 @@ test('live sync reaches members and nobody else', async () => {
 
   const { data: sq } = await creator.from('squares').select('id').eq('board_id', nextId).eq('position', 2).single();
   await creator.from('squares').update({ title: 'Live from the other phone', status: 'filled' }).eq('id', sq.id);
-  await creator.from('boards').update({ dedication: 'Changed while you watched.' }).eq('id', nextId);
+  assert.ifError((await creator.from('boards').update({ up_next_square_id: sq.id, up_next_at: new Date().toISOString() }).eq('id', nextId)).error);
   await new Promise((r) => setTimeout(r, 2500));
 
   // Changes committed just before subscribing can arrive too, so look for ours rather than for an exact list.

@@ -23,6 +23,7 @@ alter table public.boards
   add column if not exists opened_at timestamptz,
   add column if not exists archived_at timestamptz,
   add column if not exists next_started_at timestamptz,
+  add column if not exists next_started_by text,
   add column if not exists up_next_square_id uuid,
   add column if not exists up_next_at timestamptz,
   add column if not exists updated_at timestamptz not null default now();
@@ -37,6 +38,17 @@ begin
     alter table public.boards
       add constraint boards_dedication_length check (dedication is null or char_length(dedication) <= 400);
   end if;
+  if not exists (select 1 from pg_constraint where conname = 'boards_next_started_by_check') then
+    alter table public.boards
+      add constraint boards_next_started_by_check check (next_started_by is null or next_started_by in ('a', 'b'));
+  end if;
+  -- Generous ceilings (the app's own are far lower): nobody fills the database with one field.
+  if not exists (select 1 from pg_constraint where conname = 'boards_text_lengths') then
+    alter table public.boards
+      add constraint boards_text_lengths check (
+        char_length(board_title) <= 120 and char_length(person_a) <= 60 and char_length(person_b) <= 60
+      );
+  end if;
 end $$;
 
 comment on column public.boards.previous_board_id is 'Last year''s card. A card has at most one successor.';
@@ -46,6 +58,7 @@ comment on column public.boards.dedication is 'One line from the giver, shown wh
 comment on column public.boards.opened_at is 'When the other person first opened the card.';
 comment on column public.boards.archived_at is 'Set when next year''s card is handed over. A kept card can gain memories but its ideas and photos can no longer be removed.';
 comment on column public.boards.next_started_at is 'Set when someone starts next year''s card from this one. Phones use it to stop offering to start another; it says nothing about what is on the new card.';
+comment on column public.boards.next_started_by is 'Which of the two started next year''s card as a gift (a or b). Lets that person''s other phones bring the unfinished card over (claim_prepared_card); the other person''s phones show nothing.';
 comment on column public.boards.up_next_square_id is 'The date the caller picked: the square that is up next.';
 
 -- Cards that existed before this migration were always visible to both people.
@@ -105,6 +118,20 @@ begin
       add constraint boards_up_next_square_id_fkey
       foreign key (up_next_square_id) references public.squares(id) on delete set null;
   end if;
+  -- Generous ceilings (the app's own are far lower): nobody fills the database with one field.
+  if not exists (select 1 from pg_constraint where conname = 'squares_text_lengths') then
+    alter table public.squares
+      add constraint squares_text_lengths check (
+        char_length(coalesce(title, '')) <= 200
+        and char_length(coalesce(teaser, '')) <= 400
+        and char_length(coalesce(description, '')) <= 4000
+        and char_length(coalesce(date_notes, '')) <= 8000
+        and char_length(coalesce(line_a, '')) <= 1000
+        and char_length(coalesce(line_b, '')) <= 1000
+        and coalesce(cardinality(tags), 0) <= 12
+        and char_length(array_to_string(tags, '')) <= 600
+      );
+  end if;
 end $$;
 
 comment on column public.squares.is_free is 'The free space in the middle: the night the card was opened.';
@@ -129,12 +156,27 @@ alter table public.photos
 drop policy if exists "Users can insert themselves as board members" on public.board_members;
 drop policy if exists "Anyone can insert boards" on public.boards;
 
+-- A photo belongs to a square on the same card. (Before, a photo row on one card could
+-- point at a square on another.)
+drop policy if exists "Users can insert photos for their boards" on public.photos;
+create policy "Users can insert photos for their boards"
+on public.photos for insert
+with check (
+  public.is_board_member(board_id)
+  and exists (select 1 from public.squares s where s.id = square_id and s.board_id = photos.board_id)
+);
+
 -- Members may rename the card and the two people, write the dedication and set what
 -- is up next. The couple code, the year, the link to last year and the hand-over only
 -- change through functions.
 revoke update on public.boards from anon, authenticated;
 grant update (board_title, person_a, person_b, dedication, up_next_square_id, up_next_at)
   on public.boards to authenticated;
+
+-- Neither app empties a table, adds triggers or declares foreign keys. Row-level
+-- security does not apply to TRUNCATE, so the right to do it is taken away.
+revoke truncate, trigger, references on public.boards, public.board_members, public.squares, public.photos
+  from anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- 5b. Envelopes: what the two of them play for
@@ -170,6 +212,10 @@ create policy "Members can update prizes"
 on public.prizes for update
 using (public.is_board_member(board_id))
 with check (public.is_board_member(board_id));
+
+-- Said outright rather than left to the project's default privileges.
+grant select, insert, update on public.prizes to authenticated;
+revoke truncate, trigger, references on public.prizes from anon, authenticated;
 
 drop trigger if exists update_prizes_updated_at on public.prizes;
 create trigger update_prizes_updated_at
@@ -226,6 +272,77 @@ create trigger guard_kept_square
 before update or delete on public.squares
 for each row
 execute function public.guard_kept_square();
+
+-- The apps change one square at a time. One statement that changes many squares of a
+-- kept card is a wipe (a stale or broken client), whatever columns it touches.
+create or replace function public.guard_kept_bulk()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_rows int;
+begin
+  select count(*) into v_rows from old_rows o where public.is_board_archived(o.board_id);
+  if v_rows > 1 then
+    raise exception 'This card is kept: its squares change one at a time' using errcode = '42501';
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists guard_kept_bulk on public.squares;
+create trigger guard_kept_bulk
+after update on public.squares
+referencing old table as old_rows
+for each statement
+execute function public.guard_kept_bulk();
+
+-- What was in an envelope when it was opened stays in it once the card is kept.
+create or replace function public.guard_kept_prize()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old.opened_at is not null and public.is_board_archived(old.board_id) then
+    if new.text is distinct from old.text
+       or new.giver is distinct from old.giver
+       or new.opened_at is distinct from old.opened_at
+       or new.board_id is distinct from old.board_id
+       or new.rung is distinct from old.rung then
+      raise exception 'This card is kept: an opened envelope stays as it was' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_kept_prize on public.prizes;
+create trigger guard_kept_prize
+before update on public.prizes
+for each row
+execute function public.guard_kept_prize();
+
+-- The line the giver wrote is part of the moment the card was opened: after that it stays.
+create or replace function public.guard_opened_line()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old.opened_at is not null and new.dedication is distinct from old.dedication then
+    raise exception 'The card has been opened: its line stays as it was' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_opened_line on public.boards;
+create trigger guard_opened_line
+before update on public.boards
+for each row
+execute function public.guard_opened_line();
 
 create or replace function public.guard_kept_photo()
 returns trigger
@@ -389,8 +506,13 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
-  -- In December a new card is for the year about to start.
-  v_year int := coalesce(p_year, date_part('year', now() + interval '31 days')::int);
+  v_year int := coalesce(
+    p_year,
+    -- The 2026 app passes no year and names it in the title ("2026 Date Bingo").
+    nullif(substring(coalesce(p_board_title, '') from '(20[0-9][0-9])'), '')::int,
+    -- Otherwise: in December a new card is for the year about to start.
+    date_part('year', now() + interval '31 days')::int
+  );
   v_board uuid;
 begin
   if v_uid is null then
@@ -399,14 +521,19 @@ begin
   if v_year < 2000 or v_year > 2100 then
     raise exception 'Year out of range' using errcode = '22023';
   end if;
+  -- A phone starts a card once or twice in its life. More than a handful is somebody
+  -- filling the database.
+  if (select count(*) from public.boards b where b.created_by = v_uid and b.previous_board_id is null) >= 5 then
+    raise exception 'This phone has started too many cards' using errcode = '54000';
+  end if;
 
   insert into public.boards (couple_code, board_title, year, person_a, person_b, created_by, released_at)
   values (
     public.new_unique_couple_code(),
-    coalesce(nullif(btrim(p_board_title), ''), v_year::text || ' Date Bingo'),
+    left(coalesce(nullif(btrim(p_board_title), ''), v_year::text || ' Date Bingo'), 120),
     v_year,
-    coalesce(nullif(btrim(p_person_a), ''), 'Ashley'),
-    coalesce(nullif(btrim(p_person_b), ''), 'Jeff'),
+    left(coalesce(nullif(btrim(p_person_a), ''), 'Ashley'), 60),
+    left(coalesce(nullif(btrim(p_person_b), ''), 'Jeff'), 60),
     v_uid,
     now()
   )
@@ -544,10 +671,14 @@ declare
   v_year int;
   v_title text;
   v_gift boolean := coalesce(p_as_gift, true);
+  v_persona text;
 begin
   if v_uid is null or not public.is_board_member(p_board_id) then
     raise exception 'Not authorized' using errcode = '42501';
   end if;
+  select m.persona into v_persona
+  from public.board_members m
+  where m.board_id = p_board_id and m.user_id = v_uid;
 
   -- Lock last year's card so two phones cannot both create the successor.
   select * into v_prev from public.boards where id = p_board_id for update;
@@ -555,8 +686,8 @@ begin
   select id into v_new from public.boards where previous_board_id = p_board_id;
   if v_new is not null then
     if public.is_board_member(v_new) or exists (select 1 from public.boards where id = v_new and released_at is not null) then
-      insert into public.board_members (board_id, user_id)
-      values (v_new, v_uid)
+      insert into public.board_members (board_id, user_id, persona)
+      values (v_new, v_uid, v_persona)
       on conflict (board_id, user_id) do nothing;
       return v_new;
     end if;
@@ -566,6 +697,11 @@ begin
 
   if jsonb_typeof(coalesce(p_carry, '[]'::jsonb)) <> 'array' then
     raise exception 'p_carry must be a list' using errcode = '22023';
+  end if;
+  -- A gift is from someone. The card has to know which of the two this phone is, or
+  -- that person's other phones could never find the unfinished card again.
+  if v_gift and v_persona is null then
+    raise exception 'Say whose phone this is first' using errcode = '22023';
   end if;
 
   v_year := v_prev.year + 1;
@@ -581,7 +717,7 @@ begin
   values (
     public.new_unique_couple_code(), v_title, v_year, v_prev.person_a, v_prev.person_b, p_board_id, v_uid,
     case when v_gift then null else now() end,
-    case when v_gift then (select m.persona from public.board_members m where m.board_id = p_board_id and m.user_id = v_uid) end
+    case when v_gift then v_persona end
   )
   returning id into v_new;
 
@@ -599,6 +735,7 @@ begin
   -- start it), without saying anything about the new card itself.
   update public.boards
   set next_started_at = coalesce(next_started_at, now()),
+      next_started_by = case when v_gift then coalesce(next_started_by, v_persona) else next_started_by end,
       archived_at = case when v_gift then archived_at else coalesce(archived_at, now()) end
   where id = p_board_id;
 
@@ -645,12 +782,17 @@ begin
     raise exception 'Not authorized' using errcode = '42501';
   end if;
 
+  -- Only a card that is being handed over right now gets a giver. Calling this on a
+  -- card both people already have changes nothing. (Both expressions read the old row.)
   update public.boards
-  set released_at = coalesce(released_at, now()),
-      given_by = coalesce(
-        given_by,
-        (select m.persona from public.board_members m where m.board_id = p_board_id and m.user_id = v_uid)
-      )
+  set given_by = case
+        when released_at is null then coalesce(
+          given_by,
+          (select m.persona from public.board_members m where m.board_id = p_board_id and m.user_id = v_uid)
+        )
+        else given_by
+      end,
+      released_at = coalesce(released_at, now())
   where id = p_board_id
   returning released_at into v_at;
 
@@ -668,6 +810,50 @@ end;
 $$;
 
 -- Record the moment the card was first opened by the person it was made for.
+-- The way back to a gift that is still being prepared, for the person preparing it.
+--
+-- Only the phone that started the card is on it. If that phone forgets its sign-in, or
+-- the same person opens the app somewhere else (Safari and a Home Screen app are two
+-- different phones as far as the web can tell), nothing else reaches the card: it has
+-- not been handed over, so sync_my_cards() leaves it alone, and nobody can start
+-- another. A phone on last year's card that says it belongs to the giver may bring the
+-- unfinished card over. "Whose phone is this" is the phone's own word; the app asks
+-- before showing anything, and the other person's phones are never offered this.
+create or replace function public.claim_prepared_card(p_board_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_persona text;
+  v_new uuid;
+begin
+  if v_uid is null or not public.is_board_member(p_board_id) then
+    raise exception 'Not authorized' using errcode = '42501';
+  end if;
+  select m.persona into v_persona
+  from public.board_members m
+  where m.board_id = p_board_id and m.user_id = v_uid;
+
+  select b.id into v_new
+  from public.boards b
+  where b.previous_board_id = p_board_id
+    and b.released_at is null
+    and b.given_by is not null
+    and b.given_by = v_persona;
+  if v_new is null then
+    raise exception 'There is no card to bring over' using errcode = 'P0002';
+  end if;
+
+  insert into public.board_members (board_id, user_id, persona)
+  values (v_new, v_uid, v_persona)
+  on conflict (board_id, user_id) do nothing;
+  return v_new;
+end;
+$$;
+
 create or replace function public.mark_board_opened(p_board_id uuid)
 returns timestamptz
 language plpgsql
@@ -720,7 +906,8 @@ create table if not exists public.app_heartbeat (
 );
 
 alter table public.app_heartbeat enable row level security;
--- No policies: the table is only reachable through heartbeat().
+-- No policies and no privileges: the table is only reachable through heartbeat().
+revoke all on public.app_heartbeat from anon, authenticated;
 
 create or replace function public.heartbeat()
 returns timestamptz
@@ -743,6 +930,9 @@ revoke execute on function public.board_lineage(uuid) from public, anon, authent
 revoke execute on function public.deal_squares(uuid, boolean, uuid) from public, anon, authenticated;
 revoke execute on function public.guard_kept_square() from public, anon, authenticated;
 revoke execute on function public.guard_kept_photo() from public, anon, authenticated;
+revoke execute on function public.guard_kept_bulk() from public, anon, authenticated;
+revoke execute on function public.guard_kept_prize() from public, anon, authenticated;
+revoke execute on function public.guard_opened_line() from public, anon, authenticated;
 
 -- Used inside policies, so signed-in phones must be able to run them.
 revoke execute on function public.is_board_archived(uuid) from public, anon;
@@ -750,8 +940,11 @@ grant execute on function public.is_board_archived(uuid) to authenticated;
 revoke execute on function public.photo_path_is_kept(text) from public, anon;
 grant execute on function public.photo_path_is_kept(text) to authenticated;
 
-revoke execute on function public.is_board_member(uuid) from public, anon;
-grant execute on function public.is_board_member(uuid) to authenticated;
+-- Every read policy calls this one, and the live-sync service checks each change as
+-- each listener's role. A listener that is not signed in must get "no" from it, not an
+-- error: an error there fails the whole batch and silences live updates for everybody.
+revoke execute on function public.is_board_member(uuid) from public;
+grant execute on function public.is_board_member(uuid) to anon, authenticated;
 
 revoke execute on function public.create_board_with_squares(text, text, text, int, boolean) from public, anon;
 grant execute on function public.create_board_with_squares(text, text, text, int, boolean) to authenticated;
@@ -770,6 +963,9 @@ grant execute on function public.start_next_year(uuid, jsonb, boolean) to authen
 
 revoke execute on function public.give_board(uuid) from public, anon;
 grant execute on function public.give_board(uuid) to authenticated;
+
+revoke execute on function public.claim_prepared_card(uuid) from public, anon;
+grant execute on function public.claim_prepared_card(uuid) to authenticated;
 
 revoke execute on function public.mark_board_opened(uuid) from public, anon;
 grant execute on function public.mark_board_opened(uuid) to authenticated;
@@ -801,7 +997,21 @@ begin
 end $$;
 
 -- A change on one phone tells the other to fetch the cards again. Row-level security
--- applies to these messages too: a phone only hears about cards it is on.
+-- applies to inserts and updates: a phone only hears about cards it is on. It cannot
+-- apply to deletes (the row is gone, so there is nothing to check it against, and the
+-- message would go to everyone), so deletes are not announced at all. The only thing
+-- either app deletes is a photo; the app touches that photo's square afterwards, which
+-- is announced, and a phone that missed it catches up the next time it looks.
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin
+      alter publication supabase_realtime set (publish = 'insert, update');
+    exception when insufficient_privilege then
+      raise notice 'supabase_realtime is not ours to change: deletes stay announced';
+    end;
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- 10. Photo bucket: images only, 5 MB each (the app compresses to well under 1 MB)

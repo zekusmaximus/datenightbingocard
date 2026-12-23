@@ -78,6 +78,8 @@ interface CardState {
   createCard: (input: { personA: string; personB: string; year: number; persona: Persona | null }) => Promise<void>;
   joinCard: (code: string, persona?: Persona | null) => Promise<void>;
   startNextYear: (fromBoardId: string, carry: CarryItem[], asGift: boolean) => Promise<string>;
+  /** Bring over a gift this person started on another phone or in another browser. */
+  claimPrepared: (fromBoardId: string) => Promise<string>;
   giveCard: (boardId: string) => Promise<void>;
   markOpened: (boardId: string) => Promise<void>;
   setPersona: (boardId: string, persona: Persona) => Promise<void>;
@@ -264,11 +266,15 @@ function announceWhileAway(squares: Square[], boards: Board[]): void {
   }
 }
 
+/**
+ * The code this phone should remember so it can find its way back: the newest card it
+ * is on. On the phone preparing a gift that is the unfinished card's own code, which is
+ * the only thing that reaches it before it is given; every other phone only ever has
+ * cards that were handed over.
+ */
 function newestCode(boards: Board[], squares: Square[]): string | null {
   const chain = mainLineage(boards, squares);
-  // The newest card that has been handed over: the code everyone on the couple's cards can use.
-  const released = [...chain].reverse().find((b) => b.released_at !== null);
-  return (released ?? chain[chain.length - 1])?.couple_code ?? null;
+  return chain[chain.length - 1]?.couple_code ?? null;
 }
 
 /** Signed links wear out after a week; a fresh set is fetched once a day. */
@@ -553,6 +559,19 @@ export const useCard = create<CardState>()(
           // The person who made the card does not get it revealed to them.
           usePrefs.getState().markOpeningSeen(newId);
           rememberSeen(get().squares, get().boards);
+          // From now on the code worth remembering is the new card's own: before it is
+          // given, nothing else leads back to it.
+          persistCookie();
+          return newId;
+        },
+
+        claimPrepared: async (fromBoardId) => {
+          const newId = await api.claimPreparedCard(fromBoardId);
+          await load();
+          usePrefs.getState().setActiveBoard(newId);
+          usePrefs.getState().markOpeningSeen(newId);
+          rememberSeen(get().squares, get().boards);
+          persistCookie();
           return newId;
         },
 

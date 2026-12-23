@@ -62,6 +62,16 @@ export function toDataError(error: unknown, fallback: string): DataError {
   if (/invalid couple code/i.test(message)) {
     return new DataError('invalid-code', "That code didn't match a card. Check the four groups against your partner's phone.", error);
   }
+  if (/this card is kept|has been opened: its line/i.test(message)) {
+    // A kept card took the edit as far as the database and was refused there.
+    return new DataError('forbidden', "That part of the card is kept as it was and can't be changed any more.", error);
+  }
+  if (/too many cards/i.test(message)) {
+    return new DataError('forbidden', 'This phone has started several cards already. Join the one you want with its code instead.', error);
+  }
+  if (/whose phone this is first/i.test(message)) {
+    return new DataError('unknown', 'Tell this phone whose it is first, then make the card.', error);
+  }
   if (/already being prepared/i.test(message)) {
     return new DataError('being-prepared', "Next year's card is being prepared. It will appear here once it has been handed over.", error);
   }

@@ -19,6 +19,7 @@ export function board(over: Partial<Board> = {}): Board {
     opened_at: null,
     archived_at: null,
     next_started_at: null,
+    next_started_by: null,
     up_next_square_id: null,
     up_next_at: null,
     ...over,
