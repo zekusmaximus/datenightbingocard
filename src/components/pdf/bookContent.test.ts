@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import * as fontkit from 'fontkit';
 import { describe, expect, it } from 'vitest';
 import { board, photo, square } from '@/components/keepers/testCards';
 import type { Square } from '@/types';
@@ -7,7 +10,53 @@ function card(over: Record<number, Partial<Square>> = {}): Square[] {
   return Array.from({ length: 25 }, (_, position) => square(position, over[position]));
 }
 
+const files = fileURLToPath(new URL('../../../node_modules/@fontsource/', import.meta.url));
+
+/** Characters present in a family's style across the three files the book registers. */
+function heldBy(family: string, style: string): Set<number> {
+  const held = new Set<number>();
+  for (const subset of ['latin', 'latin-ext', 'vietnamese']) {
+    const font = fontkit.create(readFileSync(`${files}${family}/files/${family}-${subset}-${style}.woff`)) as { characterSet: number[] };
+    for (const code of font.characterSet) held.add(code);
+  }
+  return held;
+}
+
+describe('the fonts and the text agree', () => {
+  it('never lets a character through that one of the fonts lacks', () => {
+    const styles = [
+      ['cormorant-garamond', '500-normal'],
+      ['cormorant-garamond', '500-italic'],
+      ['cormorant-garamond', '700-normal'],
+      ['nunito', '400-normal'],
+      ['nunito', '400-italic'],
+      ['nunito', '600-normal'],
+    ].map(([family, style]) => heldBy(family, style));
+    // Everything a phone keyboard could produce in the lower planes, one by one.
+    for (let code = 0x20; code < 0xffff; code += 1) {
+      if (code >= 0xd800 && code <= 0xdfff) continue;
+      for (const sign of printable(`x${String.fromCodePoint(code)}x`)) {
+        const out = sign.codePointAt(0) ?? 0;
+        if (!styles.every((held) => held.has(out))) throw new Error(`U+${code.toString(16)} prints as U+${out.toString(16)}, which a font lacks`);
+      }
+    }
+  });
+});
+
 describe('printable', () => {
+  it('keeps names and places from further away', () => {
+    expect(printable('Caf\u00E9 Zo\u00EB in \u0141\u00F3d\u017A, then ph\u1EDF')).toBe('Caf\u00E9 Zo\u00EB in \u0141\u00F3d\u017A, then ph\u1EDF');
+    // Typed as a letter and a loose accent, as some keyboards do.
+    expect(printable('Cafe\u0301')).toBe('Caf\u00E9');
+  });
+
+  it('finds something to print for signs the fonts lack, and leaves out what it cannot', () => {
+    expect(printable('Museum \u2192 noodles')).toBe('Museum \u2013 noodles');
+    expect(printable('Museum \u279C noodles')).toBe('Museum \u2013 noodles');
+    expect(printable('\u6771\u4EAC night')).toBe('night');
+    expect(printable('\u6771\u4EAC')).toBe('');
+  });
+
   it('leaves out emoji and closes the gap', () => {
     expect(printable('Sushi night \u{1F363} downtown')).toBe('Sushi night downtown');
     expect(printable('Hearts \u2764\uFE0F and flags \u{1F1EB}\u{1F1F7}')).toBe('Hearts and flags');

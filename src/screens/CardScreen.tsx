@@ -17,7 +17,7 @@ import { cardProgress } from '@/lib/bingo';
 import { cardSerial, coupleNames, statusPhrase, tallyText } from '@/lib/cardCopy';
 import { cardNumber, isBeingPrepared, previousBoard } from '@/lib/cards';
 import { useCard, useMyPersona, useSquares } from '@/stores/card';
-import { otherPersona, personaName, type Board, type Square } from '@/types';
+import { otherPersona, personaName, type Board, type Persona, type Square } from '@/types';
 
 function Masthead({ board }: { board: Board }) {
   const boards = useCard((s) => s.boards);
@@ -71,6 +71,25 @@ function PreparingNotice({ board }: { board: Board }) {
   );
 }
 
+/**
+ * The giver handed over their phone for the opening ("Play it on this phone"), and the
+ * other person still has it. Until it is given back the app is theirs: what the giver
+ * sealed stays sealed.
+ */
+function LentNotice({ board, holder }: { board: Board; holder: Persona }) {
+  const owner = personaName(board, otherPersona(holder));
+  return (
+    <div className="mx-3 mb-2 flex items-center justify-between gap-3 border-2 border-white px-3 py-2 text-white">
+      <p className="t-caption min-w-0">
+        {personaName(board, holder)} is holding this phone, so {owner}'s surprises stay sealed.
+      </p>
+      <button type="button" className="btn btn-paper btn-small flex-none" onClick={() => useCard.getState().takePhoneBack()}>
+        Give it back
+      </button>
+    </div>
+  );
+}
+
 function LastYearCorner({ board }: { board: Board }) {
   return (
     <Link
@@ -113,13 +132,15 @@ export default function CardScreen({ board }: { board: Board }) {
   const squares = useSquares(board.id);
   const boards = useCard((s) => s.boards);
   const lastYear = previousBoard(boards, board);
+  const guest = useCard((s) => s.guest);
   const [params, setParams] = useSearchParams();
   const [moreOpen, setMoreOpen] = useState(false);
 
   const openId = params.get('sq');
   const openSquare = useCallback(
-    (id: string) => {
+    (id: string, without?: string) => {
       const next = new URLSearchParams(params);
+      if (without) next.delete(without);
       next.set('sq', id);
       setParams(next);
     },
@@ -147,17 +168,18 @@ export default function CardScreen({ board }: { board: Board }) {
   }, [params, setParams]);
   const addFirstPhoto = useCallback(() => {
     if (!freeSquare) return;
-    const next = new URLSearchParams(params);
-    next.delete('first');
-    next.set('sq', freeSquare.id);
-    setParams(next);
-  }, [freeSquare, params, setParams]);
+    // The offer is taken: this step of the history forgets it first, so that closing the
+    // square, which goes back one step, does not make it again.
+    dismissFirstNight();
+    openSquare(freeSquare.id, 'first');
+  }, [dismissFirstNight, freeSquare, openSquare]);
 
   return (
     <div className="on-blue flex min-h-dvh flex-col overflow-hidden">
       <div className="app-column relative flex min-h-dvh flex-col safe-top">
         <Masthead board={board} />
         {isBeingPrepared(board) && <PreparingNotice board={board} />}
+        {guest !== null && <LentNotice board={board} holder={guest} />}
         <BingoGrid board={board} squares={squares} onOpen={onOpenTile} />
         <Foot squares={squares} />
         {firstNight && freeSquare?.status === 'completed' && !openId && (

@@ -1,6 +1,6 @@
 // One square of the card.
 //
-//   blank      a dotted ring and "Add an idea"
+//   blank      a dotted ring and "Add an idea", or "Jeff is writing" while the other person is
 //   idea       the title, in night ink on newsprint
 //   one to go  the same, with a dashed pink ring: daubing it finishes a line
 //   sealed     foil: someone wrote it as a surprise for you
@@ -24,6 +24,8 @@ export interface TileProps {
   persona: Persona | null;
   /** The name of whoever wrote the square, for "Sealed by Jeff". */
   authorName: string;
+  /** Blank, and the other person has the form open on it: say so, and never what they write. */
+  beingWritten: boolean;
   /** Daubing this square would finish a line. */
   oneToGo: boolean;
   /** The caller picked this one. */
@@ -53,7 +55,9 @@ function describe(square: Square, props: TileProps, sealed: boolean): string {
       : `${call}. Free space. Not daubed yet.`;
   }
   if (sealed) return `${call}. Sealed${props.authorName ? ` by ${props.authorName}` : ''}. Open to find out.`;
-  if (square.status === 'empty') return `${call}. Blank square. Add an idea.`;
+  if (square.status === 'empty') {
+    return props.beingWritten && props.authorName ? `${call}. ${props.authorName} is writing in this square.` : `${call}. Blank square. Add an idea.`;
+  }
   const title = square.title ?? '';
   if (square.status === 'completed') {
     return `${call}. ${title}. Daubed${square.completed_at ? ` on ${formatDay(square.completed_at)}` : ''}.`;
@@ -62,7 +66,7 @@ function describe(square: Square, props: TileProps, sealed: boolean): string {
 }
 
 function TileImpl(props: TileProps) {
-  const { square, year, persona, authorName, oneToGo, upNext, photoUrl, freshInk, glint, watermark, onOpen } = props;
+  const { square, year, persona, authorName, beingWritten, oneToGo, upNext, photoUrl, freshInk, glint, watermark, onOpen } = props;
   const done = square.status === 'completed';
   const sealed = !done && isSealedFor(square, persona);
   const sealedByMe = !done && isSealedByMe(square, persona);
@@ -97,11 +101,17 @@ function TileImpl(props: TileProps) {
       {blank && (
         <>
           <span aria-hidden="true" className="absolute inset-[8px] rounded-full border-2 border-dotted border-hall opacity-55" />
-          <span aria-hidden="true" className="tile-title relative font-semibold text-hall">
-            Add an
-            <br />
-            idea
-          </span>
+          {beingWritten && authorName ? (
+            <span aria-hidden="true" className="tile-writing relative animate-fade-in">
+              {authorName} is writing
+            </span>
+          ) : (
+            <span aria-hidden="true" className="tile-title relative font-semibold text-hall">
+              Add an
+              <br />
+              idea
+            </span>
+          )}
         </>
       )}
 

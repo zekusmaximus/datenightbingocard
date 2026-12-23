@@ -7,6 +7,7 @@ import { DateStamp } from '@/components/square/DateStamp';
 import { LinesEditor } from '@/components/square/LinesEditor';
 import { PhotoStrip } from '@/components/square/PhotoStrip';
 import { notify } from '@/lib/notify';
+import { skinFor } from '@/lib/skin';
 import { useCard } from '@/stores/card';
 import type { Board, Square, SquarePatch } from '@/types';
 import { happenedText } from './kept';
@@ -50,7 +51,7 @@ export function KeptMemory({ board, square, onLift }: KeptMemoryProps) {
       {teaser && <p className="t-teaser text-ink-soft">{teaser}</p>}
 
       <div className="mt-3 flex items-center gap-3">
-        <DateStamp day={square.completed_at} onChange={(day) => patch({ completed_at: day })} />
+        <DateStamp day={square.completed_at} onChange={(day) => patch({ completed_at: day })} monthOnly={skinFor(board) === '2026'} />
         <div className="min-w-0">
           {when && <p className="t-heading">{when}</p>}
           <p className="t-caption text-ink-soft">Tap the stamp to {square.completed_at ? 'change' : 'set'} the day.</p>

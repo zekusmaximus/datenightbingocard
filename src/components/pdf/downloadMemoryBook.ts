@@ -1,8 +1,7 @@
-// Making and saving the memory book from the browser: fetch the photos, hand them to
-// the PDF code (loaded only now), save the file.
+// Making the memory book in the browser: fetch the photos and hand them to the PDF code
+// (loaded only now). Saving the file is src/lib/saveFile.ts.
 import { signPhotoUrls } from '@/data/api';
 import { DataError } from '@/data/errors';
-import { isIos, isStandalone } from '@/pwa';
 import type { Board, Persona, Photo, Square } from '@/types';
 import { bookContent, bookPhotoPaths, type BookImage } from './bookContent';
 
@@ -11,8 +10,9 @@ const MAX_EDGE = 1800;
 const PHOTO_TIMEOUT_MS = 20_000;
 
 export interface MadeBook {
-  blob: Blob;
-  fileName: string;
+  file: File;
+  /** Photos that belong in the book but could not be fetched. */
+  missing: number;
 }
 
 async function decode(blob: Blob): Promise<{ source: CanvasImageSource; width: number; height: number; done: () => void }> {
@@ -59,6 +59,9 @@ async function readPhoto(url: string): Promise<BookImage> {
     if (!context) throw new Error('no canvas');
     context.drawImage(picture.source, 0, 0, width, height);
     const src = canvas.toDataURL('image/jpeg', 0.88);
+    // An iPhone has a budget for canvases and does not hand it back by itself.
+    canvas.width = 0;
+    canvas.height = 0;
     if (!src.startsWith('data:image/jpeg')) throw new Error('no jpeg');
     return { src, width, height };
   } finally {
@@ -100,54 +103,18 @@ export async function makeBook(
     try {
       images[path] = await readPhoto(url);
     } catch {
-      // A photo that will not load is left out; the book is still made.
+      // A photo that will not load is left out; the book is still made, and says so.
     }
   }
 
   try {
     const { makeMemoryBook } = await import('./memory-book-pdf');
-    return { blob: await makeMemoryBook(content, images), fileName: content.fileName };
+    const pdf = await makeMemoryBook(content, images);
+    return {
+      file: new File([pdf], content.fileName, { type: 'application/pdf' }),
+      missing: paths.filter((path) => !images[path]).length,
+    };
   } catch (error) {
     throw new DataError('unknown', "Couldn't make the book. Check your connection and try again.", error);
   }
-}
-
-function download({ blob, fileName }: MadeBook): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.rel = 'noopener';
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Long enough for a slow phone to have started reading it.
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
-/**
- * Saves the book. Returns false when the phone wants another tap first.
- *
- * An app on an iPhone's Home Screen has no downloads: a file link there opens a page
- * with no way back. The share sheet ("Save to Files") is its way of saving, and it only
- * opens straight from a tap, which the minute spent making the book has used up.
- */
-export async function saveBook(book: MadeBook): Promise<boolean> {
-  if (isIos() && isStandalone() && typeof navigator.share === 'function') {
-    const file = new File([book.blob], book.fileName, { type: 'application/pdf' });
-    if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] });
-        return true;
-      } catch (error) {
-        const name = error instanceof DOMException ? error.name : '';
-        // Closing the share sheet without choosing is a decision, not a failure.
-        if (name === 'AbortError') return true;
-        if (name === 'NotAllowedError') return false;
-      }
-    }
-  }
-  download(book);
-  return true;
 }

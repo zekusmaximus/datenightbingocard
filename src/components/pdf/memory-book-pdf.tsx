@@ -11,29 +11,59 @@ import cormorant700 from '@fontsource/cormorant-garamond/files/cormorant-garamon
 import nunito400Italic from '@fontsource/nunito/files/nunito-latin-400-italic.woff?url';
 import nunito400 from '@fontsource/nunito/files/nunito-latin-400-normal.woff?url';
 import nunito600 from '@fontsource/nunito/files/nunito-latin-600-normal.woff?url';
+import cormorantExt500Italic from '@fontsource/cormorant-garamond/files/cormorant-garamond-latin-ext-500-italic.woff?url';
+import cormorantExt500 from '@fontsource/cormorant-garamond/files/cormorant-garamond-latin-ext-500-normal.woff?url';
+import cormorantExt700 from '@fontsource/cormorant-garamond/files/cormorant-garamond-latin-ext-700-normal.woff?url';
+import cormorantViet500Italic from '@fontsource/cormorant-garamond/files/cormorant-garamond-vietnamese-500-italic.woff?url';
+import cormorantViet500 from '@fontsource/cormorant-garamond/files/cormorant-garamond-vietnamese-500-normal.woff?url';
+import cormorantViet700 from '@fontsource/cormorant-garamond/files/cormorant-garamond-vietnamese-700-normal.woff?url';
+import nunitoExt400Italic from '@fontsource/nunito/files/nunito-latin-ext-400-italic.woff?url';
+import nunitoExt400 from '@fontsource/nunito/files/nunito-latin-ext-400-normal.woff?url';
+import nunitoExt600 from '@fontsource/nunito/files/nunito-latin-ext-600-normal.woff?url';
+import nunitoViet400Italic from '@fontsource/nunito/files/nunito-vietnamese-400-italic.woff?url';
+import nunitoViet400 from '@fontsource/nunito/files/nunito-vietnamese-400-normal.woff?url';
+import nunitoViet600 from '@fontsource/nunito/files/nunito-vietnamese-600-normal.woff?url';
 import { BINGO_LETTERS } from '@/lib/bingo';
 import { fitInside, type BookCell, type BookContent, type BookEntry, type BookImage } from './bookContent';
 
 // Type ships with the app (static .woff files; the engine reads neither variable fonts
 // nor woff2), so the book never depends on somebody else's URL staying put.
-const SERIF = 'Cormorant Garamond';
-const SANS = 'Nunito';
-Font.register({
-  family: SERIF,
-  fonts: [
-    { src: cormorant500, fontWeight: 500 },
-    { src: cormorant500Italic, fontWeight: 500, fontStyle: 'italic' },
-    { src: cormorant700, fontWeight: 700 },
+// The files come split by alphabet, so each family is a stack: a letter the first file
+// lacks (the \u0142 in "z\u0142oty", the \u1EDF in "ph\u1EDF") is taken from the next.
+function family(name: string, files: readonly (readonly [string, string, string])[], heavy: number, light: number): string[] {
+  return files.map(([regular, italic, bold], i) => {
+    const part = i === 0 ? name : `${name} ${i + 1}`;
+    Font.register({
+      family: part,
+      fonts: [
+        { src: regular, fontWeight: light },
+        { src: italic, fontWeight: light, fontStyle: 'italic' },
+        { src: bold, fontWeight: heavy },
+      ],
+    });
+    return part;
+  });
+}
+const SERIF = family(
+  'Cormorant Garamond',
+  [
+    [cormorant500, cormorant500Italic, cormorant700],
+    [cormorantExt500, cormorantExt500Italic, cormorantExt700],
+    [cormorantViet500, cormorantViet500Italic, cormorantViet700],
   ],
-});
-Font.register({
-  family: SANS,
-  fonts: [
-    { src: nunito400, fontWeight: 400 },
-    { src: nunito400Italic, fontWeight: 400, fontStyle: 'italic' },
-    { src: nunito600, fontWeight: 600 },
+  700,
+  500,
+);
+const SANS = family(
+  'Nunito',
+  [
+    [nunito400, nunito400Italic, nunito600],
+    [nunitoExt400, nunitoExt400Italic, nunitoExt600],
+    [nunitoViet400, nunitoViet400Italic, nunitoViet600],
   ],
-});
+  600,
+  400,
+);
 // Their words are never broken with a hyphen they did not write.
 Font.registerHyphenationCallback((word) => [word]);
 

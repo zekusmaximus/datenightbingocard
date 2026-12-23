@@ -8,11 +8,11 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { completedPositions, isBlackout, type BingoLine } from '@/lib/bingo';
 import { emit, on, type CardEvents } from '@/lib/bus';
 import { coupleNames } from '@/lib/cardCopy';
-import { isSealedFor, personaOn, squaresOf } from '@/lib/cards';
+import { isSealedFor, squaresOf } from '@/lib/cards';
 import { now } from '@/lib/clock';
 import { notify } from '@/lib/notify';
 import { buzz, play } from '@/lib/sound';
-import { useActiveBoard, useCard } from '@/stores/card';
+import { personaNow, useActiveBoard, useCard } from '@/stores/card';
 import { usePrefs } from '@/stores/prefs';
 import { otherPersona, personaName } from '@/types';
 import { BingoMoment } from './BingoMoment';
@@ -58,13 +58,14 @@ interface Turned {
   origin: FxPoint | null;
 }
 
-type Queued = Omit<Called, 'key' | 'daubedBy'> & { by: 'me' | 'them' };
+/** `someone`: it happened while this phone was closed, and there is no telling whose daub it was. */
+type Queued = Omit<Called, 'key' | 'daubedBy'> & { by: 'me' | 'them' | 'someone' };
 
 /** The other person's name on a card, when this phone has said which of the two it is. */
 function theirName(boardId: string): string {
-  const { boards, members, userId } = useCard.getState();
-  const board = boards.find((b) => b.id === boardId);
-  const me = personaOn(members, userId, boardId);
+  const state = useCard.getState();
+  const board = state.boards.find((b) => b.id === boardId);
+  const me = personaNow(state, boardId);
   return board && me ? personaName(board, otherPersona(me)) : '';
 }
 
@@ -128,8 +129,8 @@ export function Effects() {
 
     const onWhileAway = ({ boardId, squareIds, lines }: WhileAway) => {
       if (path.current === OPENING_PATH) return;
-      const { squares, members, userId } = useCard.getState();
-      const me = personaOn(members, userId, boardId);
+      const { squares } = useCard.getState();
+      const me = personaNow(useCard.getState(), boardId);
       const titles = squareIds.map((id) => {
         const square = squares.find((s) => s.id === id);
         return square && !square.is_free && !isSealedFor(square, me) ? (square.title ?? '') : '';
@@ -138,7 +139,9 @@ export function Effects() {
       if (message !== '') notify.info(message);
       if (lines.length > 0) {
         const full = isBlackout(completedPositions(squaresOf(squares, boardId)));
-        call({ boardId, lines, full, by: 'them', together: squareIds.length < 2, origin: null, position: null });
+        // Not credited: on an iPhone the browser and the Home Screen app keep separate
+        // notes of what they have seen, so this may well be this person's own daub.
+        call({ boardId, lines, full, by: 'someone', together: squareIds.length < 2, origin: null, position: null });
       }
     };
 
@@ -167,8 +170,13 @@ export function Effects() {
         const landed = landedAt(boardId);
         call({ boardId, lines: [], full: true, by, together: true, origin: landed?.point ?? null, position: landed?.position ?? null });
       }),
-      on('unsealed', ({ boardId, by }) => {
+      on('unsealed', ({ boardId, squareId, by }) => {
         if (by !== 'them' || path.current === OPENING_PATH) return;
+        // Only worth saying to the person who sealed it. Foil that was meant for this
+        // person was scratched off by them, on another screen of theirs.
+        const state = useCard.getState();
+        const square = state.squares.find((s) => s.id === squareId);
+        if (!square || square.author !== personaNow(state, boardId)) return;
         play('pop');
         notify.info(unsealedMessage(theirName(boardId)));
       }),

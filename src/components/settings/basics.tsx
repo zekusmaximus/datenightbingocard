@@ -199,11 +199,11 @@ export function PhotosSection({ board }: { board: Board }) {
   );
 }
 
-export function OpeningSection() {
+export function OpeningSection({ board }: { board: Board }) {
   return (
     <Section title="The opening">
       <Link to="/opening?replay=1" className="btn btn-outline">
-        Watch it again
+        {board.opened_at ? 'Watch it again' : 'Watch it'}
       </Link>
     </Section>
   );

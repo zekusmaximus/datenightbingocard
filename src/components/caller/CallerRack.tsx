@@ -1,7 +1,8 @@
 // The caller, under the foot of the card: what is up next, or "Call a date". It is the
 // card's one way out into real life (a called date can be pencilled in and put in a
 // calendar) and it never brings anything up by itself: no "called on", no "how long ago".
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState } from 'react';
+import { DayPicker } from '@/components/DayPicker';
 import { Ball } from '@/components/ink/Ball';
 import { MiniBlot } from '@/components/ink/Blot';
 import { callNumber } from '@/lib/callNumbers';
@@ -9,6 +10,7 @@ import { isBeingPrepared, isSealedFor } from '@/lib/cards';
 import { now } from '@/lib/clock';
 import { formatShortDay, isValidDay, today, weekdayName } from '@/lib/dates';
 import { notify } from '@/lib/notify';
+import { saveFiles } from '@/lib/saveFile';
 import { useCard, useMyPersona } from '@/stores/card';
 import { personaName, type Board, type Persona, type Square } from '@/types';
 import { CallerSheet } from './CallerSheet';
@@ -20,37 +22,6 @@ export interface CallerRackProps {
   squares: Square[];
   /** Open a square's sheet. */
   onOpenSquare: (squareId: string) => void;
-}
-
-function saveFile(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.rel = 'noopener';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // The download reads the blob after the click returns.
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}
-
-/** A bare verb that is really the phone's own date picker. */
-function DayButton({ label, value, min, onPick }: { label: string; value: string; min: string; onPick: (day: string) => void }) {
-  const openPicker = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return;
-    try {
-      e.currentTarget.showPicker();
-    } catch {
-      // Older browsers: the field still takes typed dates.
-    }
-  };
-  return (
-    <span className="btn btn-plain caller-day">
-      <span aria-hidden="true">{label}</span>
-      <input type="date" aria-label={label} value={value} min={min} onChange={(e) => onPick(e.target.value)} onKeyDown={openPicker} />
-    </span>
-  );
 }
 
 function UpNext({
@@ -90,11 +61,10 @@ function UpNext({
     if (!day) return;
     const file = calendarFile({ uid: square.id, day, title: sealed ? 'A sealed date' : title, description: square.teaser, stamp: now() });
     if (!file) return;
-    try {
-      saveFile(calendarFileName(day), file);
-    } catch {
-      notify.error("Couldn't make the calendar file. Try again.");
-    }
+    // Straight from the tap, with nothing in between: an iPhone insists.
+    saveFiles([new File([file], calendarFileName(day), { type: 'text/calendar' })]).catch(() =>
+      notify.error("Couldn't make the calendar file. Try again."),
+    );
   };
 
   return (
@@ -115,7 +85,9 @@ function UpNext({
           </p>
         )}
         <div className="-ml-1 mt-1 flex flex-wrap gap-x-5">
-          <DayButton label={day ? 'Change the day' : 'Pencil it in'} value={day ?? ''} min={first} onPick={setDay} />
+          <DayPicker label={day ? 'Change the day' : 'Pencil it in'} day={day} min={first} onPick={setDay} className="btn btn-plain">
+            {day ? 'Change the day' : 'Pencil it in'}
+          </DayPicker>
           {day && (
             <button type="button" className="btn btn-plain" onClick={addToCalendar}>
               Add to calendar

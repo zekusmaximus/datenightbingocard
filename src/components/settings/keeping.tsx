@@ -3,75 +3,122 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Confirm } from '@/components/Confirm';
-import { isSealedFor, personaOn } from '@/lib/cards';
+import { isSealedFor } from '@/lib/cards';
+import { isIos } from '@/lib/device';
 import { spokenCode } from '@/lib/links';
 import { notify } from '@/lib/notify';
-import { useCard } from '@/stores/card';
+import { saveFiles } from '@/lib/saveFile';
+import { personaNow, useCard } from '@/stores/card';
 import type { Board } from '@/types';
 import { photoFileNames, savedPhotosText } from './copy';
-import { downloadEverything, downloadPhotos } from './download';
+import { everythingFile, photoFiles } from './download';
 import { Section } from './Section';
+
+/** A copy that has been fetched but not handed over: the phone wants a fresh tap for that. */
+interface Waiting {
+  what: 'everything' | 'photos';
+  files: File[];
+  /** What to say once it has been saved. */
+  said: string;
+}
+
+/** Share sheets choke on very long lists, so photos are handed over a handful at a time. */
+const PHOTOS_AT_ONCE = 25;
 
 export function KeepCopySection() {
   const photoCount = useCard((s) => s.photos.length);
   const [busy, setBusy] = useState<'everything' | 'photos' | null>(null);
   const [note, setNote] = useState('');
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
   const stop = useRef<AbortController | null>(null);
 
-  // Photos stop saving when the page is left: files should not keep landing unasked.
+  // Fetching stops when the page is left: files should not keep landing unasked.
   useEffect(() => () => stop.current?.abort(), []);
 
-  const everything = async () => {
+  /** Hands files over, keeping whatever the phone will only take from another tap. */
+  const hand = async ({ what, files, said }: Waiting) => {
+    const batch = files.slice(0, isIos() ? PHOTOS_AT_ONCE : files.length);
+    const rest = files.slice(batch.length);
+    const result = await saveFiles(batch);
+    if (result === 'tap-again') {
+      setWaiting({ what, files, said });
+      setNote(what === 'photos' ? 'The photos are ready. Tap again to save them.' : 'The copy is ready. Tap again to save it.');
+    } else if (result === 'cancelled') {
+      setWaiting({ what, files, said });
+      setNote('');
+    } else if (rest.length > 0) {
+      setWaiting({ what, files: rest, said });
+      setNote('Those are saved. Tap again for the next ones.');
+    } else {
+      setWaiting(null);
+      setNote(said);
+    }
+  };
+
+  const run = async (what: 'everything' | 'photos', make: () => Promise<Waiting | null>, failed: string) => {
     if (busy) return;
-    setBusy('everything');
+    setBusy(what);
     try {
-      const name = await downloadEverything();
-      setNote(`Saved ${name}.`);
+      const made = waiting?.what === what ? waiting : await make();
+      if (made) await hand(made);
     } catch (error) {
-      notify.error(error, "Couldn't make the copy. Check your connection and try again.");
+      setNote('');
+      notify.error(error, failed);
     } finally {
       setBusy(null);
     }
   };
 
-  const photos = async () => {
-    if (busy) return;
-    const s = useCard.getState();
-    const items = photoFileNames(s.photos, s.squares, (square) => isSealedFor(square, personaOn(s.members, s.userId, square.board_id)));
-    if (items.length === 0) return;
-    const controller = new AbortController();
-    stop.current = controller;
-    setBusy('photos');
-    try {
-      const result = await downloadPhotos(items, {
-        signal: controller.signal,
-        onProgress: (index) => setNote(`Saving photo ${index}.`),
-      });
-      if (!controller.signal.aborted) setNote(savedPhotosText(result.saved, result.failed));
-    } catch (error) {
-      setNote('');
-      notify.error(error, "Couldn't fetch the photos. Check your connection and try again.");
-    } finally {
-      setBusy(null);
-    }
-  };
+  const everything = () =>
+    run(
+      'everything',
+      async () => {
+        const file = await everythingFile();
+        return { what: 'everything', files: [file], said: `Saved ${file.name}.` };
+      },
+      "Couldn't make the copy. Check your connection and try again.",
+    );
+
+  const photos = () =>
+    run(
+      'photos',
+      async () => {
+        const s = useCard.getState();
+        const items = photoFileNames(s.photos, s.squares, (square) => isSealedFor(square, personaNow(s, square.board_id)));
+        if (items.length === 0) return null;
+        const controller = new AbortController();
+        stop.current = controller;
+        const { files, failed } = await photoFiles(items, {
+          signal: controller.signal,
+          onProgress: (index) => setNote(`Fetching photo ${index}.`),
+        });
+        if (controller.signal.aborted) return null;
+        const said = savedPhotosText(files.length, failed);
+        if (files.length === 0) {
+          setNote(said);
+          return null;
+        }
+        return { what: 'photos', files, said };
+      },
+      "Couldn't fetch the photos. Check your connection and try again.",
+    );
 
   return (
     <Section title="Keep a copy">
       <div className="flex flex-wrap gap-3">
         <button type="button" className="btn btn-outline" disabled={busy !== null} onClick={() => void everything()}>
-          Download everything
+          {waiting?.what === 'everything' ? 'Save the copy' : 'Download everything'}
         </button>
         {photoCount > 0 && (
           <button type="button" className="btn btn-outline" disabled={busy !== null} onClick={() => void photos()}>
-            Download the photos
+            {waiting?.what === 'photos' ? 'Save the photos' : 'Download the photos'}
           </button>
         )}
       </div>
       <div>
         <div role="status">{note && <p className="t-caption mb-1">{note}</p>}</div>
         <p className="t-caption text-ink-soft">
-          Worth doing once a year.{photoCount > 1 ? ' Your phone may ask before it saves more than one file.' : ''}
+          Worth doing once a year.{photoCount > 1 && !isIos() ? ' Your browser may ask before it saves more than one file.' : ''}
         </p>
       </div>
     </Section>

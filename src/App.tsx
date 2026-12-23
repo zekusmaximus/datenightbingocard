@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { InstallCoach } from '@/components/InstallCoach';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -11,6 +11,7 @@ import { startLiveUpdates } from '@/data/live';
 import { isSupabaseConfigured } from '@/integrations/supabase/client';
 import { yearDigits } from '@/lib/cardCopy';
 import { now } from '@/lib/clock';
+import { pendingInvitation, takeInvitationFromAddress } from '@/lib/links';
 import { openingDecision, skinFor } from '@/lib/skin';
 import CardScreen from '@/screens/CardScreen';
 import { notify } from '@/lib/notify';
@@ -28,8 +29,16 @@ const GiveScreen = lazy(() => import('@/screens/GiveScreen'));
 const SettingsScreen = lazy(() => import('@/screens/SettingsScreen'));
 const TicketScreen = lazy(() => import('@/screens/TicketScreen'));
 
+/** How long the splash waits before it says that it has not given up. */
+const SAY_TRYING_AFTER_MS = 6000;
+
 /** Shown while the app works out which card this phone belongs to. */
 function Splash({ message = 'Finding your card' }: { message?: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SAY_TRYING_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
   // In the last weeks of a year the ball already shows the year to come.
   const year = now().getMonth() >= 10 ? now().getFullYear() + 1 : now().getFullYear();
   return (
@@ -37,19 +46,30 @@ function Splash({ message = 'Finding your card' }: { message?: string }) {
       <Ball size={84} pink sway>
         {yearDigits(year)}
       </Ball>
-      <p className="t-label">{message}</p>
+      <p className="t-label">
+        {message}
+        {slow && <span className="t-caption mt-2 block animate-fade-in">The signal is weak. Still trying.</span>}
+      </p>
     </div>
   );
 }
 
 function LoadError() {
   const message = useCard((s) => s.errorMessage);
+  const [trying, setTrying] = useState(false);
+  const tryAgain = () => {
+    setTrying(true);
+    void useCard
+      .getState()
+      .start()
+      .finally(() => setTrying(false));
+  };
   return (
     <div className="on-blue flex min-h-dvh flex-col items-center justify-center gap-5 p-8 text-center">
       <h1 className="t-title">Can't reach the card</h1>
       <p className="t-body max-w-[30ch]">{message ?? 'Check your connection, then try again.'}</p>
-      <button type="button" className="btn btn-paper" onClick={() => void useCard.getState().start()}>
-        Try again
+      <button type="button" className="btn btn-paper" disabled={trying} onClick={tryAgain}>
+        {trying ? 'Trying' : 'Try again'}
       </button>
     </div>
   );
@@ -109,10 +129,13 @@ function Home() {
   return <CardScreen board={board} />;
 }
 
-/** Links from the 2026 app pointed at /idea/<square id>. */
+/** Links from the 2026 app pointed at /idea/<square id>, whichever card that square is on. */
 function OldIdeaLink() {
   const { id } = useParams();
-  return <Navigate to={id ? `/?sq=${id}` : '/'} replace />;
+  const active = useActiveBoard();
+  const square = useCard((s) => s.squares.find((candidate) => candidate.id === id));
+  if (!square) return <Navigate to="/" replace />;
+  return <Navigate to={square.board_id === active?.id ? `/?sq=${square.id}` : `/kept/${square.board_id}?sq=${square.id}`} replace />;
 }
 
 function Gate() {
@@ -120,6 +143,14 @@ function Gate() {
 
   useEffect(() => {
     void useCard.getState().start();
+    // An invitation opened in a tab where the app is already running changes the address
+    // and nothing else: no page loads, so nobody would read it.
+    const onHashChange = () => {
+      takeInvitationFromAddress();
+      if (pendingInvitation()) void useCard.getState().start();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   useEffect(() => {

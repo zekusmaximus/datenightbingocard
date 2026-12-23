@@ -55,14 +55,56 @@ export interface BookContent {
 }
 
 /**
- * Text the book's fonts can print. They are Latin fonts: an emoji or a symbol they do
- * not hold would come out as an empty box (as last year's hearts did), so those are
- * left out and the words around them close up.
+ * Every character that all of the book's fonts hold (Latin, extended Latin and
+ * Vietnamese, in each weight used). Read from the font files; the test checks it against
+ * them. Anything else would not come out as an empty box but as some other letter laid
+ * over its neighbours.
+ */
+const HELD = new RegExp(
+  '[' +
+    '\\u0020-\\u007E\\u00A0-\\u00B4\\u00B6-\\u0132\\u0134-\\u017E\\u018F\\u0192\\u01A0-\\u01A1\\u01AF-\\u01B0\\u01CD-\\u01CE' +
+    '\\u01D4\\u01E6-\\u01E7\\u01E9-\\u01EB\\u01FA-\\u021B\\u0232-\\u0233\\u0237\\u0259\\u02BB-\\u02BC\\u02BE-\\u02BF' +
+    '\\u02C6-\\u02C7\\u02CA-\\u02CB\\u02DA\\u02DC-\\u02DD\\u1E0C-\\u1E0F\\u1E20-\\u1E21\\u1E24-\\u1E25\\u1E2A-\\u1E2B' +
+    '\\u1E36-\\u1E37\\u1E3A-\\u1E3B\\u1E42-\\u1E49\\u1E5A-\\u1E5B\\u1E5E-\\u1E63\\u1E6C-\\u1E6F\\u1E80-\\u1E85\\u1E8E-\\u1E8F' +
+    '\\u1E92-\\u1E93\\u1E97\\u1E9E\\u1EA0-\\u1EF9\\u2009\\u2013-\\u2014\\u2018-\\u201A\\u201C-\\u201E\\u2020\\u2022\\u2026' +
+    '\\u2032-\\u2033\\u2039-\\u203A\\u2044\\u20A1\\u20A4\\u20A6-\\u20A7\\u20AB-\\u20AC\\u20AE\\u20B1-\\u20B2\\u20B4-\\u20B5' +
+    '\\u20B8-\\u20BA\\u20BD\\u2113\\u2122\\u2212' +
+    ']',
+  'u',
+);
+
+/** What to print for a few common characters the fonts lack. */
+const STAND_INS: Record<string, string> = {
+  '\u2010': '-',
+  '\u2011': '-',
+  '\u2012': '\u2013',
+  '\u2015': '\u2014',
+  '\u2190': '\u2013',
+  '\u2192': '\u2013',
+  '\u2794': '\u2013',
+  '\u279C': '\u2013',
+  '\u2248': '~',
+  '\u2264': '<=',
+  '\u2265': '>=',
+};
+
+/**
+ * Text as the book can print it. Emoji and symbols the fonts do not hold are left out
+ * and the words around them close up; a letter with an unusual mark falls back to the
+ * plain letter.
  */
 export function printable(text: string | null | undefined): string {
-  return (text ?? '')
+  const plain = (text ?? '')
+    .normalize('NFC')
     // Pictographs, flag letters, skin tones, and the joiners and selectors that glue them.
-    .replace(/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|[\u{1F3FB}-\u{1F3FF}]|\u200D|\uFE0E|\uFE0F|\u20E3/gu, '')
+    .replace(/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|[\u{1F3FB}-\u{1F3FF}]|\u200D|\uFE0E|\uFE0F|\u20E3/gu, (sign) => STAND_INS[sign] ?? '');
+  let out = '';
+  for (const sign of plain) {
+    if (sign === '\n' || HELD.test(sign)) out += sign;
+    else if (/\s/.test(sign)) out += ' ';
+    else for (const part of STAND_INS[sign] ?? sign.normalize('NFKD')) if (HELD.test(part)) out += part;
+  }
+  return out
     .replace(/[^\S\n]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .trim();

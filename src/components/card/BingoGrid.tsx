@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BINGO_LETTERS, cardProgress, type BingoLine } from '@/lib/bingo';
 import { on } from '@/lib/bus';
-import { personaOn, photosOf, previousBoard } from '@/lib/cards';
+import { WRITING_MS, photosOf, previousBoard, writingHere } from '@/lib/cards';
 import { skinFor } from '@/lib/skin';
 import { hashSeed, streakPath } from '@/lib/ink';
-import { useCard } from '@/stores/card';
-import { personaName, type Board, type Square } from '@/types';
+import { useCard, useMyPersona } from '@/stores/card';
+import { personaName, type Board, type Persona, type Square } from '@/types';
 import { Tile } from './Tile';
 
 interface BingoGridProps {
@@ -35,12 +35,32 @@ export function lineStreak(line: BingoLine, boardId: string): string {
   return streakPath(trimmed, 22, hashSeed(`${boardId}:${line.id}`));
 }
 
+/**
+ * The blank squares the other person is writing in right now. A claim that is not renewed
+ * wears off without a word from the server, so the grid looks again when the next one would.
+ */
+function useWriting(squares: readonly Square[], me: Persona | null): ReadonlySet<string> {
+  const [look, setLook] = useState(0);
+  const writing = useMemo(
+    () => new Map(squares.filter((s) => writingHere(s, me, Date.now()) !== null).map((s) => [s.id, Date.parse(s.updated_at)])),
+    // `look` is not read: it is what makes this run again once a claim has worn off.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [squares, me, look],
+  );
+  useEffect(() => {
+    if (writing.size === 0) return;
+    const next = Math.min(...writing.values()) + WRITING_MS - Date.now();
+    const timer = setTimeout(() => setLook((n) => n + 1), Math.max(1000, next + 500));
+    return () => clearTimeout(timer);
+  }, [writing]);
+  return useMemo(() => new Set(writing.keys()), [writing]);
+}
+
 export function BingoGrid({ board, squares, onOpen, quiet = false }: BingoGridProps) {
-  const members = useCard((s) => s.members);
-  const userId = useCard((s) => s.userId);
   const photos = useCard((s) => s.photos);
   const photoUrls = useCard((s) => s.photoUrls);
-  const persona = personaOn(members, userId, board.id);
+  const persona = useMyPersona(board.id);
+  const writing = useWriting(squares, persona);
   const boards = useCard((s) => s.boards);
   const allSquares = useCard((s) => s.squares);
 
@@ -113,6 +133,7 @@ export function BingoGrid({ board, squares, onOpen, quiet = false }: BingoGridPr
                 year={board.year}
                 persona={persona}
                 authorName={personaName(board, square.author)}
+                beingWritten={writing.has(square.id)}
                 oneToGo={oneToGo.has(square.position)}
                 upNext={!quiet && board.up_next_square_id === square.id}
                 photoUrl={square.status === 'completed' && path ? photoUrls[path] : undefined}

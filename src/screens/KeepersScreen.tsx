@@ -13,10 +13,11 @@ import { Ball } from '@/components/ink/Ball';
 import { KeeperStub } from '@/components/keepers/KeeperStub';
 import { cardLink, giftWords, keeperLink, keepersOf } from '@/components/keepers/keepers';
 import '@/components/kept/kept.css';
-import { makeBook, saveBook, type MadeBook } from '@/components/pdf/downloadMemoryBook';
+import { makeBook, type MadeBook } from '@/components/pdf/downloadMemoryBook';
 import { yearDigits } from '@/lib/cardCopy';
 import { lineageOf } from '@/lib/cards';
 import { notify } from '@/lib/notify';
+import { saveFiles } from '@/lib/saveFile';
 import { skinFor } from '@/lib/skin';
 import { useActiveBoard, useCard, useMyPersona } from '@/stores/card';
 import type { Board } from '@/types';
@@ -46,8 +47,12 @@ function Keepers({ board, years, activeId, onYear }: { board: Board; years: Boar
     try {
       const book = ready ?? (await makeBook(board, squares, photos, persona, useCard.getState().photoUrls));
       if (!here.current) return;
-      const saved = await saveBook(book);
-      if (here.current) setReady(saved ? null : book);
+      if (!ready && book.missing > 0) {
+        const which = book.missing === 1 ? "One photo couldn't be fetched and is" : `${book.missing} photos couldn't be fetched and are`;
+        notify.info(`${which} not in this book. Check your connection and make it again.`);
+      }
+      const result = await saveFiles([book.file]);
+      if (here.current) setReady(result === 'tap-again' ? book : null);
     } catch (error) {
       notify.error(error, "Couldn't make the book. Try again.");
     } finally {

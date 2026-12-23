@@ -27,10 +27,11 @@ export default function SettingsScreen() {
       <PhoneSection board={board} />
       <StepSection />
       <PhotosSection board={board} />
-      {earlier && skinFor(board) === 'hall' && <OpeningSection />}
+      {earlier && skinFor(board) === 'hall' && <OpeningSection board={board} />}
       <KeepCopySection />
       <NewCodeSection board={board} />
-      {isNewest && board.archived_at === null && <StartOverSection board={board} hasEarlierCard={earlier !== null} />}
+      {/* Not once next year's card has been started: this one is what its opening looks back on. */}
+      {isNewest && board.archived_at === null && board.next_started_at === null && <StartOverSection board={board} hasEarlierCard={earlier !== null} />}
       <LeaveSection board={board} />
       <footer className="border-t-2 border-hall pt-4">
         <p className="t-caption text-ink-soft">Date Bingo</p>

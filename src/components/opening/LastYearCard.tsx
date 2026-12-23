@@ -94,9 +94,63 @@ function Face({ square, skin, year }: { square: Square; skin: Skin; year: number
   );
 }
 
-function dedicationLength(text: string): 'short' | 'medium' | 'long' {
-  if (text.length > 200) return 'long';
-  return text.length > 90 ? 'medium' : 'short';
+/** Type sizes for the line on the back, in pixels. The last few are for a very small screen. */
+const LINE_SIZES = [26, 24, 22, 20, 18, 16.5, 15, 14, 13, 12, 11];
+/** Line breaks they typed are kept down to this size; below it the line runs on instead. */
+const KEEP_BREAKS_TO = 15;
+
+/** The largest a line of this length should be, however much room there is. */
+function largestFor(text: string): number {
+  if (text.length > 200) return 18;
+  return text.length > 90 ? 22 : 26;
+}
+
+/**
+ * The words on the back of the card, set as large as the card has room for. The card's
+ * size follows the screen's height, and a phone's browser bars take a fifth of that: a
+ * line that fits in the Home Screen app can be too long for the same phone's browser.
+ */
+function BackText({ back }: { back: BackLine }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const text = ref.current;
+    const face = text?.parentElement;
+    if (!text || !face) return;
+    let cancelled = false;
+    const fit = () => {
+      if (cancelled) return;
+      const style = getComputedStyle(face);
+      const room = face.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      if (room <= 0) return;
+      const sizes = LINE_SIZES.filter((size) => size <= largestFor(back.text));
+      const tries = [
+        ...sizes.filter((size) => size >= KEEP_BREAKS_TO).map((size) => ({ size, runOn: false })),
+        ...sizes.map((size) => ({ size, runOn: true })),
+      ];
+      for (const { size, runOn } of tries) {
+        text.style.setProperty('--op-line-size', `${size}px`);
+        text.toggleAttribute('data-run-on', runOn);
+        // offsetHeight is the height before any turning of the card.
+        if (text.offsetHeight <= room) return;
+      }
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(face);
+    void document.fonts?.ready.then(fit);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [back]);
+
+  return (
+    <div ref={ref} className="op-back-text">
+      <p className="op-dedication">{back.signedBy ? `“${back.text}”` : back.text}</p>
+      {back.signedBy && <p className="op-signature">{back.signedBy}</p>}
+    </div>
+  );
 }
 
 export function LastYearCard({ board, squares, skin, kept, rest, stage, back, reduced, pileAnchor }: LastYearCardProps) {
@@ -238,10 +292,7 @@ export function LastYearCard({ board, squares, skin, kept, rest, stage, back, re
               );
             })}
           </div>
-          <p className="op-dedication" data-length={dedicationLength(back.text)}>
-            {back.signedBy ? `“${back.text}”` : back.text}
-          </p>
-          {back.signedBy && <p className="op-signature">{back.signedBy}</p>}
+          <BackText back={back} />
         </div>
       </div>
 

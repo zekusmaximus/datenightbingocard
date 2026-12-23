@@ -18,7 +18,8 @@
 //
 // Three ways in:
 //   /opening              the real thing. It saves in two places only: when the first
-//                         daub lands, and on "Skip".
+//                         daub lands, and on "Skip" once the show has begun. "Skip" on
+//                         the cover only sends this phone to the card.
 //   /opening?rehearse=1   the giver watching it first. Saves nothing; goes back after.
 //   /opening?replay=1     watching it again later. Saves nothing; ends on the card.
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -36,9 +37,9 @@ import { previousBoard, squaresOf } from '@/lib/cards';
 import { notify } from '@/lib/notify';
 import { skinFor, type Skin } from '@/lib/skin';
 import { play, unlockAudio } from '@/lib/sound';
-import { useActiveBoard, useCard, usePrizes, useSquares } from '@/stores/card';
+import { useActiveBoard, useCard, useMyPersona, usePrizes, useSquares } from '@/stores/card';
 import { usePrefs } from '@/stores/prefs';
-import type { Board, Square } from '@/types';
+import { otherPersona, personaName, type Board, type Persona, type Square } from '@/types';
 
 type Mode = 'real' | 'rehearse' | 'replay';
 
@@ -47,12 +48,23 @@ const TAP_LOCK_MS = 600;
 
 const THEME: Record<Tone, string> = { cream: '#FDF8F6', paper: '#ECEEF1', night: '#15123F', pink: '#FF3D9A', blue: '#1F3FCC' };
 
-function modeFor(params: URLSearchParams, board: Board): Mode {
+/** Which showing this is, or null when there is nothing to show here. */
+function modeFor(params: URLSearchParams, board: Board, me: Persona | null): Mode | null {
   if (params.get('rehearse') === '1') return 'rehearse';
-  if (params.get('replay') === '1') return 'replay';
   // A card that has not been given is only on its maker's phone. Watching it there,
   // however they got here, must not count as opening it.
-  return board.released_at === null ? 'rehearse' : 'real';
+  if (board.released_at === null) return 'rehearse';
+  const again = params.get('replay') === '1';
+  // Opened already. Without having asked to watch it again, being here means the page was
+  // reloaded after the first daub: the card is where they were going.
+  if (board.opened_at !== null) return again ? 'replay' : null;
+  if (board.given_by !== null) {
+    // The card screen asks whose phone it is.
+    if (me === null) return null;
+    // The giver cannot open their own gift, unless they have handed over their phone.
+    if (me === board.given_by) return again ? 'replay' : 'rehearse';
+  }
+  return 'real';
 }
 
 /** Everything the show is made from, taken once when "Open it" is pressed. */
@@ -93,6 +105,13 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
   const prizes = usePrizes(board.id);
   const squares = useSquares(board.id);
   const sound = usePrefs((s) => s.sound);
+  // Somebody else may be holding this phone: it was lent for the show, or it is on the
+  // card only because it opened the link, which says who the link was for and not who
+  // tapped it. Then the cover offers a way out that leaves the gift unopened.
+  const guest = useCard((s) => s.guest);
+  const fromLink = useCard((s) => s.personaFromLink);
+  const holder = guest ?? fromLink;
+  const notYou = mode === 'real' && holder !== null && board.given_by === otherPersona(holder) ? personaName(board, holder) : '';
 
   // The script follows the data until the show starts, then stops listening: a photo
   // added on the other phone halfway through must not reshuffle the beats.
@@ -195,10 +214,38 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
     requestAnimationFrame(() => goRef.current?.focus({ preventScroll: true }));
   }, [goTo, live]);
 
+  const onCover = beat.kind === 'cover';
   const skip = useCallback(() => {
+    // Nothing has been shown yet: the card stays unopened, for this person's other
+    // phone and for whoever is really meant to see it. Only this phone moves on.
+    if (onCover) {
+      if (mode === 'real') usePrefs.getState().markOpeningSeen(board.id);
+      leave('card');
+      return;
+    }
     saveOpened();
     leave(daubed.current ? 'first-night' : 'card');
-  }, [leave, saveOpened]);
+  }, [board.id, leave, mode, onCover, saveOpened]);
+
+  /** "Not Ashley?": the giver has it in their hands, and gets out without opening it. */
+  const notMe = useCallback(() => {
+    if (gone.current || holder === null) return;
+    gone.current = true;
+    if (guest !== null) {
+      useCard.getState().takePhoneBack();
+      usePrefs.getState().markOpeningSeen(board.id);
+      navigate('/give', { replace: true });
+      return;
+    }
+    const giver = otherPersona(holder);
+    usePrefs.getState().markOpeningSeen(board.id);
+    useCard
+      .getState()
+      .setPersona(board.id, giver)
+      .then(() => notify.done(`This phone is ${personaName(board, giver)}'s now.`))
+      .catch((error: unknown) => notify.error(error));
+    navigate('/', { replace: true });
+  }, [board, guest, holder, navigate]);
 
   const onDaub = useCallback(() => {
     daubed.current = true;
@@ -229,7 +276,7 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
     <div
       className="fixed inset-0 select-none overflow-hidden [isolation:isolate]"
       style={{ touchAction: 'manipulation', WebkitTouchCallout: 'none' }}
-      onClick={beat.kind === 'cover' ? undefined : advance}
+      onClick={onCover ? undefined : advance}
     >
       <p className="visually-hidden" aria-live="polite" aria-atomic="true">
         {said}
@@ -277,8 +324,8 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
         tone={tone}
         sound={sound}
         onSound={toggleSound}
-        onSkip={skip}
-        go={beat.kind === 'cover' ? null : { ready, onGo: advance }}
+        leave={onCover && notYou !== '' ? { label: `Not ${notYou}?`, onLeave: notMe } : { label: 'Skip', onLeave: skip }}
+        go={onCover ? null : { ready, onGo: advance }}
       />
     </div>
   );
@@ -286,9 +333,10 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
 
 export default function OpeningScreen() {
   const board = useActiveBoard();
+  const me = useMyPersona(board?.id);
   const [params] = useSearchParams();
-  // Decided once: saving "opened" halfway through must not turn the real show into a replay.
-  const [mode] = useState<Mode | null>(() => (board ? modeFor(params, board) : null));
+  // Decided once: saving "opened" halfway through must not end the show.
+  const [mode] = useState<Mode | null>(() => (board ? modeFor(params, board, me) : null));
 
   // The opening belongs to a hall card; anything else goes home.
   if (!board || !mode || skinFor(board) !== 'hall') return <Navigate to="/" replace />;

@@ -92,7 +92,7 @@ function Preparing({ board, recipient, saveLine, onGive }: PreparingProps) {
           </p>
           {line.text.length > LINE_COUNTER_FROM && (
             <p className="field-hint tabular flex-none">
-              {line.text.length} of {LINE_MAX}
+              {LINE_MAX - line.text.length} left
             </p>
           )}
         </div>

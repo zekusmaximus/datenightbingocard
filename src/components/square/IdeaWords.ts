@@ -47,9 +47,11 @@ export function tidyLabels(labels: readonly string[]): string[] {
   return addLabels([], labels.join(','));
 }
 
-/** "52 of 60 characters", once a field is nearly full; nothing before that. */
+/** "8 characters left", once a field is nearly full; nothing before that. */
 export function nearlyFull(length: number, max: number): string | null {
-  return length >= max - Math.max(10, Math.round(max * 0.15)) ? `${length} of ${max} characters` : null;
+  if (length < max - Math.max(10, Math.round(max * 0.15))) return null;
+  const left = Math.max(0, max - length);
+  return left === 1 ? '1 character left' : `${left} characters left`;
 }
 
 /**

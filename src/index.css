@@ -447,6 +447,43 @@
     cursor: pointer;
   }
 
+  /* ---------- Date picker ---------- */
+  /*
+   * A real date input laid invisibly over its own face (see DayPicker). The part that
+   * opens the picker is stretched over the whole input (elsewhere it is only the small
+   * calendar icon), and because an invisible input cannot show a focus ring, its frame does.
+   */
+  .day-picker {
+    position: relative;
+  }
+  .day-picker > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+    /* Under 16px an iPhone zooms the page when the field takes focus. */
+    font-size: 16.5px;
+    appearance: none;
+  }
+  .day-picker > input::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+  .day-picker:has(> input:focus-visible) {
+    outline: 3px solid var(--surface-focus, hsl(var(--ink)));
+    outline-offset: 2px;
+  }
+
   /* ---------- Surfaces ---------- */
   /* Newsprint with a faint static grain. */
   /*
@@ -611,6 +648,18 @@
     font-size: clamp(10.5px, 3vw, 13.5px);
     -webkit-line-clamp: 5;
     line-clamp: 5;
+  }
+  /* "Jeff is writing", on a blank square the other person has open. */
+  .tile-writing {
+    max-width: 100%;
+    overflow: hidden;
+    font-family: var(--font-voice);
+    font-style: italic;
+    font-weight: 500;
+    font-size: clamp(10.5px, 3.1vw, 13.5px);
+    line-height: 1.14;
+    color: hsl(var(--ink));
+    overflow-wrap: anywhere;
   }
   /* The five header letters: the only capitals on the sheet. */
   .bingo-letter {
