@@ -1,0 +1,168 @@
+/*
+ * Last year's card keeps last year's clothes, all the way down.
+ *
+ * .skin-2026 (src/index.css) brings back the 2026 palette for the shadcn roles. The
+ * shared kit (.btn, .field, .chip, the type roles) and the square-sheet components
+ * print in the hall's own tokens instead, so inside a kept 2026 card those tokens are
+ * pointed at last year's inks: burgundy where the hall prints blue, cream where it has
+ * newsprint, warm brown where it writes in night ink, Cormorant and Nunito where it
+ * speaks in Big Shoulders and Besley. Whatever is composed inside follows.
+ *
+ * The pieces that were written for .skin-2026 itself (the date stamp, the dabs, the
+ * photo strip) read its "primary", "foreground" and "heart" roles, so those are set to
+ * the same burgundy and the same brown: one red ink and one dark ink on the whole card.
+ */
+
+/* Their words are quoted in italics; the 2026 card never loaded one, and a slanted
+   upright is not an italic. */
+@font-face {
+  font-family: "Nunito";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../../../node_modules/@fontsource/nunito/files/nunito-latin-400-italic.woff2") format("woff2");
+}
+
+.skin-2026.kept-skin {
+  --news: 17.1 63.6% 97.8%; /* #FDF8F6 cream */
+  --news-2: 30 20% 92%;
+  --news-3: 21 29% 86%; /* #E6D9D2 the warm rule */
+  --hall: 344.7 54.4% 35.3%; /* #8B2942 burgundy, 8:1 on the cream */
+  --hall-deep: 344.7 56% 27%;
+  --hall-tint: 345 55% 93%;
+  --ink: 20 30% 11%; /* #241914: 4.6:1 on the heart red of a date stamp, where last year's brown was 3.4:1 */
+  --ink-soft: 20 15% 38%; /* #6F5C52, 6:1 on the cream */
+  --primary: var(--hall);
+  --ring: var(--hall);
+  --foreground: var(--ink);
+  --card-foreground: var(--ink);
+  --font-hall: var(--font-body);
+  --font-voice: var(--font-body);
+  /* A square of the card: a breath warmer than the sheet it is printed on. */
+  --kept-cell: #fbf4f0;
+}
+
+/* The same faint grain as the hall's newsprint, in a warm tone. */
+.skin-2026.kept-skin.paper {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42  0 0 0 0 .22  0 0 0 0 .14  0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.06'/%3E%3C/svg%3E");
+}
+
+/* Display type was Cormorant Garamond; everything else was Nunito. */
+.skin-2026.kept-skin .t-title,
+.skin-2026.kept-skin .t-heading {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.skin-2026.kept-skin .t-title {
+  font-size: 2.125rem;
+  line-height: 1.04;
+}
+.skin-2026.kept-skin .t-heading {
+  font-size: 1.625rem;
+  line-height: 1.08;
+}
+.skin-2026.kept-skin .t-label {
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+.skin-2026.kept-skin .t-small-label {
+  font-weight: 600;
+  font-size: 0.875rem;
+  letter-spacing: 0;
+}
+/* The date stamp is the dauber's own mark: its numerals stay in the hall's type. */
+.skin-2026.kept-skin .t-numeral {
+  font-family: "Big Shoulders", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif;
+}
+.skin-2026.kept-skin .t-teaser {
+  font-size: 1.0625rem;
+  line-height: 1.42;
+}
+
+/* Soft corners, as it had. */
+.skin-2026.kept-skin .btn {
+  border-radius: var(--radius);
+  font-weight: 600;
+  font-size: 1.0625rem;
+  letter-spacing: 0;
+}
+.skin-2026.kept-skin .btn-plain {
+  font-size: 1rem;
+}
+.skin-2026.kept-skin .btn-small {
+  font-size: 0.9375rem;
+}
+/* A plain or outlined button inside the cream card stays burgundy even though the
+   card lies on the blue frame. */
+.skin-2026.kept-skin .btn-plain,
+.skin-2026.kept-skin .btn-outline {
+  color: hsl(var(--hall));
+}
+.skin-2026.kept-skin .btn-outline {
+  border-color: hsl(var(--hall));
+}
+.skin-2026.kept-skin .field-label {
+  font-weight: 600;
+  font-size: 0.9375rem;
+  letter-spacing: 0;
+}
+.skin-2026.kept-skin .field {
+  border-width: 1.5px;
+  border-radius: calc(var(--radius) - 2px);
+}
+.skin-2026.kept-skin .chip {
+  border-width: 1.5px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+}
+.skin-2026.kept-skin .rule {
+  height: 1px;
+  background: hsl(var(--news-3));
+}
+
+/* The card lies inside .on-blue, where focus rings are white: on cream they go dark again. */
+.skin-2026.kept-skin :focus-visible {
+  outline-color: hsl(var(--ink));
+}
+
+/* A square's title: Nunito, up to four lines. */
+.kept-tile-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  max-width: 100%;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: clamp(10px, 2.9vw, 12px);
+  line-height: 1.17;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+@media (max-width: 359px) {
+  .kept-tile-title {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+}
+/* Over a photo the words get a little of the paper back behind them. */
+.kept-tile-title-over-photo {
+  text-shadow:
+    0 0 3px #fdf8f6,
+    0 0 6px #fdf8f6;
+}
+
+/* The five letters, in last year's serif. */
+.kept-letter {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(24px, 7.4vw, 30px);
+  line-height: 1;
+  text-align: center;
+  color: hsl(var(--hall));
+}

@@ -1,4 +1,296 @@
-// Placeholder: replaced by the real screen.
+// The opening: what the person a card was made for sees the first time they open it,
+// usually on New Year's Eve with the other one beside them, both looking at one phone.
+//
+// It looks back at last year on last year's own card, then turns to the new one:
+//
+//   cover     "{Recipient}." "{Giver} made you something."   Open it
+//   card      last year's card, whole; the dates that happened lift off it
+//   date      each of those dates as a scene
+//   rest      the other ideas gather at the foot: "The rest are still good."
+//   back      the card turns over: the giver's own line
+//   ball      night; the ball falls and bursts; pink; the year
+//   daub      the new card prints; they press and hold the middle square
+//   envelope  the first envelope
+//
+// Their talking is the content, so the show never moves on by itself: a tap anywhere
+// (or the button at the foot) goes to the next beat, and "Skip" leaves at any point.
+// It reads the clock for one line only, so it is the same show at any hour.
+//
+// Three ways in:
+//   /opening              the real thing. It saves in two places only: when the first
+//                         daub lands, and on "Skip".
+//   /opening?rehearse=1   the giver watching it first. Saves nothing; goes back after.
+//   /opening?replay=1     watching it again later. Saves nothing; ends on the card.
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { fx } from '@/components/fx/fx';
+import { buildScript, type Beat, type Script } from '@/components/opening/beats';
+import { useThemeColour, useWakeLock } from '@/components/opening/hooks';
+import { LastYearAct } from '@/components/opening/LastYearAct';
+import { NewYearAct, type Ground } from '@/components/opening/NewYearAct';
+import '@/components/opening/opening.css';
+import { ShowChrome, type Tone } from '@/components/opening/ShowChrome';
+import { useShowAssets } from '@/components/opening/useShowAssets';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { previousBoard, squaresOf } from '@/lib/cards';
+import { notify } from '@/lib/notify';
+import { skinFor, type Skin } from '@/lib/skin';
+import { play, unlockAudio } from '@/lib/sound';
+import { useActiveBoard, useCard, usePrizes, useSquares } from '@/stores/card';
+import { usePrefs } from '@/stores/prefs';
+import type { Board, Square } from '@/types';
+
+type Mode = 'real' | 'rehearse' | 'replay';
+
+/** A tap is ignored for this long after a beat lands, so a double tap cannot skip one. */
+const TAP_LOCK_MS = 600;
+
+const THEME: Record<Tone, string> = { cream: '#FDF8F6', paper: '#ECEEF1', night: '#15123F', pink: '#FF3D9A', blue: '#1F3FCC' };
+
+function modeFor(params: URLSearchParams, board: Board): Mode {
+  if (params.get('rehearse') === '1') return 'rehearse';
+  if (params.get('replay') === '1') return 'replay';
+  // A card that has not been given is only on its maker's phone. Watching it there,
+  // however they got here, must not count as opening it.
+  return board.released_at === null ? 'rehearse' : 'real';
+}
+
+/** Everything the show is made from, taken once when "Open it" is pressed. */
+interface ShowData {
+  script: Script;
+  previous: Board | null;
+  previousSquares: Square[];
+}
+
+/** If anything in the show throws while drawing, it ends instead of leaving a broken screen. */
+class Guard extends Component<{ onError: (error: unknown) => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    this.props.onError(error);
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+function isNewYear(beat: Beat): beat is { kind: 'ball' } | { kind: 'daub' } | { kind: 'envelope' } {
+  return beat.kind === 'ball' || beat.kind === 'daub' || beat.kind === 'envelope';
+}
+
+function Show({ board, mode }: { board: Board; mode: Mode }) {
+  const navigate = useNavigate();
+  const reduced = useReducedMotion();
+  const boards = useCard((s) => s.boards);
+  const allSquares = useCard((s) => s.squares);
+  const allPhotos = useCard((s) => s.photos);
+  const photoUrls = useCard((s) => s.photoUrls);
+  const prizes = usePrizes(board.id);
+  const squares = useSquares(board.id);
+  const sound = usePrefs((s) => s.sound);
+
+  // The script follows the data until the show starts, then stops listening: a photo
+  // added on the other phone halfway through must not reshuffle the beats.
+  const live = useMemo<ShowData>(() => {
+    const previous = previousBoard(boards, board);
+    const previousSquares = squaresOf(allSquares, previous?.id);
+    const photos = previous ? allPhotos.filter((p) => p.board_id === previous.id) : [];
+    return { previous, previousSquares, script: buildScript({ board, previous, previousSquares, photos, prizes }) };
+  }, [board, boards, allSquares, allPhotos, prizes]);
+  const [frozen, setFrozen] = useState<ShowData | null>(null);
+  const { script, previous, previousSquares } = frozen ?? live;
+  const skin: Skin = previous ? skinFor(previous) : 'hall';
+
+  const photoPaths = useMemo(() => script.scenes.flatMap((scene) => (scene.photo ? [scene.photo.path] : [])), [script]);
+  const assets = useShowAssets(photoPaths, photoUrls);
+
+  const [index, setIndex] = useState(0);
+  const [ready, setReady] = useState(false);
+  /** Night has come down over last year's paper, which can now be taken away. */
+  const [covered, setCovered] = useState(false);
+  const [ground, setGround] = useState<Ground>('night');
+  const [said, setSaid] = useState('');
+  const landedAt = useRef(performance.now());
+  const settleTimer = useRef<ReturnType<typeof setTimeout>>();
+  const daubed = useRef(false);
+  const gone = useRef(false);
+  const goRef = useRef<HTMLButtonElement>(null);
+
+  const beat = script.beats[Math.min(index, script.beats.length - 1)];
+  const newYear = isNewYear(beat);
+  const tone: Tone = newYear ? ground : skin === '2026' ? 'cream' : 'paper';
+
+  useWakeLock();
+  useThemeColour(THEME[tone]);
+  useEffect(
+    () => () => {
+      clearTimeout(settleTimer.current);
+      fx.clear();
+    },
+    [],
+  );
+
+  const leave = useCallback(
+    (to: 'card' | 'first-night') => {
+      if (gone.current) return;
+      gone.current = true;
+      if (mode === 'rehearse') {
+        const idx = (window.history.state as { idx?: unknown } | null)?.idx;
+        if (typeof idx === 'number' && idx > 0) navigate(-1);
+        else navigate('/give', { replace: true });
+        return;
+      }
+      // "?first=1" is how the card knows to offer tonight's photo for the free space.
+      navigate(mode === 'real' && to === 'first-night' ? '/?first=1' : '/', { replace: true });
+    },
+    [mode, navigate],
+  );
+
+  /** The two things the real show saves besides the daub. */
+  const saveOpened = useCallback(() => {
+    if (mode !== 'real') return;
+    usePrefs.getState().markOpeningSeen(board.id);
+    void useCard.getState().markOpened(board.id);
+  }, [board.id, mode]);
+
+  const bail = useCallback(
+    (error: unknown) => {
+      console.error('[opening] the show stopped early', error);
+      // Seen first, so the card cannot send this phone straight back here.
+      if (mode === 'real') usePrefs.getState().markOpeningSeen(board.id);
+      leave('card');
+    },
+    [board.id, leave, mode],
+  );
+
+  const settle = useCallback(() => {
+    clearTimeout(settleTimer.current);
+    const wait = Math.max(0, TAP_LOCK_MS - (performance.now() - landedAt.current));
+    settleTimer.current = setTimeout(() => setReady(true), wait);
+  }, []);
+
+  const goTo = useCallback((next: number) => {
+    clearTimeout(settleTimer.current);
+    landedAt.current = performance.now();
+    setReady(false);
+    setIndex(next);
+  }, []);
+
+  const advance = useCallback(() => {
+    if (!ready || gone.current) return;
+    if (index >= script.beats.length - 1) leave('first-night');
+    else goTo(index + 1);
+  }, [goTo, index, leave, ready, script.beats.length]);
+
+  const open = useCallback(() => {
+    unlockAudio();
+    setFrozen(live);
+    goTo(1);
+    // The button that was pressed is about to go; the one at the foot takes over.
+    requestAnimationFrame(() => goRef.current?.focus({ preventScroll: true }));
+  }, [goTo, live]);
+
+  const skip = useCallback(() => {
+    saveOpened();
+    leave(daubed.current ? 'first-night' : 'card');
+  }, [leave, saveOpened]);
+
+  const onDaub = useCallback(() => {
+    daubed.current = true;
+    goRef.current?.focus({ preventScroll: true });
+    if (mode !== 'real') return;
+    saveOpened();
+    const free = useCard.getState().squares.find((s) => s.board_id === board.id && s.is_free);
+    if (free && free.status !== 'completed') {
+      useCard
+        .getState()
+        .daub(free.id)
+        .catch((error: unknown) => notify.error(error));
+    }
+  }, [board.id, mode, saveOpened]);
+
+  const toggleSound = useCallback(() => {
+    const on = !usePrefs.getState().sound;
+    usePrefs.getState().setSound(on);
+    if (on) {
+      unlockAudio();
+      play('tick');
+    }
+  }, []);
+
+  const onCovered = useCallback(() => setCovered(true), []);
+
+  return (
+    <div
+      className="fixed inset-0 select-none overflow-hidden [isolation:isolate]"
+      style={{ touchAction: 'manipulation', WebkitTouchCallout: 'none' }}
+      onClick={beat.kind === 'cover' ? undefined : advance}
+    >
+      <p className="visually-hidden" aria-live="polite" aria-atomic="true">
+        {said}
+      </p>
+
+      <Guard onError={bail}>
+        {(!newYear || !covered) && (
+          <LastYearAct
+            script={script}
+            previous={previous}
+            previousSquares={previousSquares}
+            skin={skin}
+            beat={beat}
+            typeReady={assets.typeReady}
+            canOpen={assets.ready}
+            photoUrls={photoUrls}
+            ratios={assets.ratios}
+            reduced={reduced}
+            onOpen={open}
+            onSettled={settle}
+            onSay={setSaid}
+            onFail={bail}
+          />
+        )}
+        {newYear && (
+          <NewYearAct
+            board={board}
+            squares={squares}
+            cast={script.cast}
+            envelopeLine={script.lines.envelope}
+            beat={beat.kind}
+            reduced={reduced}
+            onCovered={onCovered}
+            onGround={setGround}
+            onSettled={settle}
+            onSay={setSaid}
+            onDaub={onDaub}
+            onFail={bail}
+          />
+        )}
+      </Guard>
+
+      <ShowChrome
+        ref={goRef}
+        tone={tone}
+        sound={sound}
+        onSound={toggleSound}
+        onSkip={skip}
+        go={beat.kind === 'cover' ? null : { ready, onGo: advance }}
+      />
+    </div>
+  );
+}
+
 export default function OpeningScreen() {
-  return <div className="on-blue flex min-h-dvh items-center justify-center p-8 text-center t-heading">Opening</div>;
+  const board = useActiveBoard();
+  const [params] = useSearchParams();
+  // Decided once: saving "opened" halfway through must not turn the real show into a replay.
+  const [mode] = useState<Mode | null>(() => (board ? modeFor(params, board) : null));
+
+  // The opening belongs to a hall card; anything else goes home.
+  if (!board || !mode || skinFor(board) !== 'hall') return <Navigate to="/" replace />;
+  return <Show key={board.id} board={board} mode={mode} />;
 }

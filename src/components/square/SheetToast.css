@@ -1,0 +1,10 @@
+/*
+ * A modal sheet turns pointer events off for everything outside itself, and the
+ * toasts sit outside it: "Daubed. Undo" could be seen over an open sheet but not
+ * pressed (the press went through to the overlay and closed the sheet instead).
+ * Toasts take presses again. SquareSheet.tsx does the other half: it does not let
+ * such a press close the sheet.
+ */
+[data-sonner-toast] {
+  pointer-events: auto;
+}

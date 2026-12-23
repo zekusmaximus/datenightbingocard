@@ -1,0 +1,120 @@
+/*
+ * The ticket (Ticket.tsx).
+ *
+ * On screen it is a strip of newsprint torn off a roll: the bites along its top and
+ * bottom edges and the notch at each end of the perforation are real holes (a mask),
+ * so whatever it lies on shows through them.
+ *
+ * On paper nothing may depend on a background being printed, so the printable ticket
+ * is drawn with borders and text only.
+ */
+.ticket {
+  --bite: 5px; /* radius of each bite along a torn edge */
+  --pitch: 16px; /* one bite every this far */
+  --notch: 10px; /* radius of the notch at each end of the perforation */
+  display: flex;
+  flex-direction: column;
+}
+
+.ticket-body {
+  flex: 1 0 auto;
+}
+
+/* The perforation between the stub and the rest. */
+.ticket-tear {
+  position: absolute;
+  top: 0;
+  right: calc(var(--notch) + 8px);
+  left: calc(var(--notch) + 8px);
+  border-top: 2px dashed hsl(var(--hall));
+}
+
+/* ---------- Newsprint, for a coloured ground ---------- */
+
+/* A ticket is a physical thing: it may throw a small flat shadow. */
+.ticket-paper {
+  filter: drop-shadow(0 2px 0 rgb(21 18 63 / 0.35));
+}
+
+.ticket-paper .ticket-stub,
+.ticket-paper .ticket-body {
+  -webkit-mask-size: var(--pitch) 100%, 100% 100%, 100% 100%;
+  mask-size: var(--pitch) 100%, 100% 100%, 100% 100%;
+  -webkit-mask-position: 0 0;
+  mask-position: 0 0;
+  -webkit-mask-repeat: repeat-x, no-repeat, no-repeat;
+  mask-repeat: repeat-x, no-repeat, no-repeat;
+  /* Where it is understood, stretch the bites a hair so a whole number fits and
+     neither corner is nibbled. */
+  -webkit-mask-repeat: round no-repeat, no-repeat, no-repeat;
+  mask-repeat: round no-repeat, no-repeat, no-repeat;
+  /* Each layer is solid with holes; keep only what is solid in all of them. */
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.ticket-paper .ticket-stub {
+  -webkit-mask-image:
+    radial-gradient(circle at 50% 0, transparent calc(var(--bite) - 0.5px), #000 var(--bite)),
+    radial-gradient(circle at 0 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+    radial-gradient(circle at 100% 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+  mask-image:
+    radial-gradient(circle at 50% 0, transparent calc(var(--bite) - 0.5px), #000 var(--bite)),
+    radial-gradient(circle at 0 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+    radial-gradient(circle at 100% 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+}
+
+.ticket-paper .ticket-body {
+  -webkit-mask-image:
+    radial-gradient(circle at 50% 100%, transparent calc(var(--bite) - 0.5px), #000 var(--bite)),
+    radial-gradient(circle at 0 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+    radial-gradient(circle at 100% 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+  mask-image:
+    radial-gradient(circle at 50% 100%, transparent calc(var(--bite) - 0.5px), #000 var(--bite)),
+    radial-gradient(circle at 0 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+    radial-gradient(circle at 100% 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+}
+
+/* ---------- Borders and text only, for a white page and for paper ---------- */
+
+.ticket-print {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid hsl(var(--hall));
+  background: #fff;
+  color: hsl(var(--ink));
+}
+
+/* The notches, drawn rather than cut: a ring centred on each edge, of which only the
+   inner half falls inside the ticket. */
+.ticket-print .ticket-tear::before,
+.ticket-print .ticket-tear::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--notch) * -1 - 1px);
+  width: calc(var(--notch) * 2);
+  height: calc(var(--notch) * 2);
+  border: 2px solid hsl(var(--hall));
+  border-radius: 50%;
+}
+.ticket-print .ticket-tear::before {
+  left: calc(var(--notch) * -2 - 8px);
+}
+.ticket-print .ticket-tear::after {
+  right: calc(var(--notch) * -2 - 8px);
+}
+
+/* The size it is printed at: about 9cm by 14cm. On a narrow screen it shrinks to fit;
+   on paper it never does. */
+.ticket-sheet {
+  width: 9cm;
+  max-width: 100%;
+  min-height: 14cm;
+}
+
+@media print {
+  .ticket-sheet {
+    max-width: none;
+    break-inside: avoid;
+  }
+}

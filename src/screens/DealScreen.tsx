@@ -1,4 +1,263 @@
-// Placeholder: replaced by the real screen.
+// Making next year's card from this year's.
+//
+//   who      whose phone this is, if it has not said (the new card needs to know who made it)
+//   which    the ideas that have not happened yet, each with a tick box, all ticked
+//   how      a gift for the other person, or made together
+//   make     the chosen ideas are dealt over the new card, around the free space
+import { useMemo, useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Page } from '@/components/Page';
+import { TickMark } from '@/components/give/TickMark';
+import { WhosePhone } from '@/components/give/WhosePhone';
+import { MAX_CARRIED, dealCarry } from '@/components/give/deal';
+import { DataError } from '@/data/errors';
+import { numberWord } from '@/lib/cardCopy';
+import { nextBoard, openIdeas } from '@/lib/cards';
+import { notify } from '@/lib/notify';
+import { useActiveBoard, useBoard, useCard, useMyPersona, useSquares } from '@/stores/card';
+import { otherPersona, personaName, type Board, type CarryItem, type Persona, type Square } from '@/types';
+import '@/components/give/give.css';
+
+const FOCUS_RING =
+  'peer-focus-visible:outline peer-focus-visible:outline-[3px] peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink';
+
+interface IdeaRowProps {
+  square: Square;
+  ticked: boolean;
+  /** Ticked a moment ago, by hand. */
+  fresh: boolean;
+  onToggle: (id: string) => void;
+}
+
+function IdeaRow({ square, ticked, fresh, onToggle }: IdeaRowProps) {
+  const teaser = (square.teaser ?? '').trim();
+  return (
+    <li>
+      <label className="relative flex min-h-[48px] cursor-pointer items-start gap-3 py-2">
+        <input type="checkbox" className="peer visually-hidden" checked={ticked} onChange={() => onToggle(square.id)} />
+        <TickMark on={ticked} fresh={fresh} className={`mt-0.5 ${FOCUS_RING}`} />
+        <span className="min-w-0 flex-1 pt-0.5">
+          <span className="t-label block break-words">{square.title}</span>
+          {teaser && <span className="t-caption mt-0.5 block break-words italic text-ink-soft">{teaser}</span>}
+        </span>
+      </label>
+    </li>
+  );
+}
+
+interface HowChoiceProps {
+  checked: boolean;
+  /** Chosen a moment ago, by hand. */
+  fresh: boolean;
+  onChoose: () => void;
+  title: string;
+  line: string;
+}
+
+function HowChoice({ checked, fresh, onChoose, title, line }: HowChoiceProps) {
+  return (
+    <label className={`relative flex cursor-pointer items-start gap-3 border-2 border-hall p-3 ${checked ? 'bg-white' : ''}`}>
+      <input type="radio" name="how" className="peer visually-hidden" checked={checked} onChange={onChoose} />
+      <TickMark on={checked} round fresh={fresh} className={`mt-0.5 ${FOCUS_RING}`} />
+      <span className="min-w-0 flex-1">
+        <span className="t-heading block break-words">{title}</span>
+        <span className="t-caption mt-1 block">{line}</span>
+      </span>
+    </label>
+  );
+}
+
+interface DealFormProps {
+  source: Board;
+  persona: Persona;
+  making: boolean;
+  onMake: (carry: CarryItem[], asGift: boolean) => void;
+}
+
+function DealForm({ source, persona, making, onMake }: DealFormProps) {
+  const next = source.year + 1;
+  const other = personaName(source, otherPersona(persona));
+  const squares = useSquares(source.id);
+
+  const open = useMemo(() => openIdeas(squares), [squares]);
+  // A square that is still sealed stays behind: carried over, its words would be
+  // printed on the new card for both of them to read.
+  const ideas = useMemo(() => open.filter((s) => !(s.is_surprise && !s.revealed_at)), [open]);
+  const sealedBehind = open.length - ideas.length;
+
+  // Kept as what was unticked, so everything starts ticked.
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(() => new Set());
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [asGift, setAsGift] = useState(true);
+  const [howChosen, setHowChosen] = useState(false);
+  const chooseHow = (gift: boolean) => {
+    setAsGift(gift);
+    setHowChosen(true);
+  };
+
+  const chosen = ideas.filter((s) => !unticked.has(s.id));
+  const tooMany = Math.max(0, chosen.length - MAX_CARRIED);
+
+  const toggle = (id: string) => {
+    setFresh(unticked.has(id) ? id : null);
+    setUnticked((prev) => {
+      const set = new Set(prev);
+      if (!set.delete(id)) set.add(id);
+      return set;
+    });
+  };
+  const tickAll = () => {
+    setFresh(null);
+    setUnticked(new Set());
+  };
+  const untickAll = () => {
+    setFresh(null);
+    setUnticked(new Set(ideas.map((s) => s.id)));
+  };
+
+  const make = () => {
+    if (tooMany > 0 || making) return;
+    onMake(dealCarry(source.id, chosen.map((s) => s.id)), asGift);
+  };
+
+  return (
+    <Page
+      title={`Make the ${next} card`}
+      backTo="/"
+      className="give-paper"
+      footer={
+        <div className="give-paper">
+          <div aria-live="polite">
+            {tooMany > 0 && (
+              <p className="t-caption mb-3">
+                More are ticked than the card has room for. It takes {MAX_CARRIED}, because the middle square is the free space. Untick{' '}
+                {numberWord(tooMany)} to go on.
+              </p>
+            )}
+            {ideas.length > 0 && chosen.length === 0 && <p className="t-caption mb-3 italic">Nothing is ticked, so the {next} card starts blank.</p>}
+          </div>
+          <button type="button" className="btn btn-printed btn-block" disabled={tooMany > 0 || making} onClick={make}>
+            {making ? 'Making the card' : 'Make the card'}
+          </button>
+        </div>
+      }
+    >
+      <fieldset disabled={making} className="min-w-0">
+        <legend className="visually-hidden">Make the {next} card</legend>
+
+        <section aria-labelledby="which-heading">
+          <h2 id="which-heading" className="t-heading">
+            Which ideas still sound good?
+          </h2>
+          {ideas.length > 0 ? (
+            <>
+              <p className="t-body mt-2">
+                They come along to {next}. The rest stay on the {source.year} card, still good, and can be brought over later.
+              </p>
+              <div className="mt-1 flex gap-5">
+                <button type="button" className="btn btn-plain" onClick={tickAll} disabled={chosen.length === ideas.length}>
+                  Tick all
+                </button>
+                <button type="button" className="btn btn-plain" onClick={untickAll} disabled={chosen.length === 0}>
+                  Untick all
+                </button>
+              </div>
+              <ul className="mt-1 border-y-2 border-hall py-1">
+                {ideas.map((square) => (
+                  <IdeaRow key={square.id} square={square} ticked={!unticked.has(square.id)} fresh={fresh === square.id} onToggle={toggle} />
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="t-body mt-2">Nothing is waiting to come along. The {next} card starts blank, ready for new ideas.</p>
+          )}
+          {sealedBehind > 0 && (
+            <p className="t-caption mt-3 italic text-ink-soft">
+              Sealed squares are not listed. They stay on the {source.year} card, still sealed.
+            </p>
+          )}
+        </section>
+
+        <section aria-labelledby="how-heading" className="mt-6">
+          <h2 id="how-heading" className="t-heading">
+            Is it a surprise?
+          </h2>
+          <div role="radiogroup" aria-labelledby="how-heading" className="mt-3 flex flex-col gap-3">
+            <HowChoice
+              checked={asGift}
+              fresh={howChosen}
+              onChoose={() => chooseHow(true)}
+              title={`A gift for ${other}`}
+              line="Only this phone sees it until you give it."
+            />
+            <HowChoice
+              checked={!asGift}
+              fresh={howChosen}
+              onChoose={() => chooseHow(false)}
+              title="We're making it together"
+              line="It is on both phones straight away."
+            />
+          </div>
+        </section>
+      </fieldset>
+    </Page>
+  );
+}
+
 export default function DealScreen() {
-  return <div className="on-blue flex min-h-dvh items-center justify-center p-8 text-center t-heading">Deal</div>;
+  const navigate = useNavigate();
+  const active = useActiveBoard();
+  // Fixed when the screen opens. Making the new card moves this phone onto it, and
+  // this screen has to stay with the card it was opened for until it is done.
+  const [sourceId] = useState(() => active?.id ?? null);
+  const source = useBoard(sourceId);
+  const boards = useCard((s) => s.boards);
+  const persona = useMyPersona(sourceId);
+  const [making, setMaking] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  if (!source) return <Navigate to="/" replace />;
+
+  const title = `Make the ${source.year + 1} card`;
+
+  if (refusal) {
+    return (
+      <Page title={title} backTo="/" className="give-paper">
+        <p className="t-body" role="alert">
+          {refusal}
+        </p>
+        <Link to="/" className="btn btn-printed mt-5">
+          Back to the card
+        </Link>
+      </Page>
+    );
+  }
+
+  // Next year's card already exists, or someone has started it where this phone cannot
+  // see (it may be a surprise). Either way there is nothing to make, and nothing to say.
+  if (!making && (source.next_started_at !== null || nextBoard(boards, source) !== null)) {
+    return <Navigate to="/" replace />;
+  }
+
+  if (!persona) {
+    return (
+      <Page title={title} backTo="/" className="give-paper">
+        <WhosePhone board={source} reason="So the new card knows who is making it." />
+      </Page>
+    );
+  }
+
+  const make = async (carry: CarryItem[], asGift: boolean) => {
+    setMaking(true);
+    try {
+      await useCard.getState().startNextYear(source.id, carry, asGift);
+      navigate('/', { replace: true });
+    } catch (error) {
+      if (error instanceof DataError && error.kind === 'being-prepared') setRefusal(error.message);
+      else notify.error(error);
+      setMaking(false);
+    }
+  };
+
+  return <DealForm source={source} persona={persona} making={making} onMake={(carry, asGift) => void make(carry, asGift)} />;
 }

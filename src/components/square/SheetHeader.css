@@ -1,0 +1,22 @@
+/*
+ * The square sheet draws its own title row, so the call circle can sit beside the
+ * title. The shared sheet's own row (here it holds only the spoken title and the
+ * close button) is lifted out of the flow, which puts the close button on the same
+ * line as the title instead of on an empty line above it.
+ *
+ * 12px is the height of the sheet's grab handle, where that row would start anyway.
+ * A browser without :has() leaves the row where it was: the title simply sits one
+ * line lower.
+ */
+.square-sheet > div:has(> [aria-label="Close"]) {
+  position: absolute;
+  top: 12px;
+  right: 0;
+  z-index: 3;
+  padding-left: 0;
+  pointer-events: none;
+}
+
+.square-sheet > div:has(> [aria-label="Close"]) > * {
+  pointer-events: auto;
+}

@@ -1,6 +1,38 @@
-// Placeholder: replaced by the square sheet (write an idea, hold to daub, memories, sealed squares).
+// The sheet that opens over the card for one square. It has five faces:
+//
+//   blank       straight into writing an idea
+//   idea        the idea, read; press and hold the ring once it has happened
+//   daubed      the memory: the day, how it was, photos, a line from each of them
+//   sealed      someone's surprise for this phone: their hint, and foil to scratch
+//   free space  the middle square: the night the card was opened
+//
+// Which face shows is decided in SheetMode.ts; this file wires the faces together.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Confirm } from '@/components/Confirm';
 import { Sheet } from '@/components/Sheet';
-import { useSquare } from '@/stores/card';
+import { fx, type FxPoint } from '@/components/fx/fx';
+import { Ball } from '@/components/ink/Ball';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { callNumber } from '@/lib/callNumbers';
+import { yearDigits } from '@/lib/cardCopy';
+import { isSealedByMe } from '@/lib/cards';
+import { notify } from '@/lib/notify';
+import { skinFor } from '@/lib/skin';
+import { buzz, play } from '@/lib/sound';
+import { useBoard, useCard, useMyPersona, useSquare } from '@/stores/card';
+import { otherPersona, personaName, type Board, type Square, type SquarePatch } from '@/types';
+import { HoldToDaub } from './HoldToDaub';
+import { IdeaForm, type IdeaField } from './IdeaForm';
+import { IdeaView } from './IdeaView';
+import { CLEARED } from './IdeaWords';
+import { SheetActions, type SheetAction } from './SheetActions';
+import { SheetHeader } from './SheetHeader';
+import { useKeyboardUp } from './SheetKeyboard';
+import { SheetMemory } from './SheetMemory';
+import { hasActions, sheetActions, sheetMode, sheetTitle } from './SheetMode';
+import { useSquareSaver } from './SheetSaver';
+import { SheetSealed } from './SheetSealed';
+import './SheetToast.css';
 
 export interface SquareSheetProps {
   /** The square to show, or null when closed. */
@@ -8,11 +40,403 @@ export interface SquareSheetProps {
   onClose: () => void;
 }
 
-export function SquareSheet({ squareId, onClose }: SquareSheetProps) {
-  const square = useSquare(squareId);
+type View = 'form' | 'idea' | 'memory' | 'sealed' | 'free';
+
+/** How long the ring keeps its ink on screen before the sheet turns to the memory. */
+const LANDING_MS = 650;
+/** How long the uncovered words stay where they were scratched before the sheet rearranges. */
+const REVEAL_MS = 1000;
+/** A request to close this soon after a press on a toast was made by that press. */
+const TOAST_PRESS_MS = 600;
+
+const SPOKEN: Record<View, string> = {
+  form: 'Write the idea for this square. It saves as you type.',
+  idea: 'An idea on the card. Press and hold the ring once you have done it.',
+  memory: 'A date you did. Add the day, photos and a line each.',
+  sealed: 'A surprise. Scratch the foil to find out what it is.',
+  free: 'The free space in the middle of the card.',
+};
+
+function centreOf(el: Element | null): FxPoint | null {
+  if (!el) return null;
+  const box = el.getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+
+/** The free space before its ink: the New Year's ball, waiting on its square. */
+function FreeSpace({ year }: { year: number }) {
   return (
-    <Sheet open={Boolean(square)} onOpenChange={(open) => !open && onClose()} title={square?.title || 'Square'}>
-      <p className="t-body">{square?.teaser}</p>
-    </Sheet>
+    <div className="flex animate-fade-in justify-center pt-8">
+      <div className="halftone flex h-[172px] w-[172px] items-center justify-center border-2 border-hall" aria-hidden="true">
+        <Ball pink sway size={108}>
+          {yearDigits(year)}
+        </Ball>
+      </div>
+    </div>
   );
+}
+
+function OpenSquare({ square, board, open, onClose }: { square: Square; board: Board; open: boolean; onClose: () => void }) {
+  const persona = useMyPersona(board.id);
+  const reduced = useReducedMotion();
+  const keyboardUp = useKeyboardUp();
+  const saver = useSquareSaver(square.id);
+
+  const mode = sheetMode(square, persona);
+  const actions = sheetActions(square, board, persona);
+  // A kept card's ideas can no longer be changed; its dates and memories still can.
+  const kept = board.archived_at !== null;
+
+  // A square that is blank, or was at some point of this visit, is being written rather than edited.
+  const [fresh, setFresh] = useState(mode === 'blank');
+  if (mode === 'blank' && !fresh) setFresh(true);
+  const [editing, setEditing] = useState(false);
+  const [formFocus, setFormFocus] = useState<IdeaField | null>(mode === 'blank' && !kept ? 'title' : null);
+  // The author has handed this phone over so the other person can scratch their surprise here.
+  const [borrowed, setBorrowed] = useState(false);
+  // A view kept on screen for a beat after the card has already moved on (ink landing, foil falling).
+  const [held, setHeld] = useState<View | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [asking, setAsking] = useState<'clear' | 'lift' | null>(null);
+  const [ringKey, setRingKey] = useState(0);
+
+  const header = useRef<HTMLDivElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const ring = useRef<HTMLDivElement>(null);
+  const holdTimer = useRef<number | null>(null);
+
+  const natural: View =
+    mode === 'free'
+      ? 'free'
+      : mode === 'daubed' || mode === 'free-daubed'
+        ? 'memory'
+        : mode === 'sealed'
+          ? 'sealed'
+          : kept
+            ? 'idea'
+            : mode === 'blank'
+              ? 'form'
+              : borrowed && isSealedByMe(square, persona)
+                ? 'sealed'
+                : fresh || editing
+                  ? 'form'
+                  : 'idea';
+  const view = held ?? natural;
+
+  const holdView = (which: View, ms: number) => {
+    if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+    setHeld(which);
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null;
+      setHeld(null);
+    }, ms);
+  };
+  useEffect(
+    () => () => {
+      if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+    },
+    [],
+  );
+
+  // The shared sheet leaves focus on the card behind it. Put it on the heading (unless a
+  // field already took it), so a keyboard or a screen reader starts inside the sheet.
+  useEffect(() => {
+    const scroller = header.current?.parentElement;
+    if (!scroller || scroller.contains(document.activeElement)) return;
+    header.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+  }, []);
+
+  // A new face starts at its top.
+  useEffect(() => {
+    header.current?.parentElement?.scrollTo({ top: 0 });
+  }, [view]);
+
+  // Whatever was open on top of the sheet goes when the sheet goes.
+  useEffect(() => {
+    if (open) return;
+    setActionsOpen(false);
+    setAsking(null);
+  }, [open]);
+
+  // A toast sits outside the sheet, so a press on one ("Undo") reads to the sheet as a
+  // press outside: a request to close. Taking a daub back should not also throw the
+  // sheet away, so presses on toasts are noted here and the close they ask for is ignored.
+  const toastPressedAt = useRef(Number.NEGATIVE_INFINITY);
+  useEffect(() => {
+    if (!open) return;
+    const note = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('[data-sonner-toaster]')) toastPressedAt.current = performance.now();
+    };
+    document.addEventListener('pointerdown', note, true);
+    document.addEventListener('click', note, true);
+    return () => {
+      document.removeEventListener('pointerdown', note, true);
+      document.removeEventListener('click', note, true);
+    };
+  }, [open]);
+
+  const authorName = personaName(board, square.author);
+  const otherName = persona ? personaName(board, otherPersona(persona)) : '';
+  const free = square.is_free;
+
+  const title =
+    view === 'sealed'
+      ? sheetTitle('sealed', square, authorName)
+      : view === 'form'
+        ? fresh
+          ? 'What goes here?'
+          : 'Edit the idea'
+        : kept && mode === 'blank'
+          ? 'A blank square'
+          : sheetTitle(mode, square, authorName);
+
+  const patch = (change: SquarePatch) => {
+    useCard
+      .getState()
+      .patchSquare(square.id, change)
+      .catch((error: unknown) => notify.error(error));
+  };
+  const putUpNext = (squareId: string | null) => {
+    useCard
+      .getState()
+      .setUpNext(board.id, squareId)
+      .catch((error: unknown) => notify.error(error));
+  };
+
+  const daubIt = () => {
+    // Words still on their way to the card go first, so the ink lands on a titled square.
+    saver.flush();
+    const squareId = square.id;
+    const boardId = board.id;
+    const wasUpNext = board.up_next_square_id === squareId;
+
+    play('thock');
+    buzz();
+    const at = centreOf(ring.current);
+    if (at) fx.burst(at);
+    holdView(view, reduced ? 250 : LANDING_MS);
+
+    useCard
+      .getState()
+      .daub(squareId)
+      .catch((error: unknown) => {
+        notify.error(error);
+        // The ink did not take: a fresh ring, ready to be held again.
+        setRingKey((key) => key + 1);
+      });
+
+    notify.undo('Daubed.', () => {
+      void (async () => {
+        try {
+          await useCard.getState().liftDaub(squareId);
+          // Daubing took it off "up next"; taking the daub back puts it there again.
+          const now = useCard.getState().boards.find((b) => b.id === boardId);
+          if (wasUpNext && now && now.up_next_square_id === null) await useCard.getState().setUpNext(boardId, squareId);
+        } catch (error) {
+          notify.error(error);
+        }
+      })();
+    });
+  };
+
+  const revealed = (at: FxPoint | null) => {
+    play('pop');
+    if (at) fx.burst(at);
+    holdView('sealed', REVEAL_MS);
+    setBorrowed(false);
+    useCard
+      .getState()
+      .unseal(square.id)
+      .catch((error: unknown) => notify.error(error));
+  };
+
+  const pick = (action: SheetAction) => {
+    setActionsOpen(false);
+    switch (action) {
+      case 'edit':
+        setFormFocus('title');
+        setEditing(true);
+        break;
+      case 'seal':
+        // Sealing again after it was once opened needs the opening forgotten too.
+        if (persona) patch({ is_surprise: true, revealed_at: null, author: persona });
+        break;
+      case 'unseal':
+        patch({ is_surprise: false });
+        break;
+      case 'put-up-next':
+        putUpNext(square.id);
+        break;
+      case 'take-off-up-next':
+        putUpNext(null);
+        break;
+      case 'hand-over':
+        setBorrowed(true);
+        break;
+      case 'clear':
+      case 'lift':
+        setAsking(action);
+        break;
+    }
+  };
+
+  const clearSquare = async () => {
+    setEditing(false);
+    // The blank form that follows should not throw the keyboard up by itself.
+    setFormFocus(null);
+    try {
+      await useCard.getState().patchSquare(square.id, CLEARED);
+      if (board.up_next_square_id === square.id) await useCard.getState().setUpNext(board.id, null);
+    } catch (error) {
+      notify.error(error);
+    }
+  };
+
+  const liftDaub = async () => {
+    try {
+      await useCard.getState().liftDaub(square.id);
+    } catch (error) {
+      notify.error(error);
+    }
+  };
+
+  const closeActions = (next: boolean) => {
+    setActionsOpen(next);
+    // Closing a sheet leaves focus nowhere; hand it back to the button that opened it.
+    if (!next) window.setTimeout(() => moreButton.current?.focus({ preventScroll: true }), 0);
+  };
+
+  let body: ReactNode;
+  if (view === 'form') {
+    body = (
+      <IdeaForm
+        board={board}
+        square={square}
+        persona={persona}
+        saver={saver}
+        fresh={fresh}
+        focus={formFocus}
+        onBack={fresh ? undefined : () => setEditing(false)}
+      />
+    );
+  } else if (view === 'sealed') {
+    body = <SheetSealed square={square} onRevealed={revealed} onKeepSealed={borrowed ? () => setBorrowed(false) : undefined} />;
+  } else if (view === 'memory') {
+    body = <SheetMemory board={board} square={square} saver={saver} line={free ? 'The night the card was opened.' : (square.teaser ?? '').trim()} />;
+  } else if (view === 'free') {
+    body = <FreeSpace year={board.year} />;
+  } else if (kept && mode === 'blank') {
+    body = <p className="t-teaser mt-1 animate-fade-in">Kept as it was.</p>;
+  } else {
+    body = (
+      <IdeaView
+        board={board}
+        square={square}
+        persona={persona}
+        onEdit={
+          kept
+            ? undefined
+            : (field) => {
+                setFormFocus(field);
+                setEditing(true);
+              }
+        }
+      />
+    );
+  }
+
+  // The thumb zone: the ring, wherever there is something to daub. While the keyboard
+  // is up it steps aside, because the sheet has half its height and someone is typing.
+  const landing = held !== null && held !== 'sealed';
+  const daubable = (view === 'idea' || view === 'form' || view === 'free') && (landing || mode === 'idea' || mode === 'free');
+  const footer =
+    daubable && (landing || !keyboardUp) ? (
+      <div className="flex items-center gap-4">
+        <div ref={ring} className="flex-none">
+          <HoldToDaub key={ringKey} onDaub={daubIt} label={free ? (reduced ? 'Daub it' : 'Hold to daub') : 'We did this'} />
+        </div>
+        <div className="min-w-0">
+          <p className="t-heading">{free ? 'Tonight counts.' : 'Did it?'}</p>
+          <p className="t-caption mt-1.5 italic">
+            {reduced ? 'Press the ring to daub it.' : free ? 'Press and hold to daub it.' : 'Press and hold the ring until the ink takes.'}
+          </p>
+        </div>
+      </div>
+    ) : undefined;
+
+  const showMore = held === null && view !== 'form' && !(view === 'sealed' && mode !== 'sealed') && hasActions(actions);
+
+  return (
+    <>
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          if (next || performance.now() - toastPressedAt.current < TOAST_PRESS_MS) return;
+          saver.flush();
+          onClose();
+        }}
+        title={title}
+        hideTitle
+        description={SPOKEN[view]}
+        tall
+        className="square-sheet"
+        footer={footer}
+      >
+        <SheetHeader
+          ref={header}
+          letter={callNumber(square.board_id, square.position).letter}
+          title={title}
+          onMore={showMore ? () => setActionsOpen(true) : undefined}
+          moreRef={moreButton}
+        />
+        {body}
+      </Sheet>
+
+      <SheetActions open={actionsOpen} onOpenChange={closeActions} title={title} actions={actions} otherName={otherName} onPick={pick} />
+      <Confirm
+        open={asking === 'clear'}
+        onOpenChange={(next) => !next && setAsking(null)}
+        title="Clear this square?"
+        body="The idea goes and the square is blank again. This cannot be taken back."
+        confirmLabel="Clear this square"
+        danger
+        onConfirm={clearSquare}
+      />
+      <Confirm
+        open={asking === 'lift'}
+        onOpenChange={(next) => !next && setAsking(null)}
+        title="Lift the daub?"
+        body="The ink comes off. Your photos and lines stay."
+        confirmLabel="Lift the daub"
+        onConfirm={liftDaub}
+      />
+    </>
+  );
+}
+
+/** One visit to a square. If the square is gone from the store, so is the sheet. */
+function Visit({ squareId, open, onClose }: { squareId: string; open: boolean; onClose: () => void }) {
+  const square = useSquare(squareId);
+  const board = useBoard(square?.board_id);
+  if (!square || !board) return null;
+  return <OpenSquare square={square} board={board} open={open} onClose={onClose} />;
+}
+
+export function SquareSheet({ squareId, onClose }: SquareSheetProps) {
+  // Only a hall-skin card's squares open here: last year's card has a sheet of its own.
+  const openId = useCard((s) => {
+    const square = squareId ? s.squares.find((sq) => sq.id === squareId) : undefined;
+    const board = square ? s.boards.find((b) => b.id === square.board_id) : undefined;
+    return square && board && skinFor(board) === 'hall' ? square.id : null;
+  });
+
+  // The sheet slides away after its square id is gone, so the last square stays in it
+  // until then. Every visit starts the sheet afresh (`visit` is part of its key).
+  const [shown, setShown] = useState({ id: openId, open: openId !== null, visit: 0 });
+  if (shown.open !== (openId !== null) || (openId !== null && openId !== shown.id)) {
+    setShown({ id: openId ?? shown.id, open: openId !== null, visit: openId !== null ? shown.visit + 1 : shown.visit });
+  }
+
+  if (shown.id === null) return null;
+  return <Visit key={`${shown.id}:${shown.visit}`} squareId={shown.id} open={shown.open} onClose={onClose} />;
 }

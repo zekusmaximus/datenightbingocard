@@ -1,0 +1,566 @@
+/*
+ * The opening (src/screens/OpeningScreen.tsx). Loaded with that screen only.
+ *
+ * Every class starts with op- so nothing here reaches the rest of the app.
+ *   .op-last      last year's paper. With .skin-2026 it is cream, burgundy, Cormorant
+ *                 and hearts; without, it is newsprint, Big Shoulders and blots.
+ *   .op-in-*      something arriving, once.
+ * Only transform, opacity and clip-path move. With reduced motion every arrival
+ * becomes a fade (see the end of this file); the screen also checks the hook.
+ */
+
+/* Last year's italic, for their words on last year's paper. The 2026 app had it from
+   Google; index.css only carries the upright weights the kept card needs. */
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 500;
+  src: url("../../../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-500-italic.woff2") format("woff2");
+}
+
+/* ---------- Last year's paper ---------- */
+
+.op-last {
+  --op-page: hsl(var(--news));
+  --op-ink: hsl(var(--ink));
+  --op-soft: hsl(var(--ink-soft));
+  --op-accent: hsl(var(--ink));
+  --op-line: hsl(var(--hall));
+  --op-cell: hsl(var(--news));
+  --op-mark: hsl(var(--pink));
+  background-color: var(--op-page);
+  color: var(--op-ink);
+}
+.op-last.skin-2026 {
+  --op-page: #fdf8f6;
+  --op-ink: #3d2a26;
+  --op-soft: #7a625c;
+  --op-accent: #8b2942;
+  --op-line: #e6d9d2;
+  --op-cell: #fbf4f0;
+  --op-mark: #eb4763;
+  background-color: var(--op-page);
+  color: var(--op-ink);
+}
+
+/* The cover's two lines. */
+.op-xl {
+  font-family: var(--font-hall);
+  font-weight: 800;
+  font-size: min(3.75rem, 15vw);
+  line-height: 0.98;
+  letter-spacing: 0.005em;
+  color: var(--op-accent);
+  text-wrap: balance;
+}
+.skin-2026 .op-xl {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 700;
+  font-size: min(3.5rem, 13.6vw);
+  line-height: 1.02;
+  letter-spacing: -0.012em;
+}
+
+/* A scene's title, set as large as its length allows (data-step from titleStep()). */
+.op-title {
+  font-family: var(--font-hall);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: 0.005em;
+  color: var(--op-accent);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  font-size: min(3.75rem, 15.4vw);
+}
+.op-title[data-step="1"] { font-size: min(3.25rem, 13.3vw); }
+.op-title[data-step="2"] { font-size: min(2.75rem, 11.3vw); }
+.op-title[data-step="3"] { font-size: min(2.25rem, 9.2vw); }
+/* A date with only a title: the title is the picture. */
+.op-title[data-solo] { font-size: min(5.25rem, 21.5vw); }
+.op-title[data-solo][data-step="1"] { font-size: min(4.5rem, 18.5vw); }
+.op-title[data-solo][data-step="2"] { font-size: min(3.75rem, 15.4vw); }
+.op-title[data-solo][data-step="3"] { font-size: min(3rem, 12.3vw); }
+.skin-2026 .op-title {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.012em;
+}
+
+.op-month {
+  font-family: var(--font-voice);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  color: var(--op-soft);
+}
+.skin-2026 .op-month {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+
+/* What the show says under the card. Never smaller than 22px. */
+.op-caption {
+  font-family: var(--font-voice);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--op-ink);
+  text-wrap: balance;
+}
+.skin-2026 .op-caption {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 1.875rem;
+  line-height: 1.12;
+  letter-spacing: -0.005em;
+}
+
+/* Their words. */
+.op-quote {
+  font-family: var(--font-voice);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.375rem;
+  line-height: 1.36;
+  color: var(--op-ink);
+}
+.skin-2026 .op-quote {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 500;
+  font-size: 1.6875rem;
+  line-height: 1.22;
+}
+
+/* "Open it". */
+.op-open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.5rem 1.5rem;
+  background: hsl(var(--hall));
+  color: #fff;
+  font-family: var(--font-hall);
+  font-weight: 800;
+  font-size: 1.4375rem;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-press), opacity 300ms ease;
+}
+.op-open:active:not(:disabled) { transform: scale(0.97); }
+.op-open:disabled { opacity: 0.45; cursor: default; }
+.skin-2026 .op-open {
+  border-radius: 0.75rem;
+  background: var(--op-accent);
+  color: #fdf8f6;
+  font-family: "Nunito", system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 1.1875rem;
+  letter-spacing: 0;
+}
+
+/* ---------- Layers that cross-fade ---------- */
+
+.op-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 350ms ease, visibility 0s linear 350ms;
+}
+.op-layer.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 350ms ease, visibility 0s;
+}
+
+/* ---------- Last year's card, drawn small ---------- */
+
+.op-card {
+  --op-pad: 0.75rem;
+  --op-head: 3.375rem;
+  --op-letters: 2.125rem;
+  --op-gap: 2px;
+  position: relative;
+  /* As wide as the phone allows, but never so tall that the caption and the heap
+     under it run into the foot of a short screen. */
+  width: clamp(11rem, min(90vw, 100dvh - 25rem), 22.5rem);
+  perspective: 1400px;
+}
+.op-flipper {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 600ms cubic-bezier(0.45, 0, 0.2, 1);
+}
+.op-flipper.is-turned { transform: rotateY(180deg); }
+.op-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  /* Belt and braces for browsers that show a turned face's children: each face also
+     switches off as the card passes edge-on. */
+  transition: opacity 1ms linear 300ms;
+}
+.op-face-front { position: relative; }
+.op-face-back {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: rotateY(180deg);
+}
+.op-flipper.is-turned .op-face-front { opacity: 0; }
+.op-flipper.is-turned .op-face-back { opacity: 1; }
+/* Reduced motion: the card does not turn; its faces cross-fade. */
+.op-flipper.is-still,
+.op-flipper.is-still.is-turned { transform: none; }
+.op-flipper.is-still .op-face { transition: opacity 450ms ease; }
+.op-flipper.is-still .op-face-back { transform: none; }
+
+/* The printed sheet: paper, title, the five letters, 25 blank squares. */
+.op-sheet {
+  padding: var(--op-pad);
+  background: hsl(var(--hall));
+  transition: opacity 600ms ease;
+}
+.skin-2026 .op-sheet {
+  border-radius: 0.875rem;
+  background: #fffdfb;
+  box-shadow: inset 0 0 0 1px var(--op-line), 0 2px 12px -2px rgba(64, 48, 38, 0.12);
+}
+.op-sheet-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: var(--op-head);
+  text-align: center;
+  color: #fff;
+}
+.op-sheet-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-hall);
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1.05;
+}
+.op-sheet-names {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-voice);
+  font-style: italic;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  opacity: 0.9;
+}
+.skin-2026 .op-sheet-head { color: var(--op-accent); }
+.skin-2026 .op-sheet-title {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 700;
+  font-size: 1.625rem;
+  line-height: 1.05;
+}
+.skin-2026 .op-sheet-names {
+  font-family: "Nunito", system-ui, sans-serif;
+  font-style: normal;
+  font-size: 0.8125rem;
+  color: var(--op-soft);
+  opacity: 1;
+}
+.op-letters {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--op-gap);
+  height: var(--op-letters);
+  padding-bottom: var(--op-gap);
+}
+.op-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-family: var(--font-hall);
+  font-weight: 900;
+  font-size: 1.875rem;
+  line-height: 1;
+}
+.skin-2026 .op-letter {
+  background: var(--op-cell);
+  color: var(--op-accent);
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 700;
+  font-size: 1.3125rem;
+}
+.op-grid {
+  display: grid;
+  /* Fixed tracks: a layer that holds only a few squares must still line up with the sheet. */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: var(--op-gap);
+  aspect-ratio: 1;
+}
+.op-grid-base { background: var(--op-line); }
+.skin-2026 .op-grid-base {
+  overflow: hidden;
+  border-radius: 0.625rem;
+}
+/* The written squares sit in layers of their own above the sheet, so they can leave it. */
+.op-grid-layer {
+  position: absolute;
+  left: var(--op-pad);
+  right: var(--op-pad);
+  bottom: var(--op-pad);
+  pointer-events: none;
+}
+.op-slot { background: var(--op-cell); }
+.op-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 7%;
+  background: var(--op-cell);
+  color: var(--op-ink);
+  text-align: center;
+  transition: transform 460ms var(--ease-bloom), opacity 350ms ease;
+}
+.op-cell-title {
+  position: relative;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  font-family: var(--font-hall);
+  font-weight: 700;
+  font-size: clamp(8.5px, 2.9vw, 12px);
+  line-height: 1.04;
+  font-variation-settings: "opsz" 12;
+}
+.skin-2026 .op-cell-title {
+  font-family: "Nunito", system-ui, sans-serif;
+  font-weight: 600;
+  font-size: clamp(7.5px, 2.5vw, 10px);
+  line-height: 1.16;
+  font-variation-settings: normal;
+}
+.skin-2026 .op-cell[data-done] { background: #f9ebea; }
+.skin-2026 .op-cell[data-corner="tl"] { border-top-left-radius: 0.625rem; }
+.skin-2026 .op-cell[data-corner="tr"] { border-top-right-radius: 0.625rem; }
+.skin-2026 .op-cell[data-corner="bl"] { border-bottom-left-radius: 0.625rem; }
+.skin-2026 .op-cell[data-corner="br"] { border-bottom-right-radius: 0.625rem; }
+/* A square that has left the card is a piece of paper: it gets an edge and a shadow.
+   The shadow is its own layer so only its opacity changes. */
+.op-cell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px var(--op-line), 0 5px 12px -5px rgba(40, 28, 24, 0.45);
+  opacity: 0;
+  transition: opacity 350ms ease;
+  pointer-events: none;
+}
+.op-cell[data-loose]::after { opacity: 1; }
+.skin-2026 .op-cell[data-loose] { border-radius: 0.375rem; }
+
+/* The back of the card. */
+.op-back {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 1.5rem 1.375rem;
+  background: hsl(var(--news));
+  color: var(--op-ink);
+}
+.skin-2026 .op-back {
+  border-radius: 0.875rem;
+  background: #fffdfb;
+  box-shadow: inset 0 0 0 1px var(--op-line), 0 2px 12px -2px rgba(64, 48, 38, 0.12);
+}
+/* The giver's line: the new card's voice, on the old card's paper. */
+.op-dedication {
+  position: relative;
+  font-family: var(--font-voice);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 1.625rem;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.op-dedication[data-length="medium"] { font-size: 1.375rem; line-height: 1.34; }
+.op-dedication[data-length="long"] { font-size: 1.125rem; line-height: 1.36; letter-spacing: 0; }
+.op-signature {
+  position: relative;
+  margin-top: 1rem;
+  text-align: right;
+  font-family: var(--font-voice);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 1.4375rem;
+  line-height: 1.15;
+  color: var(--op-accent);
+}
+
+/* A snapshot: a photo print with a white border, a little off square. */
+.op-snapshot {
+  position: relative;
+  flex: none;
+  /* In pixels: the frame is sized in script to fit the photo (DateSceneView). */
+  padding: 10px 10px 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(40, 28, 24, 0.14), 0 10px 22px -8px rgba(40, 28, 24, 0.34);
+  transform: rotate(var(--op-tilt, 2deg));
+}
+.op-snapshot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--op-line);
+}
+.op-last:not(.skin-2026) .op-snapshot img { background: hsl(var(--news-3)); }
+
+/* ---------- Things the show itself says: skip, sound, go on ---------- */
+
+.op-chrome { color: #fff; }
+.op-chrome[data-tone="cream"] { color: #7a625c; }
+.op-chrome[data-tone="paper"] { color: hsl(var(--hall)); }
+.op-chrome[data-tone="pink"] { color: hsl(var(--ink)); }
+.op-chrome :focus-visible { outline-color: currentColor; }
+.op-plain {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  color: inherit;
+  font-family: var(--font-hall);
+  font-weight: 700;
+  font-size: 1.125rem;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-press), color 300ms ease;
+}
+.op-plain:active { transform: scale(0.97); }
+.op-chrome[data-tone="cream"] .op-plain {
+  font-family: "Nunito", system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  letter-spacing: 0;
+}
+.op-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.25rem 1rem;
+  color: inherit;
+  font-family: var(--font-voice);
+  font-style: italic;
+  font-size: 1.0625rem;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: opacity 300ms ease;
+}
+.op-go[aria-disabled="true"] { opacity: 0; cursor: default; }
+/* Someone tabbing to it should see it even while it waits. */
+.op-go[aria-disabled="true"]:focus-visible { opacity: 0.55; }
+.op-chrome[data-tone="cream"] .op-go {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 500;
+  font-size: 1.3125rem;
+}
+
+/* ---------- Arrivals ---------- */
+
+@keyframes op-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes op-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes op-rise {
+  from { opacity: 0; transform: translateY(0.875rem); }
+  to { opacity: 1; transform: none; }
+}
+/* A snapshot dropped onto the page. It keeps the tilt it lands with. */
+@keyframes op-land {
+  from { opacity: 0; transform: translateY(-1.75rem) rotate(var(--op-from-tilt, -6deg)) scale(1.12); }
+  to { opacity: 1; transform: rotate(var(--op-tilt, 2deg)); }
+}
+/* A mark pressed once. */
+@keyframes op-stamp {
+  from { opacity: 0; transform: rotate(var(--op-tilt, -10deg)) scale(1.3); }
+  to { opacity: 1; transform: rotate(var(--op-tilt, -10deg)); }
+}
+@keyframes op-fall {
+  from { transform: translateY(var(--op-drop, -60vh)); }
+  to { transform: none; }
+}
+@keyframes op-settle {
+  from { opacity: 0; transform: scale(1.08); }
+  to { opacity: 1; transform: none; }
+}
+/* The ball pressed flat: it spreads and is gone, and the blot is what is left. */
+@keyframes op-press {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.24); }
+}
+@keyframes op-rise-far {
+  from { opacity: 0; transform: translateY(45vh); }
+  to { opacity: 1; transform: none; }
+}
+
+.op-in-fade { animation: op-fade 350ms ease both; }
+.op-in-rise { animation: op-rise 440ms var(--ease-bloom) both; }
+.op-in-land { animation: op-land 500ms var(--ease-bloom) both; }
+.op-in-stamp { animation: op-stamp 280ms var(--ease-press) both; }
+.op-in-settle { animation: op-settle 420ms var(--ease-bloom) both; }
+.op-in-far { animation: op-rise-far 620ms var(--ease-bloom) both; }
+.op-out-fade { animation: op-fade-out 240ms ease both; }
+.op-out-press { animation: op-press 200ms ease-out both; }
+.op-falling { animation: op-fall 900ms var(--ease-fall) both; }
+
+/* Less motion: nothing travels. index.css cuts every animation to nothing; these get
+   their time back, as plain fades. */
+@media (prefers-reduced-motion: reduce) {
+  .op-in-fade,
+  .op-in-rise,
+  .op-in-land,
+  .op-in-stamp,
+  .op-in-settle,
+  .op-in-far,
+  .op-falling {
+    animation-name: op-fade !important;
+    animation-duration: 320ms !important;
+    animation-timing-function: ease !important;
+  }
+  .op-out-fade,
+  .op-out-press {
+    animation-name: op-fade-out !important;
+    animation-duration: 240ms !important;
+  }
+}

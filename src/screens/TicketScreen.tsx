@@ -1,4 +1,39 @@
-// Placeholder: replaced by the real screen.
+// The ticket on its own, on a white page, at the size it is printed (about 9cm by 14cm).
+// Nothing happens by itself here: "Print" opens the phone's print sheet when it is tapped.
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Ticket } from '@/components/give/Ticket';
+import { invitationLink } from '@/lib/links';
+import { useActiveBoard } from '@/stores/card';
+import type { Persona } from '@/types';
+
 export default function TicketScreen() {
-  return <div className="on-blue flex min-h-dvh items-center justify-center p-8 text-center t-heading">Ticket</div>;
+  const board = useActiveBoard();
+  const [params] = useSearchParams();
+  if (!board) return <Navigate to="/" replace />;
+
+  // Whose phone the ticket is for, chosen on the invitation screen.
+  const p = params.get('p');
+  const joining: Persona | null = p === 'a' || p === 'b' ? p : null;
+  const link = invitationLink(window.location.origin, board.couple_code, joining);
+
+  return (
+    <div className="min-h-dvh bg-white text-ink">
+      <div className="app-column">
+        <header className="no-print safe-top">
+          <div className="flex h-14 items-center justify-between gap-3 px-4">
+            <Link to="/give" className="btn btn-plain">
+              Back
+            </Link>
+            <button type="button" className="btn btn-printed btn-small min-h-[2.75rem]" onClick={() => window.print()}>
+              Print
+            </button>
+          </div>
+        </header>
+        <main className="flex justify-center px-4 pb-10 pt-3">
+          <h1 className="visually-hidden">The ticket for the {board.year} card</h1>
+          <Ticket board={board} link={link} variant="print" className="ticket-sheet" />
+        </main>
+      </div>
+    </div>
+  );
 }
