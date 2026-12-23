@@ -5,7 +5,7 @@
 //   foot       what has been daubed, in ink, and one quiet remark
 //   rack       the caller: what is up next, or "Call a date"
 //   corner     last year's card peeking in, and "More"
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CallerRack } from '@/components/caller/CallerRack';
 import { BingoGrid } from '@/components/card/BingoGrid';
@@ -14,16 +14,20 @@ import { NextEnvelopeLine } from '@/components/envelopes/NextEnvelopeLine';
 import { MiniBlot } from '@/components/ink/Blot';
 import { SquareSheet } from '@/components/square/SquareSheet';
 import { cardProgress } from '@/lib/bingo';
+import { on } from '@/lib/bus';
 import { cardSerial, coupleNames, statusPhrase, tallyText } from '@/lib/cardCopy';
 import { cardNumber, isBeingPrepared, previousBoard } from '@/lib/cards';
-import { useCard, useMyPersona, useSquares } from '@/stores/card';
+import { tonightOrToday } from '@/lib/tonight';
+import { cn } from '@/lib/utils';
+import { unfinishedIdea, useCard, useMyPersona, useSquares } from '@/stores/card';
 import { otherPersona, personaName, type Board, type Persona, type Square } from '@/types';
 
 function Masthead({ board }: { board: Board }) {
   const boards = useCard((s) => s.boards);
   return (
     <header className="flex items-end justify-between gap-3 px-4 pb-1.5 pt-3 text-white">
-      <h1 className="t-names min-w-0 truncate">{coupleNames(board)}</h1>
+      {/* Set tight and cut to one line: the box reaches down far enough for the tail of a y. */}
+      <h1 className="t-names -mb-[0.25em] min-w-0 truncate pb-[0.25em]">{coupleNames(board)}</h1>
       <p className="t-small-label flex-none opacity-90">{cardSerial(cardNumber(boards, board), board.year)}</p>
     </header>
   );
@@ -64,8 +68,9 @@ function PreparingNotice({ board }: { board: Board }) {
       <p className="t-caption min-w-0">
         Only this phone can see this card{recipient ? ` until you give it to ${recipient}` : ' until you hand it over'}.
       </p>
+      {/* Not "Give it": that is the button on the page this opens. */}
       <Link to="/give" className="btn btn-paper btn-small flex-none">
-        Give it
+        Get it ready
       </Link>
     </div>
   );
@@ -81,7 +86,7 @@ function LentNotice({ board, holder }: { board: Board; holder: Persona }) {
   return (
     <div className="mx-3 mb-2 flex items-center justify-between gap-3 border-2 border-white px-3 py-2 text-white">
       <p className="t-caption min-w-0">
-        {personaName(board, holder)} is holding this phone, so {owner}'s surprises stay sealed.
+        {personaName(board, holder)} is holding this phone, so {owner}’s surprises stay sealed.
       </p>
       <button type="button" className="btn btn-paper btn-small flex-none" onClick={() => useCard.getState().takePhoneBack()}>
         Give it back
@@ -90,7 +95,10 @@ function LentNotice({ board, holder }: { board: Board; holder: Persona }) {
   );
 }
 
+/** Last year's card, peeking in: a small copy of the sheet, tinted where a date happened. */
 function LastYearCorner({ board }: { board: Board }) {
+  const squares = useSquares(board.id);
+  const happened = useMemo(() => new Set(squares.filter((s) => s.status === 'completed').map((s) => s.position)), [squares]);
   return (
     <Link
       to={`/kept/${board.id}`}
@@ -98,9 +106,9 @@ function LastYearCorner({ board }: { board: Board }) {
       className="skin-2026 absolute -bottom-[66px] left-[14px] block h-[150px] w-[170px] -rotate-[5deg] rounded-xl bg-[#FDF8F6] p-3 shadow-[0_2px_0_rgba(21,18,63,0.25)] transition-transform duration-200 ease-press active:-translate-y-1"
     >
       <span className="block font-display text-[15px] font-bold leading-tight text-[#8B2942]">{board.board_title}</span>
-      <span className="mt-1.5 grid grid-cols-5 gap-[1.5px] overflow-hidden rounded bg-[#E6D9D2]" aria-hidden="true">
+      <span className="mt-1.5 grid grid-cols-5 gap-[2px] overflow-hidden rounded bg-[#E6D9D2]" aria-hidden="true">
         {Array.from({ length: 25 }, (_, i) => (
-          <span key={i} className="block aspect-square bg-[#FBF4F0]" />
+          <span key={i} className={cn('block aspect-square', happened.has(i) ? 'bg-[#F4C6CD]' : 'bg-[#FBF4F0]')} />
         ))}
       </span>
     </Link>
@@ -109,12 +117,12 @@ function LastYearCorner({ board }: { board: Board }) {
 
 /**
  * Shown once, straight after the card is opened for the first time: the free space was
- * daubed a moment ago, so offer to put tonight's photo on it.
+ * daubed a moment ago, so offer to put a photo of the evening on it.
  */
 function FirstNightSlip({ onAdd, onDismiss }: { onAdd: () => void; onDismiss: () => void }) {
   return (
     <div className="paper mx-3 mt-2 flex items-center justify-between gap-3 border-2 border-hall px-3 py-2 animate-fade-in" role="status">
-      <p className="t-caption min-w-0">Tonight is your free space. Add a photo of it?</p>
+      <p className="t-caption min-w-0">{tonightOrToday() === 'tonight' ? 'Tonight' : 'Today'} is your free space. Add a photo of it?</p>
       <div className="flex flex-none items-center gap-1">
         <button type="button" className="btn btn-printed btn-small" onClick={onAdd}>
           Add a photo
@@ -158,8 +166,32 @@ export default function CardScreen({ board }: { board: Board }) {
   }, [navigate, params, setParams]);
   const onOpenTile = useCallback((square: Square) => openSquare(square.id), [openSquare]);
 
+  // An idea that was still being written when the app went away is not on the card yet.
+  // Its form opens again where it was left, and the idea goes out when that is closed.
+  const lookedBack = useRef(false);
+  useEffect(() => {
+    if (lookedBack.current) return;
+    lookedBack.current = true;
+    const unfinished = openId ? null : unfinishedIdea(board.id);
+    if (unfinished) openSquare(unfinished);
+  }, [board.id, openId, openSquare]);
+
+  // The idea in the open sheet had to go to another square: the sheet goes along.
+  useEffect(
+    () =>
+      on('ideaMoved', ({ from, to }) => {
+        if (from !== openId) return;
+        const next = new URLSearchParams(params);
+        next.set('sq', to);
+        setParams(next, { replace: true });
+      }),
+    [openId, params, setParams],
+  );
+
   // "?first=1" is how the opening hands over to the card.
   const firstNight = params.get('first') === '1';
+  // Read once: the address forgets it as soon as the offer below is answered.
+  const [arriving] = useState(firstNight);
   const freeSquare = squares.find((s) => s.is_free) ?? null;
   const dismissFirstNight = useCallback(() => {
     const next = new URLSearchParams(params);
@@ -176,7 +208,7 @@ export default function CardScreen({ board }: { board: Board }) {
 
   return (
     <div className="on-blue flex min-h-dvh flex-col overflow-hidden">
-      <div className="app-column relative flex min-h-dvh flex-col safe-top">
+      <div className={cn('app-column relative flex min-h-dvh flex-col safe-top', arriving && 'card-arrives')}>
         <Masthead board={board} />
         {isBeingPrepared(board) && <PreparingNotice board={board} />}
         {guest !== null && <LentNotice board={board} holder={guest} />}

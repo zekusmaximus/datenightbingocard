@@ -30,7 +30,13 @@ describe('when a new build may load', () => {
     expect(busyNow(page({ open: true }), '/')).toBe(true);
   });
 
-  it('may whenever nobody is looking', () => {
-    expect(busyNow(page({ hidden: true, open: true, focused: { tagName: 'INPUT' } }), '/opening')).toBe(false);
+  it('may while nobody is looking', () => {
+    expect(busyNow(page({ hidden: true }), '/')).toBe(false);
+    expect(busyNow(page({ hidden: true, focused: { tagName: 'INPUT' } }), '/give')).toBe(false);
+  });
+
+  it('may not behind the back of someone who will come back to where they were', () => {
+    expect(busyNow(page({ hidden: true }), '/opening')).toBe(true);
+    expect(busyNow(page({ hidden: true, open: true }), '/')).toBe(true);
   });
 });

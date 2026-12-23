@@ -14,14 +14,14 @@ const UPDATE_CHECK = 'DATE_BINGO_UPDATE_CHECK';
 
 /** True while loading the page again would interrupt or lose something. */
 export function busyNow(doc: Pick<Document, 'visibilityState' | 'activeElement' | 'querySelector'>, pathname: string): boolean {
-  // Nobody is looking: the best moment there is.
-  if (doc.visibilityState === 'hidden') return false;
-  // The opening plays once.
+  // The opening plays once. Somebody who looks something up halfway comes back to it.
   if (pathname.startsWith('/opening')) return true;
+  // So does somebody with a sheet open over the card (a square, a confirmation, the caller).
+  if (doc.querySelector('[role="dialog"], [data-moment]') !== null) return true;
+  // Otherwise the best moment is when nobody is looking: what was typed on a page is kept.
+  if (doc.visibilityState === 'hidden') return false;
   const el = doc.activeElement as (Element & { isContentEditable?: boolean }) | null;
-  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable === true)) return true;
-  // A sheet is open over the card (a square, a confirmation, the caller).
-  return doc.querySelector('[role="dialog"], [data-moment]') !== null;
+  return Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable === true));
 }
 
 let reloadWanted = false;

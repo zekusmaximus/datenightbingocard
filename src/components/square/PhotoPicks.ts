@@ -38,20 +38,10 @@ export function savingStatus(count: number): string {
   return count === 1 ? 'Saving the photo.' : `Saving ${numberWord(count)} photos.`;
 }
 
-/**
- * The stored photos to show while one of this strip's own uploads is in flight. A photo
- * that turns up in the store during that time is either that upload landing, whose
- * preview is already on screen, or one from the other phone. Both wait the moment it
- * takes the upload to report back, so the same picture is never shown twice.
- *
- * `before` is the ids of the photos that were there when the upload began (null when
- * nothing is in flight); `adopted` is keyed by the ids of photos this strip added.
- */
-export function settledPhotos<T extends { id: string }>(
-  photos: readonly T[],
-  before: readonly string[] | null,
-  adopted: Readonly<Record<string, unknown>>,
-): T[] {
-  if (!before) return [...photos];
-  return photos.filter((photo) => before.includes(photo.id) || photo.id in adopted);
+/** What to say about photos that did not get through and are waiting to go. */
+export function waitingNotice(count: number): string {
+  if (count <= 0) return '';
+  if (count === 1) return "One photo hasn't been sent yet. It goes by itself as soon as it can.";
+  const many = numberWord(count);
+  return `${many.charAt(0).toUpperCase()}${many.slice(1)} photos haven't been sent yet. They go by themselves as soon as they can.`;
 }

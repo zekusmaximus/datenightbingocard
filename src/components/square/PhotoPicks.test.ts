@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leftOutNotice, photoAlt, savingStatus, settledPhotos, snapshotLabel, takePhotos } from './PhotoPicks';
+import { leftOutNotice, photoAlt, savingStatus, snapshotLabel, takePhotos, waitingNotice } from './PhotoPicks';
 
 describe('takePhotos', () => {
   it('takes everything when there is room', () => {
@@ -57,29 +57,10 @@ describe('savingStatus', () => {
   });
 });
 
-describe('settledPhotos', () => {
-  const a = { id: 'a' };
-  const b = { id: 'b' };
-  const c = { id: 'c' };
-
-  it('shows everything when nothing is on its way', () => {
-    expect(settledPhotos([a, b], null, {})).toEqual([a, b]);
-  });
-
-  it('holds back a photo that lands while an upload is in flight', () => {
-    // "b" has just appeared in the store, but its preview is still what is on screen.
-    expect(settledPhotos([a, b], ['a'], {})).toEqual([a]);
-  });
-
-  it('shows it once the strip has taken it over from its preview', () => {
-    expect(settledPhotos([a, b], ['a'], { b: { key: 'preview-1' } })).toEqual([a, b]);
-  });
-
-  it('keeps the order the photos came in', () => {
-    expect(settledPhotos([a, b, c], ['a', 'c'], { b: true })).toEqual([a, b, c]);
-  });
-
-  it('lets go of a photo that was removed meanwhile', () => {
-    expect(settledPhotos([b], ['a', 'b'], {})).toEqual([b]);
+describe('waitingNotice', () => {
+  it('says that photos wait, and that nobody has to do anything', () => {
+    expect(waitingNotice(0)).toBe('');
+    expect(waitingNotice(1)).toBe("One photo hasn't been sent yet. It goes by itself as soon as it can.");
+    expect(waitingNotice(3)).toBe("Three photos haven't been sent yet. They go by themselves as soon as they can.");
   });
 });

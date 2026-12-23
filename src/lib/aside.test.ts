@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { asideNotice, parseAsides, putAside, quoteOf, takeAside, type Aside } from './aside';
+
+const facts = { otherName: 'Ashley', label: 'B 7', year: 2027, sealed: false };
+const aside = (extra: Partial<Aside> = {}): Aside => ({
+  id: 'x',
+  kind: 'gave-way',
+  boardId: 'b27',
+  squareId: 's1',
+  patch: { title: 'Pho run' },
+  ...extra,
+});
+
+describe('words put aside', () => {
+  it('are read back as they were stored, and nothing else is', () => {
+    const list = [aside(), aside({ id: 'y', kind: 'homeless' })];
+    expect(parseAsides(JSON.stringify(list))).toEqual(list);
+    expect(parseAsides(null)).toEqual([]);
+    expect(parseAsides('{')).toEqual([]);
+    expect(parseAsides('{"a":1}')).toEqual([]);
+    expect(parseAsides(JSON.stringify([{ id: 'x' }, aside({ kind: 'other' as never })]))).toEqual([]);
+  });
+
+  it('are kept together per square, except new ideas, which each stand alone', () => {
+    let list = putAside([], aside(), 'one');
+    list = putAside(list, aside({ patch: { teaser: 'Bring cash' } }), 'two');
+    expect(list).toEqual([aside({ id: 'one', patch: { title: 'Pho run', teaser: 'Bring cash' } })]);
+    list = putAside(list, aside({ kind: 'homeless' }), 'three');
+    list = putAside(list, aside({ kind: 'homeless', patch: { title: 'Night swim' } }), 'four');
+    expect(list.map((a) => a.id)).toEqual(['one', 'three', 'four']);
+    expect(takeAside(list, 'three').map((a) => a.id)).toEqual(['one', 'four']);
+  });
+});
+
+describe('quoteOf', () => {
+  it('puts the words on one line, the title first', () => {
+    expect(quoteOf({ teaser: 'Bring towels', title: 'Night swim' })).toBe('Night swim. Bring towels');
+    expect(quoteOf({ title: 'Really?', description: 'Yes.\nThe lake.' })).toBe('Really? Yes. The lake.');
+    expect(quoteOf({ line_b: 'Cold.' })).toBe('Cold.');
+    expect(quoteOf({ title: null })).toBe('');
+  });
+
+  it('cuts a long text to a line or two', () => {
+    const quote = quoteOf({ description: 'word '.repeat(60) });
+    expect(quote.length).toBeLessThanOrEqual(90);
+    expect(quote.endsWith('…')).toBe(true);
+  });
+});
+
+describe('asideNotice', () => {
+  it('offers the person their own words back', () => {
+    expect(asideNotice(aside(), facts)).toEqual({
+      message: "You both changed B 7. Ashley's words are on the card.",
+      description: 'Yours: “Pho run”',
+      act: 'Use mine',
+      end: 'Keep theirs',
+    });
+    expect(asideNotice(aside(), { ...facts, otherName: '' }).message).toBe("You both changed B 7. The other phone's words are on the card.");
+  });
+
+  it('never offers to write over a surprise, or to put nothing back', () => {
+    const sealed = asideNotice(aside(), { ...facts, sealed: true });
+    expect(sealed.act).toBeUndefined();
+    expect(sealed.message).toBe('Ashley has sealed something in B 7 since.');
+    expect(asideNotice(aside({ patch: { teaser: null } }), facts).act).toBeUndefined();
+  });
+
+  it('says where an idea without a square will go', () => {
+    const notice = asideNotice(aside({ kind: 'homeless', patch: { title: 'Night swim' } }), facts);
+    expect(notice.message).toBe('The card is full, so “Night swim” has no square yet.');
+    expect(notice.act).toBeUndefined();
+  });
+
+  it('hands back words a kept card no longer takes', () => {
+    expect(asideNotice(aside({ kind: 'refused', patch: { teaser: 'Two spoons' } }), { ...facts, year: 2026 })).toEqual({
+      message: 'The 2026 card is kept now and takes no new ideas. You wrote: “Two spoons”',
+      act: 'Copy it',
+      end: 'Let it go',
+    });
+  });
+});

@@ -1,17 +1,18 @@
 // The photos of one date, as snapshots: a row of white-bordered prints lying a little
 // askew, and a dashed space the size of a print where the next one goes.
 //
-// A chosen photo goes up at once from the phone's own copy, pale, and comes to full
-// strength when it has been stored: like an instant photo developing.
+// A chosen photo is there at once, from the phone's own copy, pale, and comes to full
+// strength when it has been stored: like an instant photo developing. Without a signal it
+// stays pale, and goes to the card by itself later (see src/lib/photoQueue.ts).
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Glyph } from '@/components/Glyph';
 import { DataError } from '@/data/errors';
 import { MAX_PHOTOS_PER_SQUARE, isSealedFor } from '@/lib/cards';
 import { notify } from '@/lib/notify';
 import { skinFor } from '@/lib/skin';
-import { useBoard, useCard, useMyPersona, useSquare, useSquarePhotos, usePhotoUrl } from '@/stores/card';
+import { useBoard, useCard, useMyPersona, useSquare, useSquarePhotos, usePhotoUrl, useWaitingPhotos } from '@/stores/card';
 import type { Photo } from '@/types';
-import { leftOutNotice, photoAlt, savingStatus, settledPhotos, snapshotLabel, takePhotos } from './PhotoPicks';
+import { leftOutNotice, photoAlt, savingStatus, snapshotLabel, takePhotos, waitingNotice } from './PhotoPicks';
 import { PhotoViewer } from './PhotoViewer';
 import { Snapshot } from './Snapshot';
 import { DEFAULT_ASPECT } from './SnapshotShape';
@@ -27,13 +28,12 @@ export interface PhotoStripProps {
 /** Three prints to a row: about 110px each on a 390px phone, 87px on a 320px one. */
 const SNAPSHOT_WIDTH = 'clamp(84px, calc((100% - 20px) / 3), 112px)';
 
-/** A photo that was just chosen: shown from the phone's own copy while it is stored. */
-interface Preview {
-  key: string;
+/** A photo that was chosen a moment ago and is still being made ready for the card. */
+interface Pick {
+  id: string;
   url: string;
+  file: File;
 }
-
-let previewCount = 0;
 
 export function PhotoStrip({ squareId, canAdd = true, canRemove = true }: PhotoStripProps) {
   // A fresh strip for each square, so a photo on its way never shows under another date.
@@ -44,32 +44,19 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
   const square = useSquare(squareId);
   const board = useBoard(square?.board_id);
   const persona = useMyPersona(square?.board_id);
-  const stored = useSquarePhotos(squareId);
-  const [previews, setPreviews] = useState<Preview[]>([]);
-  // Stored photos that started here keep their preview's place, lean and picture, so
-  // nothing jumps at the moment the upload lands.
-  const [adopted, setAdopted] = useState<Record<string, Preview>>({});
-  // While an upload is in flight: the ids of the photos that were here when it began.
-  const [before, setBefore] = useState<string[] | null>(null);
-  const photos = settledPhotos(stored, before, adopted);
+  const photos = useSquarePhotos(squareId);
+  const waiting = useWaitingPhotos(squareId);
+  const copies = useCard((s) => s.photoCopies);
+  const [picks, setPicks] = useState<Pick[]>([]);
+  // A photo keeps its id all the way to the card, so it is never shown twice.
+  const known = new Set([...photos, ...waiting].map((p) => p.id));
+  const preparing = picks.filter((pick) => !known.has(pick.id));
   const [viewing, setViewing] = useState<string | null>(null);
   const strip = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const waiting = useRef<Array<Preview & { file: File }>>([]);
-  const sending = useRef(false);
-  const mounted = useRef(true);
-  const urls = useRef(new Set<string>());
-
-  useEffect(() => {
-    mounted.current = true;
-    const made = urls.current;
-    return () => {
-      mounted.current = false;
-      for (const url of made) URL.revokeObjectURL(url);
-      made.clear();
-    };
-  }, []);
+  /** One photo at a time is made ready, in the order chosen: gentler on a phone's memory. */
+  const line = useRef<Promise<void>>(Promise.resolve());
 
   // When the large view shuts, a keyboard goes back to the print that opened it (or, if
   // that photo was removed there, to whatever now comes first in the strip).
@@ -89,47 +76,23 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
   // A sealed square's title is not this phone's to read out.
   const title = square && !isSealedFor(square, persona) ? (square.title ?? '').trim() : '';
   const alt = photoAlt(title);
-  const room = MAX_PHOTOS_PER_SQUARE - photos.length - previews.length;
+  const room = MAX_PHOTOS_PER_SQUARE - photos.length - waiting.length - preparing.length;
   const removable = canRemove && !board?.archived_at;
 
-  /** One at a time, in the order chosen: gentler on a phone's memory, and the order holds. */
-  const send = async () => {
-    if (sending.current) return;
-    sending.current = true;
+  /** Hands the chosen photos to the store, which keeps them on this phone until they are on the card. */
+  const add = async (chosen: Pick[]) => {
     const said = new Set<string>();
-    try {
-      for (let next = waiting.current.shift(); next; next = waiting.current.shift()) {
-        const { key, url, file } = next;
-        if (mounted.current) {
-          setBefore(
-            useCard
-              .getState()
-              .photos.filter((p) => p.square_id === squareId)
-              .map((p) => p.id),
-          );
-        }
-        try {
-          const photo = await useCard.getState().addPhoto(squareId, file);
-          if (mounted.current) {
-            // The preview becomes the stored photo in place: same print, same lean.
-            setAdopted((a) => ({ ...a, [photo.id]: { key, url } }));
-            setPreviews((list) => list.filter((p) => p.key !== key));
-          }
-        } catch (error) {
-          if (mounted.current) setPreviews((list) => list.filter((p) => p.key !== key));
-          URL.revokeObjectURL(url);
-          urls.current.delete(url);
-          // Three photos chosen with no signal fail three times for one reason: say it once.
-          const words = error instanceof DataError ? error.message : '';
-          if (!said.has(words)) {
-            said.add(words);
-            notify.error(error, "The photo didn't upload. Try again.");
-          }
-        }
+    for (const { id, url, file } of chosen) {
+      try {
+        await useCard.getState().addPhoto(squareId, file, id);
+      } catch (error) {
+        // Three photos can be turned down for one reason: say it once.
+        const words = error instanceof DataError ? error.message : '';
+        if (!said.has(words)) notify.error(error, "That photo couldn't be added. Try another one.");
+        said.add(words);
       }
-    } finally {
-      sending.current = false;
-      if (mounted.current) setBefore(null);
+      setPicks((list) => list.filter((pick) => pick.id !== id));
+      URL.revokeObjectURL(url);
     }
   };
 
@@ -144,40 +107,42 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
       notify.info(notice.message, notice.description);
     }
     if (taken.length === 0) return;
-    const fresh = taken.map((file) => {
-      const url = URL.createObjectURL(file);
-      urls.current.add(url);
-      previewCount += 1;
-      return { key: `preview-${previewCount}-${file.size}-${file.lastModified}`, url, file };
-    });
-    setPreviews((list) => [...list, ...fresh.map(({ key, url }) => ({ key, url }))]);
-    waiting.current.push(...fresh);
-    void send();
+    const next = taken.map((file) => ({ id: crypto.randomUUID(), url: URL.createObjectURL(file), file }));
+    setPicks((list) => [...list, ...next]);
+    line.current = line.current.then(() => add(next));
   };
 
-  if (photos.length === 0 && previews.length === 0 && !canAdd) return null;
+  if (known.size === 0 && preparing.length === 0 && !canAdd) return null;
 
-  // One list, so a preview that becomes a stored photo keeps its place in it.
-  const prints = [
+  const stuck = waiting.filter((p) => p.state === 'waiting').length;
+  // One list, so that a print keeps its place, its lean and its picture from the moment it
+  // is chosen until it is on the card.
+  const prints: ShownPrint[] = [
     ...photos.map((photo, i) => ({
-      key: adopted[photo.id]?.key ?? photo.id,
+      id: photo.id,
       photo,
-      local: adopted[photo.id]?.url,
+      copy: copies[photo.id],
+      width: photo.width,
+      height: photo.height,
       label: snapshotLabel(alt, i, photos.length),
     })),
-    ...previews.map((preview) => ({ key: preview.key, photo: null, local: preview.url, label: 'Saving the photo' })),
+    ...waiting.map(({ id, url, width, height, state }) => ({
+      id,
+      copy: url,
+      width,
+      height,
+      pending: state,
+      label: state === 'sending' ? 'Saving the photo' : 'A photo that is still to be sent',
+    })),
+    ...preparing.map(({ id, url }) => ({ id, copy: url, pending: 'sending' as const, label: 'Saving the photo' })),
   ];
-  const locals: Record<string, string> = {};
-  for (const print of prints) {
-    if (print.photo && print.local) locals[print.photo.id] = print.local;
-  }
 
   return (
     <div ref={strip}>
       <ul className="flex flex-wrap items-start gap-x-[10px] gap-y-3" aria-label="Photos">
-        {prints.map(({ key, photo, local, label }) => (
-          <li key={key} className="flex-none" style={{ width: SNAPSHOT_WIDTH }}>
-            <Print photo={photo} seed={key} local={local} alt={alt} label={label} onOpen={photo ? () => view(photo.id) : undefined} />
+        {prints.map((print) => (
+          <li key={print.id} className="flex-none" style={{ width: SNAPSHOT_WIDTH }}>
+            <Print print={print} alt={alt} onOpen={print.photo ? () => view(print.id) : undefined} />
           </li>
         ))}
         {canAdd && room > 0 && (
@@ -210,8 +175,16 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
           aria-hidden="true"
         />
       )}
+      {stuck > 0 && (
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <p className="t-caption min-w-0">{waitingNotice(stuck)}</p>
+          <button type="button" className="btn btn-outline btn-small flex-none" onClick={() => void useCard.getState().flushOutbox()}>
+            Try now
+          </button>
+        </div>
+      )}
       <p className="visually-hidden" role="status">
-        {savingStatus(previews.length)}
+        {savingStatus(preparing.length + waiting.length - stuck)}
       </p>
       <PhotoViewer
         photos={photos}
@@ -220,37 +193,28 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
         title={title}
         alt={alt}
         canRemove={removable}
-        locals={locals}
+        copies={copies}
         skin={board ? skinFor(board) : 'hall'}
       />
     </div>
   );
 }
 
-interface PrintProps {
-  /** Null while the photo is still on its way to the card. */
-  photo: Photo | null;
-  seed: string;
-  /** The phone's own copy of the picture, for a photo that was added here a moment ago. */
-  local: string | undefined;
-  alt: string;
+interface ShownPrint {
+  id: string;
+  /** The record on the card. Missing while the photo is still on its way there. */
+  photo?: Photo;
+  /** The phone's own copy of the picture, for a photo that was added from here. */
+  copy?: string;
+  width?: number | null;
+  height?: number | null;
+  pending?: 'sending' | 'waiting';
   label: string;
-  onOpen?: () => void;
 }
 
 /** One print, before and after its photo is stored: the same element all the way through. */
-function Print({ photo, seed, local, alt, label, onOpen }: PrintProps) {
+function Print({ print, alt, onOpen }: { print: ShownPrint; alt: string; onOpen?: () => void }) {
+  const { id, photo, copy, ...rest } = print;
   const stored = usePhotoUrl(photo ? (photo.thumb_path ?? photo.storage_path) : null);
-  return (
-    <Snapshot
-      seed={seed}
-      src={local ?? stored}
-      alt={alt}
-      width={photo?.width}
-      height={photo?.height}
-      saving={!photo}
-      label={label}
-      onOpen={onOpen}
-    />
-  );
+  return <Snapshot seed={id} src={copy ?? stored} alt={alt} onOpen={onOpen} {...rest} />;
 }

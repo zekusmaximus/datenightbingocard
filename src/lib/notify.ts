@@ -3,6 +3,14 @@
 import { toast } from 'sonner';
 import { DataError } from '@/data/errors';
 
+interface AskChoices {
+  description?: string;
+  act?: string;
+  onAct?: () => void | 'stay';
+  end: string;
+  onEnd: () => void;
+}
+
 export const notify = {
   /** Something worked and it is worth saying. */
   done(message: string, description?: string): void {
@@ -19,6 +27,33 @@ export const notify = {
   /** Something happened that the person may want to answer with one tap. */
   offer(message: string, label: string, onTap: () => void, seconds = 14): void {
     toast(message, { duration: seconds * 1000, action: { label, onClick: onTap } });
+  },
+  /**
+   * Something the person has to decide on: it stays until one of the two is tapped (or it
+   * is pushed aside, which decides nothing). The same id replaces the notice. Without `act`
+   * there is only the way to end it. An onAct that returns "stay" leaves the notice up.
+   */
+  ask(id: string, message: string, choices: AskChoices): void {
+    const { description, act, onAct, end, onEnd } = choices;
+    const ending = { label: end, onClick: onEnd };
+    toast(message, {
+      id,
+      description,
+      duration: Infinity,
+      action: act
+        ? {
+            label: act,
+            onClick: (event) => {
+              if (onAct?.() === 'stay') event.preventDefault();
+            },
+          }
+        : ending,
+      cancel: act ? ending : undefined,
+    });
+  },
+  /** Takes a notice made with ask() away again. */
+  settle(id: string): void {
+    toast.dismiss(id);
   },
   /** Something just happened that can be taken back for a few seconds. */
   undo(message: string, onUndo: () => void, seconds = 8): void {

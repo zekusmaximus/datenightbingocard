@@ -82,9 +82,12 @@ function openChannel(boardIds: string[]): void {
     live = status === 'SUBSCRIBED';
     // Anything that happened while the line was down is picked up now.
     if (live && !wasLive) ring();
-    schedulePoll();
+    // Only when it came up or went down: a line that keeps failing is tried again every
+    // few seconds, and each of those would push the next catch-up further away.
+    if (live !== wasLive) schedulePoll();
   });
   channel = next;
+  schedulePoll();
 }
 
 function onVisibility(): void {

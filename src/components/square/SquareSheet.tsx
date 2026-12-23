@@ -8,6 +8,7 @@
 //
 // Which face shows is decided in SheetMode.ts; this file wires the faces together.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Confirm } from '@/components/Confirm';
 import { Sheet } from '@/components/Sheet';
 import { fx, type FxPoint } from '@/components/fx/fx';
@@ -15,11 +16,12 @@ import { Ball } from '@/components/ink/Ball';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { callNumber } from '@/lib/callNumbers';
 import { yearDigits } from '@/lib/cardCopy';
-import { isSealedByMe } from '@/lib/cards';
+import { isBeingPrepared, isSealedByMe } from '@/lib/cards';
 import { notify } from '@/lib/notify';
 import { skinFor } from '@/lib/skin';
 import { buzz, play } from '@/lib/sound';
-import { useBoard, useCard, useMyPersona, useSquare } from '@/stores/card';
+import { tonightOrToday } from '@/lib/tonight';
+import { isBeingWritten, useBoard, useCard, useMyPersona, useSquare } from '@/stores/card';
 import { otherPersona, personaName, type Board, type Square, type SquarePatch } from '@/types';
 import { HoldToDaub } from './HoldToDaub';
 import { IdeaForm, type IdeaField } from './IdeaForm';
@@ -61,15 +63,19 @@ function centreOf(el: Element | null): FxPoint | null {
   return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
 }
 
-/** The free space before its ink: the New Year's ball, waiting on its square. */
-function FreeSpace({ year }: { year: number }) {
+/**
+ * The free space before its ink: the New Year's ball, waiting on its square. It stands for
+ * the night the card is opened, so nobody can daub it while the card is still being made.
+ */
+function FreeSpace({ year, waits }: { year: number; waits: boolean }) {
   return (
-    <div className="flex animate-fade-in justify-center pt-8">
+    <div className="flex animate-fade-in flex-col items-center gap-7 pt-8">
       <div className="halftone flex h-[172px] w-[172px] items-center justify-center border-2 border-hall" aria-hidden="true">
         <Ball pink sway size={108}>
           {yearDigits(year)}
         </Ball>
       </div>
+      {waits && <p className="t-teaser text-center">It gets its ink when the card is opened.</p>}
     </div>
   );
 }
@@ -85,9 +91,13 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
   // A kept card's ideas can no longer be changed; its dates and memories still can.
   const kept = board.archived_at !== null;
 
-  // A square that is blank, or was at some point of this visit, is being written rather than edited.
-  const [fresh, setFresh] = useState(mode === 'blank');
+  // A square that is blank, or was at some point of this visit, is being written rather
+  // than edited. So is one whose form was still open when the app went away.
+  const [fresh, setFresh] = useState(mode === 'blank' || isBeingWritten(square.id));
   if (mode === 'blank' && !fresh) setFresh(true);
+  // Unless what is in it now came from the other phone, before a word was written here:
+  // then there is an idea to show, and no blank form to write over it with.
+  if (open && fresh && mode === 'idea' && !isBeingWritten(square.id)) setFresh(false);
   const [editing, setEditing] = useState(false);
   const [formFocus, setFormFocus] = useState<IdeaField | null>(mode === 'blank' && !kept ? 'title' : null);
   // The author has handed this phone over so the other person can scratch their surprise here.
@@ -128,9 +138,13 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
     saver.keepHere(writingNew);
   }, [saver, writingNew]);
 
+  /**
+   * Keeps a view on screen while the card behind it changes. Said and done at once, or
+   * the change would be drawn first and the view would flash away and back.
+   */
   const holdView = (which: View, ms: number) => {
     if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
-    setHeld(which);
+    flushSync(() => setHeld(which));
     holdTimer.current = window.setTimeout(() => {
       holdTimer.current = null;
       setHeld(null);
@@ -156,12 +170,14 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
     header.current?.parentElement?.scrollTo({ top: 0 });
   }, [view]);
 
-  // Whatever was open on top of the sheet goes when the sheet goes.
+  // However the sheet was closed (the phone's back button and back swipe press nothing in
+  // it): what was being written goes to the card, and whatever was open on top goes too.
   useEffect(() => {
     if (open) return;
+    saver.finish();
     setActionsOpen(false);
     setAsking(null);
-  }, [open]);
+  }, [open, saver]);
 
   const authorName = personaName(board, square.author);
   const otherName = persona ? personaName(board, otherPersona(persona)) : '';
@@ -314,7 +330,7 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
   } else if (view === 'memory') {
     body = <SheetMemory board={board} square={square} saver={saver} line={free ? 'The night the card was opened.' : (square.teaser ?? '').trim()} />;
   } else if (view === 'free') {
-    body = <FreeSpace year={board.year} />;
+    body = <FreeSpace year={board.year} waits={isBeingPrepared(board)} />;
   } else if (kept && mode === 'blank') {
     body = <p className="t-teaser mt-1 animate-fade-in">Kept as it was.</p>;
   } else {
@@ -338,7 +354,7 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
   // The thumb zone: the ring, wherever there is something to daub. While the keyboard
   // is up it steps aside, because the sheet has half its height and someone is typing.
   const landing = held !== null && held !== 'sealed';
-  const daubable = (view === 'idea' || view === 'form' || view === 'free') && (landing || mode === 'idea' || mode === 'free');
+  const daubable = view === 'free' ? landing || !isBeingPrepared(board) : (view === 'idea' || view === 'form') && (landing || mode === 'idea');
   const footer =
     daubable && (landing || !keyboardUp) ? (
       <div className="flex items-center gap-4">
@@ -346,7 +362,7 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
           <HoldToDaub key={ringKey} onDaub={daubIt} label={free ? (reduced ? 'Daub it' : 'Hold to daub') : 'We did this'} />
         </div>
         <div className="min-w-0">
-          <p className="t-heading">{free ? 'Tonight counts.' : 'Did it?'}</p>
+          <p className="t-heading">{free ? (tonightOrToday() === 'tonight' ? 'Tonight counts.' : 'Today counts.') : 'Did it?'}</p>
           <p className="t-caption mt-1.5 italic">
             {reduced ? 'Press the ring to daub it.' : free ? 'Press and hold to daub it.' : 'Press and hold the ring until the ink takes.'}
           </p>

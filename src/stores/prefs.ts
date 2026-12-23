@@ -1,7 +1,8 @@
 // Things this phone remembers on its own: small preferences and what it has already
 // shown. Stored in localStorage; losing it costs nothing but a repeated animation.
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { quietStorage } from '@/lib/quietStorage';
 import type { Persona } from '@/types';
 
 interface PrefsState {
@@ -76,6 +77,6 @@ export const usePrefs = create<PrefsState>()(
       forgetCards: () =>
         set({ activeBoardId: null, openingSeen: {}, seenDone: {}, callerMood: null, personaHint: null, openedUnsent: {}, installCoachDismissed: false }),
     }),
-    { name: 'datebingo.prefs', version: 1 },
+    { name: 'datebingo.prefs', version: 1, storage: createJSONStorage(() => quietStorage) },
   ),
 );

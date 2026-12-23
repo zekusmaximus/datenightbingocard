@@ -1,0 +1,79 @@
+// Says what became of words that could not go where they were written (src/lib/aside.ts),
+// and asks what to do with them. A notice stays until it is answered. One that is pushed
+// off the screen instead decides nothing: it comes back when the app is next opened.
+import { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
+import { copyText } from '@/components/give/share';
+import { asideNotice, type Aside } from '@/lib/aside';
+import { callNumber } from '@/lib/callNumbers';
+import { isSealedFor } from '@/lib/cards';
+import { notify } from '@/lib/notify';
+import { wordsOf } from '@/lib/outbox';
+import { personaNow, useCard } from '@/stores/card';
+import { otherPersona, personaName } from '@/types';
+
+const noticeId = (aside: Pick<Aside, 'id'>) => `aside:${aside.id}`;
+
+async function copyAndLetGo(aside: Aside): Promise<void> {
+  if (await copyText(wordsOf(aside.patch))) {
+    useCard.getState().answerAside(aside.id, false);
+    notify.done('Copied.');
+  } else {
+    notify.error("Couldn't copy it. Try again.");
+  }
+}
+
+export function AsideNotices() {
+  const asides = useCard((s) => s.asides);
+  const boards = useCard((s) => s.boards);
+  const squares = useCard((s) => s.squares);
+  const members = useCard((s) => s.members);
+  const userId = useCard((s) => s.userId);
+  const guest = useCard((s) => s.guest);
+  const { pathname } = useLocation();
+  /** What each notice on screen says, by its id: one that says the same is not put up again. */
+  const shown = useRef(new Map<string, string>());
+
+  // Nothing talks over the opening. And while the other person holds this phone, what its
+  // owner wrote is not theirs to read.
+  const quiet = pathname === '/opening' || guest !== null;
+
+  useEffect(() => {
+    const standing = new Set<string>();
+    for (const aside of quiet ? [] : asides) {
+      const board = boards.find((b) => b.id === aside.boardId);
+      const square = squares.find((s) => s.id === aside.squareId);
+      if (!board || !square) continue;
+      const me = personaNow({ members, userId, guest: null }, board.id);
+      const { message, description, act, end } = asideNotice(aside, {
+        otherName: me ? personaName(board, otherPersona(me)) : '',
+        label: callNumber(board.id, square.position).label,
+        year: board.year,
+        sealed: isSealedFor(square, me),
+      });
+      const id = noticeId(aside);
+      const says = [message, description, act, end].join('\n');
+      standing.add(id);
+      if (shown.current.get(id) === says) continue;
+      shown.current.set(id, says);
+      notify.ask(id, message, {
+        description,
+        act,
+        onAct: () => {
+          if (aside.kind !== 'refused') return useCard.getState().answerAside(aside.id, true);
+          void copyAndLetGo(aside);
+          return 'stay';
+        },
+        end,
+        onEnd: () => useCard.getState().answerAside(aside.id, false),
+      });
+    }
+    for (const id of [...shown.current.keys()]) {
+      if (standing.has(id)) continue;
+      shown.current.delete(id);
+      notify.settle(id);
+    }
+  }, [asides, boards, squares, members, userId, quiet]);
+
+  return null;
+}

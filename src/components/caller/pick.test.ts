@@ -86,8 +86,10 @@ describe('callOne', () => {
   it('never calls the free space, a blank, a daubed square or one without a title', () => {
     const squares = card({ 0: done, 1: blank, 2: { title: '   ' } });
     const called = new Set<number>();
+    // Dice that come up everywhere once, so that no square is left out by chance.
+    const random = dice(...Array.from({ length: 400 }, (_, i) => (i + 0.5) / 400));
     for (let i = 0; i < 400; i++) {
-      const outcome = callOne(squares, { persona: 'a', random: Math.random });
+      const outcome = callOne(squares, { persona: 'a', random });
       if (outcome.kind === 'called') called.add(outcome.square.position);
     }
     for (const p of [0, 1, 2, 12]) expect(called.has(p)).toBe(false);

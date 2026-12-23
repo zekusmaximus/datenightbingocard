@@ -126,7 +126,14 @@ function toolsFor(browser, sb, slug) {
       }
     },
     problems: () => contexts.flatMap((c) => c.problems),
-    close: () => Promise.all(contexts.map((c) => c.context.close().catch(() => {}))),
+    close: () =>
+      Promise.all(
+        contexts.map(async ({ context }) => {
+          // A request a check has held back may still be out when the check is over.
+          await context.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+          await context.close().catch(() => {});
+        }),
+      ),
   };
 }
 

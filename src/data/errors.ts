@@ -74,6 +74,12 @@ export function isRefusal(error: unknown): boolean {
   return e.code === '23514' || e.code === '22001' || e.code === 'PGRST116';
 }
 
+/** True when the change was turned down because its card has been kept since. */
+export function isKeptRefusal(error: unknown): boolean {
+  const cause = error instanceof DataError ? error.cause : error;
+  return /this card is kept/i.test(((cause ?? {}) as ErrorLike).message ?? '');
+}
+
 /** Turns whatever Supabase or fetch threw into a DataError with plain words. */
 export function toDataError(error: unknown, fallback: string): DataError {
   if (error instanceof DataError) return error;

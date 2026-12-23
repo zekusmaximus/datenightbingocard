@@ -142,6 +142,14 @@ export async function fetchSquares(ids: string[]): Promise<Square[]> {
   return (data ?? []) as unknown as Square[];
 }
 
+/** One card's squares as the server has them right now, in order. */
+export async function fetchCardSquares(boardId: string): Promise<Square[]> {
+  await asThisPhone();
+  const { data, error } = await supabase.from('squares').select('*').eq('board_id', boardId).order('position', { ascending: true });
+  if (error) throw toDataError(error, "Couldn't reach the card.");
+  return (data ?? []) as unknown as Square[];
+}
+
 /** Puts this phone on the card the code belongs to, and on the couple's other years. */
 export async function joinCard(code: string): Promise<string> {
   await signInThisPhone();
@@ -215,6 +223,44 @@ export async function updateSquare(squareId: string, patch: SquarePatch): Promis
   return data as unknown as Square;
 }
 
+/**
+ * Puts a new idea in a square that is still blank at the moment the request arrives:
+ * looking first and writing afterwards leaves a gap in which the other person's idea can
+ * land and be written over. Null when somebody was quicker; nothing has been written then.
+ */
+export async function fillBlankSquare(squareId: string, idea: SquarePatch, me: Persona | null): Promise<Square | null> {
+  await asThisPhone();
+  const { data, error } = await supabase
+    .from('squares')
+    .update(idea)
+    .eq('id', squareId)
+    .eq('status', 'empty')
+    // Foil over a square without a title covers something all the same.
+    .or(['is_surprise.eq.false', 'revealed_at.not.is.null', ...(me ? [`author.eq.${me}`] : [])].join(','))
+    .select('*');
+  if (error) throw toDataError(error, "Couldn't save that. Check your connection and try again.");
+  return ((data ?? [])[0] ?? null) as unknown as Square | null;
+}
+
+/**
+ * Says that `me` is writing in a blank square, or (`writing` false) has left it again. A
+ * square that holds something by now is not touched, and neither is a claim of the other
+ * person's that still stands (`staleBefore`: when one made earlier has worn off).
+ */
+export async function claimBlankSquare(squareId: string, me: Persona, writing: boolean, staleBefore: Date): Promise<Square | null> {
+  await asThisPhone();
+  const blank = supabase
+    .from('squares')
+    .update({ author: writing ? me : null })
+    .eq('id', squareId)
+    .eq('status', 'empty')
+    .eq('is_surprise', false);
+  const claim = writing ? blank.or(`author.is.null,author.eq.${me},updated_at.lt.${staleBefore.toISOString()}`) : blank.eq('author', me);
+  const { data, error } = await claim.select('*');
+  if (error) throw toDataError(error, "Couldn't reach the card.");
+  return ((data ?? [])[0] ?? null) as unknown as Square | null;
+}
+
 // ---------------------------------------------------------------- envelopes
 
 /** Writes or changes one envelope of a card. */
@@ -232,60 +278,82 @@ export async function savePrize(boardId: string, rung: PrizeRung, patch: PrizePa
 // ---------------------------------------------------------------- photos
 
 export interface PhotoUpload {
+  /** Made on the phone, for the files and the record alike, so that trying again never stores a photo twice. */
+  id: string;
   boardId: string;
   squareId: string;
   full: Blob;
-  thumb: Blob | null;
-  width: number | null;
-  height: number | null;
+  thumb: Blob;
+  width: number;
+  height: number;
 }
 
-/** Stores the photo file (and its thumbnail), then the record that points at them. */
+interface StorageFailure {
+  message?: string;
+  status?: number;
+  statusCode?: string;
+}
+
+/** Stores one file. One that is there already came from an earlier try whose answer was lost. */
+async function storeFile(path: string, file: Blob): Promise<void> {
+  const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, file, { contentType: 'image/jpeg', cacheControl: '31536000' });
+  if (!error) return;
+  const { message = '', status, statusCode } = error as StorageFailure;
+  if (statusCode === '409' || status === 409 || /already exists/i.test(message)) return;
+  if (statusCode === '413' || status === 413 || statusCode === '415' || status === 415) {
+    throw new DataError('photo-refused', "That photo couldn't be stored. Try another one.", error);
+  }
+  throw toDataError(error, "The photo didn't upload.");
+}
+
+/**
+ * Stores a photo (the file, its thumbnail, then the record that points at them). Safe to
+ * try again after any failure. "photo-refused" and "forbidden" are final; everything else
+ * may well succeed later.
+ */
 export async function uploadPhoto(input: PhotoUpload): Promise<Photo> {
   const userId = await asThisPhone();
-  const id = crypto.randomUUID();
-  const path = `${input.boardId}/${input.squareId}/${id}`;
-  const thumbPath = input.thumb ? `${path}_t` : null;
-  const bucket = supabase.storage.from(PHOTO_BUCKET);
-
-  const upload = await bucket.upload(path, input.full, { contentType: 'image/jpeg', cacheControl: '31536000' });
-  if (upload.error) {
-    const e = toDataError(upload.error, "The photo didn't upload. Try again.");
-    throw e.kind === 'unknown' ? new DataError('photo-refused', "The photo didn't upload. Try again.", upload.error) : e;
-  }
-  if (input.thumb && thumbPath) {
-    const thumbUpload = await bucket.upload(thumbPath, input.thumb, { contentType: 'image/jpeg', cacheControl: '31536000' });
-    if (thumbUpload.error) {
-      await bucket.remove([path]);
-      throw toDataError(thumbUpload.error, "The photo didn't upload. Try again.");
-    }
-  }
+  const path = `${input.boardId}/${input.squareId}/${input.id}`;
+  const thumbPath = `${path}_t`;
+  await storeFile(path, input.full);
+  await storeFile(thumbPath, input.thumb);
 
   const { data, error } = await supabase
     .from('photos')
     .insert({
+      id: input.id,
       board_id: input.boardId,
       square_id: input.squareId,
       storage_path: path,
       thumb_path: thumbPath,
       mime: 'image/jpeg',
-      bytes: input.full.size + (input.thumb?.size ?? 0),
+      bytes: input.full.size + input.thumb.size,
       width: input.width,
       height: input.height,
       uploaded_by: userId,
     })
     .select('*')
     .single();
-  if (error || !data) {
-    const failure = toDataError(error, "The photo didn't upload. Try again.");
-    // Take the files back only when the record was definitely refused. If the answer
-    // was lost on the way, the record may well exist: files without a record are only
-    // unused space, but a record without files is a blank print that counts as one of
-    // the three, and on a kept card can never be removed.
-    if (failure.kind !== 'offline') await bucket.remove(thumbPath ? [path, thumbPath] : [path]);
-    throw failure;
+  if (!error && data) return data as unknown as Photo;
+
+  if (error?.code === '23505') {
+    // The record is there already: an earlier try arrived, and only its answer was lost.
+    const stored = await supabase.from('photos').select('*').eq('id', input.id).single();
+    if (stored.data) return stored.data as unknown as Photo;
+    throw toDataError(stored.error, "The photo didn't upload.");
   }
-  return data as unknown as Photo;
+  const failure =
+    error?.code === '23503' || error?.code === '23514'
+      ? new DataError('photo-refused', "That photo couldn't be put on the card.", error)
+      : toDataError(error, "The photo didn't upload.");
+  // Take the files back only when the record was refused for good. Otherwise it is tried
+  // again, or it may even exist: files without a record are only unused space, but a
+  // record without files is a blank print that counts as one of the three, and on a kept
+  // card can never be removed.
+  if (failure.kind === 'photo-refused' || failure.kind === 'forbidden') {
+    await supabase.storage.from(PHOTO_BUCKET).remove([path, thumbPath]);
+  }
+  throw failure;
 }
 
 export async function deletePhoto(photo: Photo): Promise<void> {
@@ -377,6 +445,20 @@ export interface RememberedCard {
 
 const NOTHING_REMEMBERED: RememberedCard = { code: null, persona: null };
 
+/** This app's own server only looks at a cookie. If it says nothing for this long, it won't. */
+const SESSION_LIMIT_MS = 8000;
+
+/** The remembering endpoint, given up on after a while: the way in may not hang on it. */
+async function askSession<T>(init: RequestInit, read: (res: Response) => Promise<T>): Promise<T> {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), SESSION_LIMIT_MS);
+  try {
+    return await read(await fetch('/api/session', { credentials: 'same-origin', signal: limit.signal, ...init }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Asks the server which card this browser belongs to (a first-party cookie it set
  * earlier). This is how a phone gets its card back after the browser has cleared the
@@ -385,13 +467,14 @@ const NOTHING_REMEMBERED: RememberedCard = { code: null, persona: null };
  */
 export async function recallCard(): Promise<RememberedCard> {
   try {
-    const res = await fetch('/api/session', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('application/json')) return NOTHING_REMEMBERED;
-    const body = (await res.json()) as Partial<RememberedCard>;
-    return {
-      code: typeof body.code === 'string' ? body.code : null,
-      persona: body.persona === 'a' || body.persona === 'b' ? body.persona : null,
-    };
+    return await askSession({ headers: { Accept: 'application/json' } }, async (res) => {
+      if (!res.ok || !(res.headers.get('content-type') ?? '').includes('application/json')) return NOTHING_REMEMBERED;
+      const body = (await res.json()) as Partial<RememberedCard>;
+      return {
+        code: typeof body.code === 'string' ? body.code : null,
+        persona: body.persona === 'a' || body.persona === 'b' ? body.persona : null,
+      };
+    });
   } catch {
     return NOTHING_REMEMBERED;
   }
@@ -400,14 +483,8 @@ export async function recallCard(): Promise<RememberedCard> {
 /** Best effort; a failure only means the next recovery needs the code typed in. */
 export async function rememberCard(code: string, persona: Persona | null): Promise<void> {
   try {
-    const res = await fetch('/api/session', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, persona }),
-    });
-    // Read the answer to the end so the connection is released straight away.
-    await res.text();
+    // The answer is read to the end so the connection is released straight away.
+    await askSession({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, persona }) }, (res) => res.text());
   } catch {
     // Nothing to do.
   }
@@ -416,9 +493,10 @@ export async function rememberCard(code: string, persona: Persona | null): Promi
 /** Clears the remembering cookie. False when the server could not be told. */
 export async function forgetCard(): Promise<boolean> {
   try {
-    const res = await fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' });
-    await res.text();
-    return res.ok;
+    return await askSession({ method: 'DELETE' }, async (res) => {
+      await res.text();
+      return res.ok;
+    });
   } catch {
     return false;
   }

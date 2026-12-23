@@ -20,8 +20,8 @@ interface PhotoViewerProps {
   title: string;
   alt: string;
   canRemove: boolean;
-  /** Pictures still on this phone for photos added a moment ago, by photo id. */
-  locals: Record<string, string>;
+  /** Pictures still on this phone for photos added from it a moment ago, by photo id. */
+  copies: Record<string, string>;
   skin: Skin;
 }
 
@@ -36,7 +36,7 @@ interface Gesture {
   axis: 'x' | 'y' | null;
 }
 
-export function PhotoViewer({ photos, viewing, onViewingChange, title, alt, canRemove, locals, skin }: PhotoViewerProps) {
+export function PhotoViewer({ photos, viewing, onViewingChange, title, alt, canRemove, copies, skin }: PhotoViewerProps) {
   const reduced = useReducedMotion();
   const stage = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -181,7 +181,7 @@ export function PhotoViewer({ photos, viewing, onViewingChange, title, alt, canR
             onLostPointerCapture={settle}
           >
             {photos.map((p, i) => (
-              <Slide key={p.id} photo={p} local={locals[p.id]} alt={alt} current={i === index} style={slideStyle(i)} />
+              <Slide key={p.id} photo={p} copy={copies[p.id]} alt={alt} current={i === index} style={slideStyle(i)} />
             ))}
           </div>
           {several && (
@@ -219,18 +219,18 @@ export function PhotoViewer({ photos, viewing, onViewingChange, title, alt, canR
 
 interface SlideProps {
   photo: Photo;
-  local: string | undefined;
+  copy: string | undefined;
   alt: string;
   current: boolean;
   style: CSSProperties;
 }
 
-function Slide({ photo, local, alt, current, style }: SlideProps) {
+function Slide({ photo, copy, alt, current, style }: SlideProps) {
   const thumb = usePhotoUrl(photo.thumb_path ?? photo.storage_path);
   const full = usePhotoUrl(photo.storage_path);
   // What the phone already has (the print from the strip, or the file just chosen) goes
   // up at once; the full photo takes its place when it has arrived.
-  const soft = local ?? thumb;
+  const soft = copy ?? thumb;
   const [seen, setSeen] = useState(false);
   const [sharp, setSharp] = useState(false);
   const layered = Boolean(full && soft && soft !== full);

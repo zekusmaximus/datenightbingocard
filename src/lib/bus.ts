@@ -14,6 +14,8 @@ export interface CardEvents {
   fullHouse: { boardId: string; by: 'me' | 'them' };
   /** A sealed square was opened. */
   unsealed: { boardId: string; squareId: string; by: 'me' | 'them' };
+  /** A new idea went to another square, because the one it was written in was taken. */
+  ideaMoved: { boardId: string; from: string; to: string };
   /** The caller picked what is up next (or cleared it). */
   upNext: { boardId: string; squareId: string | null; by: 'me' | 'them' };
   /** Things the other person did while this phone was closed. */

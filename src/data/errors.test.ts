@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DataError, isRefusal, toDataError } from './errors';
+import { DataError, isKeptRefusal, isRefusal, toDataError } from './errors';
 
 const FALLBACK = "That didn't save.";
 const kind = (error: unknown) => toDataError(error, FALLBACK).kind;
@@ -28,6 +28,18 @@ describe('what a failed save means', () => {
     expect(isRefusal(new DataError('signed-out', 'This phone is signed out.'))).toBe(false);
     expect(isRefusal(null)).toBe(false);
     expect(isRefusal(undefined)).toBe(false);
+  });
+});
+
+describe('a card that was kept in the meantime', () => {
+  it('is told apart from every other refusal, also through the plain words', () => {
+    const kept = { code: '42501', message: 'This card is kept: its ideas can no longer be changed' };
+    expect(isKeptRefusal(kept)).toBe(true);
+    expect(isKeptRefusal(toDataError(kept, FALLBACK))).toBe(true);
+    expect(isKeptRefusal({ code: '42501', message: 'permission denied for table squares' })).toBe(false);
+    expect(isKeptRefusal({ code: '23514', message: 'violates check constraint' })).toBe(false);
+    expect(isKeptRefusal(new TypeError('Failed to fetch'))).toBe(false);
+    expect(isKeptRefusal(null)).toBe(false);
   });
 });
 

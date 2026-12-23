@@ -15,15 +15,18 @@ interface SnapshotProps {
   /** The photo's own size in pixels, when known. */
   width?: number | null;
   height?: number | null;
-  /** Still on its way to the card: the picture is pale until it has been stored. */
-  saving?: boolean;
+  /**
+   * Not on the card yet: the picture is pale until it has been stored. "sending" shows
+   * that it is on its way, "waiting" that it goes later.
+   */
+  pending?: 'sending' | 'waiting';
   /** Spoken name of the print. */
   label: string;
   /** Opens the photo large. Omit while there is nothing to open yet. */
   onOpen?: () => void;
 }
 
-export function Snapshot({ seed, src, alt, width, height, saving = false, label, onOpen }: SnapshotProps) {
+export function Snapshot({ seed, src, alt, width, height, pending, label, onOpen }: SnapshotProps) {
   const reduced = useReducedMotion();
   const [loaded, setLoaded] = useState(false);
   // Older photos were stored without their size: take it from the picture once it is here.
@@ -37,7 +40,7 @@ export function Snapshot({ seed, src, alt, width, height, saving = false, label,
         onClick={onOpen}
         disabled={!onOpen}
         aria-label={label}
-        aria-busy={saving || undefined}
+        aria-busy={pending === 'sending' || undefined}
         className="block w-full bg-white p-[6px] pb-[18px] shadow-[0_2px_0_hsl(var(--ink)/0.2)] transition-transform duration-press ease-press enabled:active:scale-[0.97]"
       >
         <span className="relative block overflow-hidden bg-muted" style={{ aspectRatio: String(aspect) }}>
@@ -59,11 +62,11 @@ export function Snapshot({ seed, src, alt, width, height, saving = false, label,
               }}
               className={cn(
                 'absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ease-out',
-                !loaded ? 'opacity-0' : saving ? 'opacity-60' : 'opacity-100',
+                !loaded ? 'opacity-0' : pending ? 'opacity-60' : 'opacity-100',
               )}
             />
           )}
-          {saving && (
+          {pending === 'sending' && (
             <span aria-hidden="true" className="absolute inset-x-0 bottom-0 block h-[3px] overflow-hidden bg-white/70">
               <span
                 className={cn(

@@ -21,9 +21,12 @@ interface SheetMemoryProps {
 
 export function SheetMemory({ board, square, saver, line }: SheetMemoryProps) {
   const notesId = useId();
-  // Notes are last year's field: shown where there are some, and kept on screen while they are edited.
-  const [hasNotes] = useState(() => (square.date_notes ?? '').trim() !== '');
-  const [notes, setNotes] = useState(square.date_notes ?? '');
+  // Notes are last year's field: shown where there are some, and kept on screen while they
+  // are edited. They follow the card, except while somebody is typing here.
+  const [typed, setTyped] = useState<string | null>(null);
+  const notes = typed ?? square.date_notes ?? '';
+  const [hasNotes, setHasNotes] = useState(false);
+  if (!hasNotes && notes.trim() !== '') setHasNotes(true);
 
   const patch = (change: SquarePatch) => {
     useCard
@@ -72,10 +75,13 @@ export function SheetMemory({ board, square, saver, line }: SheetMemoryProps) {
             value={notes}
             autoCapitalize="sentences"
             onChange={(e) => {
-              setNotes(e.target.value);
+              setTyped(e.target.value);
               saver.save({ date_notes: e.target.value.trim() === '' ? null : e.target.value.trim() });
             }}
-            onBlur={saver.flush}
+            onBlur={() => {
+              saver.flush();
+              setTyped(null);
+            }}
           />
         </div>
       )}

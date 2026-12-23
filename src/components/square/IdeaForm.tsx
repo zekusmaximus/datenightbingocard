@@ -2,12 +2,17 @@
 // comes back to it. There is no save button: every field saves as it is typed. A new
 // idea is kept on this phone until the form is left (see SheetSaver); the other phone
 // only learns that someone is writing here.
+//
+// The fields show what the card holds, except for the one being typed in. So a form that
+// has been open for a while never puts old words back over what the other phone has
+// written since.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { IdeaCaller, type CalledIdea } from '@/components/caller/IdeaCaller';
 import { isSealedByMe, previousBoard, writingHere } from '@/lib/cards';
-import { notify } from '@/lib/notify';
+import { isIos } from '@/lib/device';
+import { hasWords, isBlank } from '@/lib/outbox';
 import { cn } from '@/lib/utils';
-import { useCard } from '@/stores/card';
+import { isBeingWritten, useCard } from '@/stores/card';
 import { otherPersona, personaName, type Board, type Persona, type Square, type SquarePatch } from '@/types';
 import { IdeaBringBack } from './IdeaBringBack';
 import { IdeaLabels } from './IdeaLabels';
@@ -89,16 +94,37 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
     [squares, board.id, square.id],
   );
 
-  // What is typed lives here while the form is open; the card catches up behind it.
-  const [title, setTitle] = useState(square.title ?? '');
-  const [teaser, setTeaser] = useState(square.teaser ?? '');
-  const [plan, setPlan] = useState(square.description ?? '');
-  const [labels, setLabels] = useState(square.tags);
-  const [sealed, setSealed] = useState(isSealedByMe(square, persona));
-  const [planOpen, setPlanOpen] = useState(focus === 'plan' || (square.description ?? '').trim() !== '' || square.tags.length > 0);
+  /** What is in a field that is being typed in. Every other field shows the card. */
+  const [typed, setTyped] = useState<Partial<Record<IdeaField, string>>>({});
+  const title = typed.title ?? square.title ?? '';
+  const teaser = typed.teaser ?? square.teaser ?? '';
+  const plan = typed.plan ?? square.description ?? '';
+  const labels = square.tags;
+  // An idea on the card is sealed or it is not. On a new one the switch may be on before
+  // there is a word to seal.
+  const [sealNew, setSealNew] = useState(isSealedByMe(square, persona));
+  const sealed = fresh ? sealNew : isSealedByMe(square, persona);
+  const [planOpen, setPlanOpen] = useState(focus === 'plan');
+  if (!planOpen && (plan.trim() !== '' || labels.length > 0)) setPlanOpen(true);
   const [planJustOpened, setPlanJustOpened] = useState(false);
   const [bringing, setBringing] = useState(false);
-  const hadTitle = useRef((square.title ?? '').trim() !== '');
+
+  const type = (field: IdeaField, text: string) => setTyped((t) => ({ ...t, [field]: text }));
+  /** The field is done with: what was typed is saved, and it follows the card again. */
+  const leave = (field: IdeaField) => {
+    saver.flush();
+    setTyped((t) => ({ ...t, [field]: undefined }));
+  };
+  useEffect(() => {
+    // So is every field when the app is put away, for however long.
+    const whenHidden = () => {
+      if (document.visibilityState !== 'hidden') return;
+      saver.flush();
+      setTyped({});
+    };
+    document.addEventListener('visibilitychange', whenHidden);
+    return () => document.removeEventListener('visibilitychange', whenHidden);
+  }, [saver]);
 
   const titleBox = useRef<HTMLInputElement>(null);
   const teaserBox = useRef<HTMLInputElement>(null);
@@ -106,92 +132,88 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
   useEffect(() => {
     const el = focus === 'title' ? titleBox.current : focus === 'teaser' ? teaserBox.current : focus === 'plan' ? planBox.current : null;
     if (!el) return;
-    el.focus({ preventScroll: true });
+    // The title is at the top, in view already. Further down, an iPhone has to be allowed
+    // to bring the field up from under its keyboard.
+    el.focus({ preventScroll: focus === 'title' || !isIos() });
     el.setSelectionRange(el.value.length, el.value.length);
   }, [focus]);
 
   const otherName = persona ? personaName(board, otherPersona(persona)) : '';
   const canSeal = persona !== null && (fresh || square.author === persona);
 
-  // The other person, if they are writing in this same blank square right now.
-  const [alsoWriting] = useState(() => (fresh ? writingHere(square, persona, Date.now()) : null));
+  // The other person, if they are writing in this same blank square. Once there are words
+  // on this phone the square carries its name instead, and what was last known stands.
+  const [alsoWriting, setAlsoWriting] = useState<Persona | null>(null);
+  const writing = writingHere(square, persona, Date.now());
+  if (fresh && writing !== alsoWriting && !isBeingWritten(square.id)) setAlsoWriting(writing);
+
   const claimedAt = useRef(0);
   /** Lets the other phone see that this square is being written in, and nothing more. */
   const claim = () => {
-    if (!fresh || !persona || Date.now() - claimedAt.current < CLAIM_EVERY_MS) return;
+    if (Date.now() - claimedAt.current < CLAIM_EVERY_MS) return;
     claimedAt.current = Date.now();
-    useCard.getState().claimSquare(square.id, persona);
+    useCard.getState().claimSquare(square.id, true);
   };
   useEffect(
     () => () => {
-      // Left without a word: the square is free again.
-      if (claimedAt.current > 0 && !hadTitle.current) useCard.getState().claimSquare(square.id, null);
+      if (claimedAt.current === 0) return;
+      // Left without an idea: the square is free again.
+      const now = useCard.getState().squares.find((s) => s.id === square.id);
+      if (isBlank(now?.title)) useCard.getState().claimSquare(square.id, false);
     },
     [square.id],
   );
 
   /**
-   * Every change to the title goes through here, because the title decides what the
-   * square is: with words it is an idea (and has an author), without them it is blank.
+   * Saves a change. With a new idea, whose it is and whether it is sealed go along with
+   * the first word of it, whichever field that is in: a hint that reached the card
+   * without its seal would lie open there.
    */
-  const writeTitle = (next: string, also: SquarePatch = {}) => {
-    setTitle(next);
-    const clean = cleanText(next, TITLE_MAX);
-    const patch: SquarePatch = { ...also, title: clean };
-    if (clean !== null) claim();
-    if (clean !== null && !hadTitle.current) {
-      if (persona) patch.author = persona;
-      if (sealed && persona) {
-        patch.is_surprise = true;
-        patch.revealed_at = null;
-      }
-      // From its first letter the square is an idea on this phone's card.
-      saver.save(patch, true);
-    } else if (clean === null && hadTitle.current) {
-      patch.is_surprise = false;
-      patch.carried_from = null;
-      saver.save(patch, true);
-      if (board.up_next_square_id === square.id) {
-        useCard
-          .getState()
-          .setUpNext(board.id, null)
-          .catch((error: unknown) => notify.error(error));
-      }
-    } else {
-      saver.save(patch, Object.keys(also).length > 0);
+  const save = (change: SquarePatch, now = false, seal = sealed) => {
+    if (!fresh) {
+      saver.save(change, now);
+      return;
     }
-    hadTitle.current = clean !== null;
+    const idea = { title, teaser, description: plan, tags: labels, ...change };
+    const written = hasWords(idea);
+    // The first word is written down at once: from then on this is an idea of its own,
+    // and nothing the other phone puts in this square is mixed up with it.
+    const first = written && !isBeingWritten(square.id);
+    if (written) claim();
+    const owner: SquarePatch =
+      seal && written && persona
+        ? { is_surprise: true, revealed_at: null, author: persona }
+        : { is_surprise: false, author: isBlank(idea.title) ? null : persona };
+    saver.save({ ...change, ...owner }, now || first);
   };
 
-  const fillFromDeck = (idea: CalledIdea) => {
-    const filled = fromCalledIdea(idea);
-    setTeaser(filled.teaser ?? '');
-    setLabels(filled.tags);
-    if (filled.tags.length > 0) setPlanOpen(true);
-    writeTitle(filled.title ?? '', { teaser: filled.teaser, tags: filled.tags, carried_from: null });
+  /** The title of an idea on the card, as it was when the field was tapped. */
+  const titleBefore = useRef(square.title);
+  const writeTitle = (next: string) => {
+    type('title', next);
+    const clean = cleanText(next, TITLE_MAX);
+    // An idea is what its title says. While that is being retyped the card keeps the old
+    // one: without any the square would be blank, and lose its seal and its place up next.
+    if (clean === null && !fresh) save({ title: titleBefore.current }, true);
+    // On a new one the last letter gone leaves the square blank, whatever filled it in.
+    else if (clean === null) save({ title: null, carried_from: null }, true);
+    // And the first letter makes it an idea on this phone's card at once.
+    else save({ title: clean }, isBlank(square.title));
   };
 
-  const fillFromLastYear = (idea: Square) => {
-    const filled = fromLastYear(idea);
-    setTeaser(filled.teaser ?? '');
-    setPlan(filled.description ?? '');
-    setLabels(filled.tags);
-    setPlanOpen(filled.description !== null || filled.tags.length > 0);
-    writeTitle(filled.title ?? '', {
-      teaser: filled.teaser,
-      description: filled.description,
-      tags: filled.tags,
-      carried_from: filled.carried_from,
-    });
-    setBringing(false);
+  const fillIn = (idea: SquarePatch) => {
+    setTyped({});
+    save(idea, true);
   };
 
   const toggleSeal = () => {
     const next = !sealed;
-    setSealed(next);
-    // A seal with no words under it stays on this phone until there is something to seal.
-    if (!hadTitle.current || !persona) return;
-    saver.save(next ? { is_surprise: true, revealed_at: null, author: persona } : { is_surprise: false }, true);
+    if (!fresh) {
+      save(next ? { is_surprise: true, revealed_at: null, author: persona } : { is_surprise: false }, true);
+      return;
+    }
+    setSealNew(next);
+    if (hasWords({ title, teaser, description: plan, tags: labels })) save({}, true, next);
   };
 
   const sealBlock = canSeal && (
@@ -237,16 +259,18 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
           enterKeyHint="done"
           autoComplete="off"
           autoCapitalize="sentences"
+          onFocus={() => (titleBefore.current = square.title)}
           onChange={(e) => writeTitle(singleLine(e.target.value))}
-          onBlur={saver.flush}
+          onBlur={() => leave('title')}
           onKeyDown={leaveOnEnter}
         />
         <Count length={title.length} max={TITLE_MAX} />
+        {!fresh && title.trim() === '' && <p className="field-hint">It keeps its old title until there is a new one.</p>}
       </div>
 
       {fresh && (
         <div className="mt-1 flex flex-col items-start">
-          <IdeaCaller onPick={fillFromDeck} exclude={titlesOnCard} />
+          <IdeaCaller onPick={(idea: CalledIdea) => fillIn(fromCalledIdea(idea))} exclude={titlesOnCard} />
           {previous && stillGood.length > 0 && (
             <button type="button" className="btn btn-plain -ml-1" onClick={() => setBringing(true)}>
               Bring one back from {previous.year}
@@ -271,10 +295,10 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
           autoCapitalize="sentences"
           onChange={(e) => {
             const next = singleLine(e.target.value);
-            setTeaser(next);
-            saver.save({ teaser: cleanText(next, TEASER_MAX) });
+            type('teaser', next);
+            save({ teaser: cleanText(next, TEASER_MAX) });
           }}
-          onBlur={saver.flush}
+          onBlur={() => leave('teaser')}
           onKeyDown={leaveOnEnter}
         />
         <Count length={teaser.length} max={TEASER_MAX} />
@@ -298,22 +322,15 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
               autoCapitalize="sentences"
               autoFocus={planJustOpened}
               onChange={(e) => {
-                setPlan(e.target.value);
-                saver.save({ description: cleanText(e.target.value, PLAN_MAX) });
+                type('plan', e.target.value);
+                save({ description: cleanText(e.target.value, PLAN_MAX) });
               }}
-              onBlur={saver.flush}
+              onBlur={() => leave('plan')}
             />
             <Count length={plan.length} max={PLAN_MAX} />
           </div>
           <div className="mt-4">
-            <IdeaLabels
-              id={labelsId}
-              labels={labels}
-              onChange={(next) => {
-                setLabels(next);
-                saver.save({ tags: next }, true);
-              }}
-            />
+            <IdeaLabels id={labelsId} labels={labels} onChange={(next) => save({ tags: next }, true)} />
           </div>
         </>
       ) : (
@@ -339,7 +356,18 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
         </button>
       )}
 
-      {previous && <IdeaBringBack open={bringing} onOpenChange={setBringing} year={previous.year} ideas={stillGood} onPick={fillFromLastYear} />}
+      {previous && (
+        <IdeaBringBack
+          open={bringing}
+          onOpenChange={setBringing}
+          year={previous.year}
+          ideas={stillGood}
+          onPick={(idea) => {
+            fillIn(fromLastYear(idea));
+            setBringing(false);
+          }}
+        />
+      )}
     </div>
   );
 }

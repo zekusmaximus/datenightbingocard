@@ -3,23 +3,26 @@
 //
 // Saves are optimistic: the screen changes at once and the server follows. Edits to
 // squares are also written down on the phone until the server has confirmed them
-// (src/lib/outbox.ts), so no signal, a stalled request or a closed app costs nobody
-// their words. The server's rows are the truth; live updates only tell the store to
-// fetch them again (see src/data/live.ts).
+// (src/lib/outbox.ts), and photos wait there too (src/lib/photoQueue.ts), so no signal, a
+// stalled request or a closed app costs nobody their words or pictures. The server's rows
+// are the truth; live updates only tell the store to fetch them again (src/data/live.ts).
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import * as api from '@/data/api';
-import { DataError, isRefusal, toDataError } from '@/data/errors';
+import { DataError, isKeptRefusal, isRefusal, toDataError } from '@/data/errors';
 import { preparePhoto } from '@/data/photoPrep';
+import { clearStash, stashPhoto, stashedPhotos, unstashPhoto } from '@/data/photoStash';
+import { parseAsides, putAside, quoteOf, takeAside, type Aside } from '@/lib/aside';
 import { completedLines, completedPositions, isBlackout, newlyCompletedLines } from '@/lib/bingo';
 import { emit } from '@/lib/bus';
 import { callNumber } from '@/lib/callNumbers';
-import { numberWord } from '@/lib/cardCopy';
 import {
   MAX_PHOTOS_PER_SQUARE,
   STORAGE_LIMIT_BYTES,
+  WRITING_MS,
   blankSquares,
+  isSealedFor,
   lineageOf,
   mainLineage,
   personaOn,
@@ -32,7 +35,31 @@ import {
 import { today } from '@/lib/dates';
 import { clearLeft, clearPendingInvitation, leftCodes, markLeft, pendingInvitation } from '@/lib/links';
 import { notify } from '@/lib/notify';
-import { WORDS, addEdit, dropFields, noteSending, parseOutbox, resolveEdit, settleFields, type Outbox } from '@/lib/outbox';
+import {
+  WORDS,
+  addEdit,
+  dropEntry,
+  dropFields,
+  forKeptCard,
+  hasWords,
+  ideaOf,
+  isBlank,
+  isClear,
+  markArrived,
+  markHeld,
+  moveEntry,
+  noteSending,
+  parseOutbox,
+  putIdea,
+  replaceEdit,
+  resolveEdit,
+  settleFields,
+  standing,
+  type Outbox,
+} from '@/lib/outbox';
+import { PhotoQueue, type WaitingPhoto } from '@/lib/photoQueue';
+import { quietStorage } from '@/lib/quietStorage';
+import { skinFor } from '@/lib/skin';
 import { WriteQueue } from '@/lib/writeQueue';
 import {
   otherPersona,
@@ -78,9 +105,15 @@ interface CardState {
   /** Signed links by storage path. */
   photoUrls: Record<string, string>;
   syncedAt: number | null;
+  /** Photos chosen on this phone that the server does not have yet, in the order they go. */
+  waitingPhotos: WaitingPhoto[];
+  /** Pictures still on this phone for photos stored from it, by photo id: no need to load those again. */
+  photoCopies: Record<string, string>;
+  /** Words that could not go where they were written, kept until that is settled. */
+  asides: Aside[];
   /** Saves in progress. */
   saving: number;
-  /** Squares with edits that did not get through and are waiting to be sent. */
+  /** Changes that did not get through and are waiting to be sent: squares with edits, and photos. */
   unsent: number;
   /** The other person, while they are the one holding this phone. */
   guest: Persona | null;
@@ -112,8 +145,8 @@ interface CardState {
   patchSquare: (squareId: string, patch: SquarePatch, options?: { hold?: boolean }) => Promise<void>;
   /** The writer is done: sends what was held back, unless the other phone got there first. */
   release: (squareId: string) => Promise<void>;
-  /** Tells the other phone that someone is writing in this blank square (or no longer is). */
-  claimSquare: (squareId: string, persona: Persona | null) => void;
+  /** Tells the other phone that someone is writing in this blank square, or no longer is. */
+  claimSquare: (squareId: string, writing: boolean) => void;
   /** Mark a date as done. `day` is a local calendar day, today by default. */
   daub: (squareId: string, day?: string) => Promise<void>;
   /** Undo a daub. Notes, lines and photos stay. With `reseal`, foil goes back over it too. */
@@ -123,12 +156,21 @@ interface CardState {
   setUpNext: (boardId: string, squareId: string | null) => Promise<void>;
   /** Write, seal, open or tick off an envelope. */
   savePrize: (boardId: string, rung: PrizeRung, patch: PrizePatch) => Promise<void>;
-  addPhoto: (squareId: string, file: Blob) => Promise<Photo>;
+  /**
+   * Puts a photo on a square. Resolves once it is safe on this phone; it goes to the card
+   * from there by itself (see waitingPhotos). `id` is the photo's id from now on.
+   */
+  addPhoto: (squareId: string, file: Blob, id?: string) => Promise<void>;
   removePhoto: (photo: Photo) => Promise<void>;
   regenerateCode: (boardId: string) => Promise<string>;
   resetCard: (boardId: string) => Promise<void>;
-  /** Sends edits that did not get through when they were made. Safe to call any time. */
+  /**
+   * Sends what did not get through when it was made. Safe to call any time. Resolves when
+   * the edits have had their try; `unsent` then says whether anything still waits.
+   */
   flushOutbox: () => Promise<void>;
+  /** The person's answer about words that were put aside: `act` puts theirs back, otherwise they are let go. */
+  answerAside: (id: string, act: boolean) => void;
   signOut: () => Promise<void>;
 }
 
@@ -147,39 +189,98 @@ let refreshPromise: Promise<void> | null = null;
 let refreshAgain = false;
 let flushPromise: Promise<void> | null = null;
 
+/** Goes up when the phone is taken off the card: whatever was on its way then is dropped. */
+let epoch = 0;
+/** Thrown where work finds that the phone was taken off the card while it was waiting. */
+class OffTheCard extends Error {}
+
 const OUTBOX_KEY = 'datebingo.outbox';
+const ASIDE_KEY = 'datebingo.aside';
 
 /** Edits to squares the server has not confirmed yet, written down before they are sent. */
-let outbox: Outbox = typeof localStorage === 'undefined' ? {} : parseOutbox(localStorage.getItem(OUTBOX_KEY));
+let outbox: Outbox = parseOutbox(quietStorage.getItem(OUTBOX_KEY));
 
 /**
  * Squares whose edits did not get through when they were made, or were left over from
  * the last time the app ran. These are what "changes waiting to be sent" counts; an
  * edit that is simply on its way is not one of them.
  */
-const stuck = new Set<string>(Object.keys(outbox));
-/** Squares being written right now: shown and kept here, not sent until the writer is done. */
-const held = new Set<string>();
+const stuck = new Set<string>(Object.keys(outbox).filter((id) => !outbox[id].held));
 /** Squares whose writer has just finished: checked against the server, then sent. */
 const finished = new Set<string>();
 /** Something was added to send while a round was under way: go round once more. */
 let flushAgain = false;
+/** "Someone is writing here" messages, sent one after the other so that the last one stands. */
+let claims: Promise<void> = Promise.resolve();
+/** Where a new idea went that could not stay in the square it was written in. */
+const wentTo = new Map<string, string>();
+
+/**
+ * True while a new idea is being written in this square: its form is open (or was, when
+ * the app went away). The words are shown and kept on this phone, and go to the card when
+ * their writer is done.
+ */
+export function isBeingWritten(squareId: string): boolean {
+  return outbox[squareId]?.held === true;
+}
 
 function setOutbox(next: Outbox): void {
   if (next === outbox) return;
   outbox = next;
-  try {
-    if (Object.keys(next).length === 0) localStorage.removeItem(OUTBOX_KEY);
-    else localStorage.setItem(OUTBOX_KEY, JSON.stringify(next));
-  } catch {
-    // Storage full or unavailable: the edit still shows until the app is closed.
-  }
-  for (const id of [...stuck]) if (!next[id]) stuck.delete(id);
+  if (Object.keys(next).length === 0) quietStorage.removeItem(OUTBOX_KEY);
+  else quietStorage.setItem(OUTBOX_KEY, JSON.stringify(next));
+  for (const id of [...stuck]) if (!next[id] || next[id].held) stuck.delete(id);
   sayUnsent();
 }
 
 function sayUnsent(): void {
-  if (useCard.getState().unsent !== stuck.size) useCard.setState({ unsent: stuck.size });
+  const { unsent, waitingPhotos } = useCard.getState();
+  const now = stuck.size + waitingPhotos.filter((p) => p.state === 'waiting').length;
+  if (unsent !== now) useCard.setState({ unsent: now });
+}
+
+function setAsides(next: Aside[]): void {
+  if (next.length === 0) quietStorage.removeItem(ASIDE_KEY);
+  else quietStorage.setItem(ASIDE_KEY, JSON.stringify(next));
+  useCard.setState({ asides: next });
+}
+
+/** Photos of an idea that has no square yet wait under this name instead of a square's id. */
+const besideAside = (asideId: string): string => `aside:${asideId}`;
+
+/** Photos chosen here that the server does not have yet. */
+const photoQueue = new PhotoQueue<Photo>({
+  upload: (photo) => api.uploadPhoto(photo),
+  onStored: (photo, { url }) => void showStored(photo, url),
+  onRefused: (error) => notify.error(error, "That photo couldn't be stored. Try another one."),
+  onChange: (waitingPhotos) => {
+    useCard.setState({ waitingPhotos });
+    sayUnsent();
+  },
+  isRefusal: (error) => error instanceof DataError && (error.kind === 'photo-refused' || error.kind === 'forbidden'),
+  // An idea that is not on the card yet may still have to go to another square.
+  mayGo: (photo) => !outbox[photo.squareId]?.fresh && useCard.getState().squares.some((s) => s.id === photo.squareId),
+  stash: stashPhoto,
+  unstash: unstashPhoto,
+  makeUrl: (blob) => URL.createObjectURL(blob),
+});
+/** Photos left waiting when the app last went away are read back once. */
+let stashRead: Promise<void> | null = null;
+
+/** A photo is on the card. The phone's own copy goes on showing it. */
+async function showStored(photo: Photo, url: string): Promise<void> {
+  confirmed += 1;
+  useCard.setState((s) => ({
+    // A refresh may have brought it already.
+    photos: s.photos.some((p) => p.id === photo.id) ? s.photos : [...s.photos, photo],
+    photoCopies: { ...s.photoCopies, [photo.id]: url },
+  }));
+  try {
+    const urls = await api.signPhotoUrls(photo.thumb_path ? [photo.storage_path, photo.thumb_path] : [photo.storage_path]);
+    useCard.setState((s) => ({ photoUrls: { ...s.photoUrls, ...urls } }));
+  } catch {
+    // The next refresh signs it.
+  }
 }
 
 /**
@@ -230,6 +331,25 @@ function putPrize(prizes: Prize[], next: Prize): Prize[] {
     : [...prizes, next];
 }
 
+/** A square with nothing in it: what lies under a new idea on the phone it is written on. */
+const NOTHING_IN_IT = {
+  title: null,
+  teaser: null,
+  description: null,
+  tags: [],
+  status: 'empty',
+  completed_at: null,
+  date_notes: null,
+  vibe_rating: null,
+  is_surprise: false,
+  revealed_at: null,
+  author: null,
+  planned_for: null,
+  line_a: null,
+  line_b: null,
+  carried_from: null,
+} as const satisfies SquarePatch;
+
 /** Server rows with this phone's unconfirmed edits laid back on top. */
 function withPendingEdits(squares: Square[]): Square[] {
   return squares.map((s) => {
@@ -237,7 +357,13 @@ function withPendingEdits(squares: Square[]): Square[] {
     if (!entry) return s;
     // An edit that is waiting gives way to whatever the other phone has written since;
     // one that is being typed or is on its way is this phone's newest word.
-    const waiting = stuck.has(s.id) && !held.has(s.id) && squareWrites.pending(s.id) === null;
+    const waiting = stuck.has(s.id) && squareWrites.pending(s.id) === null;
+    if (entry.fresh) {
+      const now = standing(entry, s, personaNow(useCard.getState(), s.board_id));
+      // Never the two ideas mixed: this phone's own until it has a square of its own.
+      if (now === 'taken') return waiting ? s : { ...s, ...NOTHING_IN_IT, tags: [], ...entry.patch };
+      if (now === 'blank') return { ...s, ...entry.patch };
+    }
     return { ...s, ...(waiting ? resolveEdit(entry, s).send : entry.patch) };
   });
 }
@@ -399,6 +525,23 @@ function writeGuest(persona: Persona | null): void {
   }
 }
 
+/** What a round of sending has to tell the person, said once it is over. */
+interface News {
+  /** New ideas that are on another square than the one they were written in. */
+  moved: Array<{ on: Square; why: 'shared' | 'waited' }>;
+  /** Squares that were not cleared, because the idea had been changed or daubed since. */
+  stays: Square[];
+  /** Dates on a kept card whose words went into the notes. */
+  noted: Square[];
+  refused: DataError | null;
+}
+
+/** The words among some fields of an edit, or null when there are none. */
+function wordsAmong(patch: SquarePatch, fields: ReadonlyArray<keyof SquarePatch>): SquarePatch | null {
+  const words = fields.filter((key) => WORDS.includes(key) && !isBlank(patch[key]));
+  return words.length > 0 ? (Object.fromEntries(words.map((key) => [key, patch[key]])) as SquarePatch) : null;
+}
+
 // ------------------------------------------------------------------ the store
 
 export const useCard = create<CardState>()(
@@ -406,6 +549,7 @@ export const useCard = create<CardState>()(
     (set, get) => {
       /** Fetches everything and swaps it in. Returns what was there before. */
       async function load(options: { freshLinks?: boolean } = {}): Promise<{ before: Square[] }> {
+        const at = epoch;
         let data: api.CardData;
         let photoUrls: Record<string, string>;
         let asked: number;
@@ -414,6 +558,8 @@ export const useCard = create<CardState>()(
           asked = confirmed;
           data = await api.fetchCards();
           photoUrls = await signPhotos(data.photos, get().photoUrls, options.freshLinks === true && round === 0);
+          // Taken off the card while these rows were on their way: they are not shown again.
+          if (at !== epoch) throw new OffTheCard();
           round += 1;
           // A save confirmed while these rows were on their way may not be in them.
         } while (asked !== confirmed && round < 3);
@@ -447,15 +593,28 @@ export const useCard = create<CardState>()(
             prizes.push(mine);
           }
         }
+        // A phone that has just said whose it is keeps its answer, even if these rows were
+        // read before the server had it.
+        const members = data.members.map((m) =>
+          m.persona === null && m.user_id === current.userId ? { ...m, persona: personaOn(current.members, m.user_id, m.board_id) } : m,
+        );
+        // Photos of this phone's that did arrive, though it never heard so.
+        const stored = new Set(data.photos.map((p) => p.id));
+        const arrived = photoQueue.drop((photo) => stored.has(photo.id));
+        // And photos for a card this phone is no longer on.
+        if (data.boards.length > 0) photoQueue.drop((photo) => !data.boards.some((b) => b.id === photo.boardId));
 
         const before = current.squares;
         set({
           boards: keepIfSame(current.boards, boards),
           squares: keepIfSame(current.squares, squares),
           photos: keepIfSame(current.photos, data.photos),
-          members: keepIfSame(current.members, data.members),
+          members: keepIfSame(current.members, members),
           prizes: keepIfSame(current.prizes, prizes),
           photoUrls: keepRecordIfSame(current.photoUrls, photoUrls),
+          ...(arrived.length > 0
+            ? { photoCopies: { ...current.photoCopies, ...Object.fromEntries(arrived.map((photo) => [photo.id, photo.url])) } }
+            : {}),
           schemaReady: data.schemaReady,
           offline: false,
           syncedAt: Date.now(),
@@ -466,9 +625,9 @@ export const useCard = create<CardState>()(
       /**
        * Lays rows the server just sent back over the squares on screen. This phone's own
        * edits are already showing, so anything that still changes was done on the other
-       * phone, and is announced as theirs.
+       * phone, and is announced as theirs (unless `by` says otherwise).
        */
-      function applySquares(rows: Square[]): void {
+      function applySquares(rows: Square[], by: 'me' | 'them' = 'them'): void {
         const byId = new Map(rows.map((row) => [row.id, row]));
         const before = get().squares;
         const after = withPendingEdits(
@@ -478,7 +637,7 @@ export const useCard = create<CardState>()(
           }),
         );
         set({ squares: keepIfSame(before, after) });
-        announceChanges(before, get().squares, get().boards, 'them');
+        announceChanges(before, get().squares, get().boards, by);
         rememberSeen(get().squares, get().boards);
       }
 
@@ -533,6 +692,8 @@ export const useCard = create<CardState>()(
           if (existing !== get().userId) set({ userId: existing });
           return false;
         }
+        // No sign-in because the phone was just taken off the card: it stays off.
+        if (leftCodes()) throw new OffTheCard();
         const code = newestCode(get().boards, get().squares);
         const userId = await api.signInThisPhone();
         set({ userId });
@@ -548,7 +709,7 @@ export const useCard = create<CardState>()(
           applySquares([saved]);
           // The line works again: anything left from before can follow.
           if (get().offline) void get().refresh({ quiet: true });
-          else if (stuck.size > 0) void get().flushOutbox();
+          else if (stuck.size > 0) void flush();
         } catch (error) {
           const failure = toDataError(error, "Couldn't save that. Check your connection and try again.");
           if (!isRefusal(failure)) {
@@ -558,6 +719,12 @@ export const useCard = create<CardState>()(
             sayUnsent();
             if (failure.kind === 'offline') set({ offline: true });
             if (failure.kind === 'signed-out') void get().refresh({ quiet: true });
+            return;
+          }
+          if (isKeptRefusal(failure) && outbox[squareId]) {
+            // The card was kept a moment ago. What it still takes of this goes on all the same.
+            finished.add(squareId);
+            await flush();
             return;
           }
           // Refused for good. Go back to what the server had, unless a newer edit has
@@ -583,14 +750,180 @@ export const useCard = create<CardState>()(
         }
       }
 
-      /** The next blank square on a card nobody is writing in, after the given one. */
-      function nextBlank(after: Square): Square | null {
-        const { squares } = get();
+      /**
+       * Where a new idea can go: the next blank square of `rows` (one card's) after the
+       * given one that nobody is writing in. A square somebody left a hint or a plan in
+       * comes last.
+       */
+      function nextBlank(after: Square, rows: Square[]): Square | null {
         const me = personaNow(get(), after.board_id);
-        const free = blankSquares(squaresOf(squares, after.board_id)).filter(
-          (s) => s.id !== after.id && !outbox[s.id] && writingHere(s, me, Date.now()) === null,
-        );
-        return free.find((s) => s.position > after.position) ?? free[0] ?? null;
+        const free = blankSquares(rows).filter((s) => !outbox[s.id] && !isSealedFor(s, me) && writingHere(s, me, Date.now()) === null);
+        const clean = free.filter((s) => !hasWords(s));
+        const pool = clean.length > 0 ? clean : free;
+        return pool.find((s) => s.position > after.position) ?? pool[0] ?? null;
+      }
+
+      /**
+       * Puts a new idea on the card. It only ever goes into a square that is blank at that
+       * moment. If somebody else's idea is there by now, this one moves on, whole, to the
+       * next blank square: neither is written over, and the two are never mixed.
+       */
+      async function placeIdea(start: Square, news: News): Promise<void> {
+        let row = start;
+        /** The square a try just missed, though it looked blank. */
+        let missed: string | null = null;
+        for (;;) {
+          const { id } = row;
+          const entry = outbox[id];
+          if (!entry || isBeingWritten(id)) return;
+          const me = personaNow(get(), row.board_id);
+          const now = standing(entry, row, me);
+
+          if (now === 'mine') {
+            // An earlier try arrived, and only the answer was lost. Whatever has been
+            // changed here since goes after it, like any other edit.
+            if (entry.moved) news.moved.push({ on: row, why: entry.moved });
+            setOutbox(markArrived(outbox, id));
+            await sendEdit(row, news);
+            return;
+          }
+
+          if (now === 'taken') {
+            if (!hasWords(entry.patch)) {
+              // A seal over nothing: nobody loses a word if it goes.
+              setOutbox(dropEntry(outbox, id));
+              applySquares([row]);
+              return;
+            }
+            const home = nextBlank(row, await api.fetchCardSquares(row.board_id));
+            const latest = outbox[id];
+            if (!latest || isBeingWritten(id)) return;
+            if (!home) {
+              // The card is full. The words wait here for the first square that comes free.
+              const asideId = crypto.randomUUID();
+              const patch = { ...latest.patch };
+              if (latest.statusFollowsTitle) delete patch.status;
+              setAsides(putAside(get().asides, { kind: 'homeless', boardId: row.board_id, squareId: id, patch }, asideId));
+              photoQueue.move(id, besideAside(asideId));
+              setOutbox(dropEntry(outbox, id));
+              applySquares([row], 'me');
+              return;
+            }
+            setOutbox(moveEntry(outbox, id, home, 'shared'));
+            wentTo.set(id, home.id);
+            photoQueue.move(id, home.id);
+            applySquares([row, home], 'me');
+            emit('ideaMoved', { boardId: row.board_id, from: id, to: home.id });
+            row = home;
+            continue;
+          }
+
+          const idea = ideaOf(entry, row);
+          if (Object.keys(idea).length === 0) {
+            setOutbox(dropEntry(outbox, id));
+            applySquares([row]);
+            return;
+          }
+          setOutbox(noteSending(outbox, id, idea));
+          let saved: Square | null;
+          try {
+            saved = await api.fillBlankSquare(id, idea, me);
+          } catch (error) {
+            if (!isRefusal(error)) throw error;
+            await turnedDown(row, idea, error, news);
+            return;
+          }
+          if (saved) {
+            confirmed += 1;
+            if (entry.moved) news.moved.push({ on: saved, why: entry.moved });
+            setOutbox(settleFields(outbox, id, idea));
+            applySquares([saved]);
+            return;
+          }
+          // Somebody was quicker by a moment: look at what is there now. (If it still
+          // looks blank the second time, something else is wrong, and it is tried later.)
+          if (missed === id) return;
+          missed = id;
+          const [again] = await api.fetchSquares([id]);
+          if (!again) return;
+          row = again;
+        }
+      }
+
+      /** Sends what a waiting edit may still change in a square, going by what the server holds now. */
+      async function sendEdit(row: Square, news: News): Promise<void> {
+        const { id } = row;
+        const entry = outbox[id];
+        if (!entry) return;
+        const { send, overtaken, stays } = resolveEdit(entry, row);
+        if (stays) {
+          news.stays.push(row);
+          setOutbox(dropEntry(outbox, id));
+          applySquares([row]);
+          return;
+        }
+        const words = wordsAmong(entry.patch, overtaken);
+        if (words) setAsides(putAside(get().asides, { kind: 'gave-way', boardId: row.board_id, squareId: id, patch: words }, `gave-way:${id}`));
+        const sending = Object.keys(send) as Array<keyof SquarePatch>;
+        const rest = (Object.keys(entry.patch) as Array<keyof SquarePatch>).filter((key) => !sending.includes(key));
+        setOutbox(dropFields(outbox, id, rest));
+        if (sending.length === 0) {
+          applySquares([row]);
+          return;
+        }
+        try {
+          applySquares([await squareWrites.push(id, send)]);
+        } catch (error) {
+          if (!isRefusal(error)) throw error;
+          await turnedDown(row, send, error, news);
+        }
+      }
+
+      /**
+       * The server will never take this change. If that is because its card has been kept
+       * since, the date itself still counts: the daub, the day and the lines go on, and
+       * words the square no longer takes go into its notes. Anything else is let go, and
+       * the square shows what the server has.
+       */
+      async function turnedDown(row: Square, change: SquarePatch, error: unknown, news: News): Promise<void> {
+        const { id } = row;
+        const fields = Object.keys(change) as Array<keyof SquarePatch>;
+        const rest = isKeptRefusal(error) ? forKeptCard(change, row, outbox[id]?.statusFollowsTitle ?? false) : null;
+        if (rest) {
+          setOutbox(replaceEdit(outbox, id, rest, row));
+          try {
+            applySquares([await squareWrites.push(id, rest)]);
+            if (rest.date_notes !== change.date_notes) news.noted.push(row);
+            return;
+          } catch (again) {
+            if (!isRefusal(again)) throw again;
+            news.refused = toDataError(again, "A change you made earlier couldn't be saved.");
+          }
+        } else if (isKeptRefusal(error)) {
+          const words = wordsAmong(change, fields);
+          if (words) setAsides(putAside(get().asides, { kind: 'refused', boardId: row.board_id, squareId: id, patch: words }, `refused:${id}`));
+        } else {
+          news.refused = toDataError(error, "A change you made earlier couldn't be saved.");
+        }
+        setOutbox(rest ? dropEntry(outbox, id) : dropFields(outbox, id, fields));
+        applySquares([row]);
+      }
+
+      /** Ideas that found the card full go on the first square that has come free since. */
+      function houseTheHomeless(): void {
+        for (const aside of get().asides) {
+          if (aside.kind !== 'homeless') continue;
+          const squares = squaresOf(get().squares, aside.boardId);
+          const from = squares.find((s) => s.id === aside.squareId);
+          const home = from ? nextBlank(from, squares) : null;
+          if (!home) continue;
+          setAsides(takeAside(get().asides, aside.id));
+          setOutbox(putIdea(outbox, home, aside.patch, aside.patch.status !== 'completed', 'waited'));
+          photoQueue.move(besideAside(aside.id), home.id);
+          applySquares([home], 'me');
+          finished.add(home.id);
+        }
+        if (finished.size > 0) void flush();
       }
 
       /**
@@ -600,91 +933,121 @@ export const useCard = create<CardState>()(
        */
       async function flushOnce(): Promise<void> {
         const ids = [...new Set([...finished, ...stuck])].filter(
-          (id) => !held.has(id) && (finished.has(id) || squareWrites.pending(id) === null),
+          (id) => !isBeingWritten(id) && (finished.has(id) || squareWrites.pending(id) === null),
         );
+        // Taken off the list now, so that a square saved again while this round is under
+        // way is seen to be on it again.
+        for (const id of ids) finished.delete(id);
         if (ids.length === 0) return;
-        /** Words this phone wrote that gave way to the other phone's, by square. */
-        const gaveWay = new Map<string, SquarePatch>();
-        const moved: Square[] = [];
-        let refused: DataError | null = null;
+
+        const news: News = { moved: [], stays: [], noted: [], refused: null };
+        set((s) => ({ saving: s.saving + 1 }));
         try {
           const rows = new Map((await api.fetchSquares(ids)).map((row) => [row.id, row]));
           for (const id of ids) {
-            const entry = outbox[id];
-            const row = rows.get(id);
-            const allFields = Object.keys(entry?.patch ?? {}) as Array<keyof SquarePatch>;
             // Settled by another save in the meantime, or being written on again.
-            if (!entry || held.has(id)) {
-              finished.delete(id);
-              continue;
-            }
-            if (!row) {
-              // The square is on none of this phone's cards any more.
-              if (!get().squares.some((s) => s.id === id)) setOutbox(dropFields(outbox, id, allFields));
-              finished.delete(id);
-              continue;
-            }
-
-            const { send, overtaken } = resolveEdit(entry, row);
-            const wasBlank = String(entry.base.title ?? '').trim() === '';
-            const home = wasBlank && overtaken.includes('title') && (entry.patch.title ?? '').trim() !== '' ? nextBlank(row) : null;
-            if (home) {
-              // Both wrote a new idea in the same blank square. Neither is lost: the one
-              // that came second takes the next blank square.
-              const idea: SquarePatch = { ...entry.patch };
-              if (entry.statusFollowsTitle) delete idea.status;
-              setOutbox(dropFields(outbox, id, allFields));
-              finished.delete(id);
-              applySquares([row]);
-              moved.push(home);
-              await get().patchSquare(home.id, idea);
-              continue;
-            }
-
-            const words = overtaken.filter((key) => WORDS.includes(key));
-            if (words.length > 0) gaveWay.set(id, Object.fromEntries(words.map((key) => [key, entry.patch[key]])) as SquarePatch);
-            const sending = Object.keys(send) as Array<keyof SquarePatch>;
-            setOutbox(dropFields(outbox, id, allFields.filter((key) => !sending.includes(key))));
-            if (sending.length === 0) {
-              finished.delete(id);
-              applySquares([row]);
-              continue;
-            }
-            try {
-              const saved = await squareWrites.push(id, send);
-              finished.delete(id);
-              applySquares([saved]);
-            } catch (error) {
-              if (!isRefusal(error)) throw error;
-              refused = toDataError(error, "A change you made earlier couldn't be saved.");
-              setOutbox(dropFields(outbox, id, sending));
-              finished.delete(id);
-              applySquares([row]);
+            if (!outbox[id] || isBeingWritten(id)) continue;
+            const row = rows.get(id);
+            if (row) {
+              await (outbox[id].fresh ? placeIdea(row, news) : sendEdit(row, news));
+            } else if (!get().squares.some((s) => s.id === id)) {
+              // The square is on none of this phone's cards any more. (An edit to one that
+              // is still on screen is kept: the phone may only have lost its sign-in.)
+              setOutbox(dropEntry(outbox, id));
             }
           }
         } catch (error) {
-          // No way through just now. Everything not crossed off is kept for the next try.
-          for (const id of finished) if (outbox[id]) stuck.add(id);
-          finished.clear();
-          if (toDataError(error, '').kind === 'offline') set({ offline: true });
+          // No way through just now. Whatever has not been crossed off waits for the next try.
+          const { kind } = toDataError(error, '');
+          if (kind === 'offline') set({ offline: true });
+          if (kind === 'signed-out' && !refreshPromise && !startPromise) void get().refresh({ quiet: true });
         } finally {
+          // Every edit is being written, on its way, just finished, or waiting: never none of these.
+          for (const id of Object.keys(outbox)) {
+            if (!isBeingWritten(id) && !finished.has(id) && squareWrites.pending(id) === null) stuck.add(id);
+          }
+          set((s) => ({ saving: Math.max(0, s.saving - 1) }));
           sayUnsent();
         }
+        tell(news);
+      }
 
-        if (refused) notify.error(refused);
-        for (const home of moved) {
-          notify.info(`You both wrote in the same square. Yours is on ${callNumber(home.board_id, home.position).label} now.`);
+      /** Rounds of flushOnce until nothing has been added meanwhile, then the photos. */
+      function flush(): Promise<void> {
+        flushAgain = true;
+        flushPromise ??= (async () => {
+          try {
+            while (flushAgain) {
+              flushAgain = false;
+              await flushOnce();
+            }
+          } finally {
+            flushPromise = null;
+          }
+          // Photos of an idea that has its square now.
+          void photoQueue.send();
+        })();
+        return flushPromise;
+      }
+
+      /** What a round of sending changed for the person, in words. */
+      function tell(news: News): void {
+        const label = (s: Square) => callNumber(s.board_id, s.position).label;
+        const boardOf = (s: Square) => get().boards.find((b) => b.id === s.board_id);
+        if (news.refused) notify.error(news.refused);
+        for (const { on: s, why } of news.moved) {
+          const what = why === 'shared' ? 'You both wrote in the same square. Yours' : `“${quoteOf({ title: s.title ?? s.teaser ?? s.description })}”`;
+          notify.info(`${what} is on ${label(s)} now.`);
         }
-        if (gaveWay.size > 0) {
-          const [firstId] = gaveWay.keys();
-          const board = get().boards.find((b) => b.id === get().squares.find((s) => s.id === firstId)?.board_id);
-          const me = board ? personaNow(get(), board.id) : null;
-          const whose = board && me ? `${personaName(board, otherPersona(me))}'s` : "The other phone's";
-          const what = gaveWay.size === 1 ? 'the same square' : `the same ${numberWord(gaveWay.size)} squares`;
-          notify.offer(`You both changed ${what}. ${whose} words are on the card.`, 'Use mine', () => {
-            for (const [id, words] of gaveWay) void get().patchSquare(id, words).catch((error) => notify.error(error));
-          });
+        for (const s of news.stays) {
+          const board = boardOf(s);
+          const me = personaNow(get(), s.board_id);
+          const who = board && me ? personaName(board, otherPersona(me)) : 'The other phone';
+          notify.info(`${label(s)} was not cleared. ${who} has ${s.status === 'completed' ? 'daubed' : 'changed'} it since.`);
         }
+        for (const s of news.noted) {
+          notify.info(`The ${boardOf(s)?.year ?? 'old'} card is kept now, so what you wrote went into that date's notes.`);
+        }
+      }
+
+      /**
+       * An unfinished idea opens again with its form when the card comes up. One that is
+       * on another card than the one on screen has no form to come back to: it goes out.
+       */
+      function finishStrays(): void {
+        const board = activeBoard();
+        const open = board && board.archived_at === null && skinFor(board) === 'hall' ? board.id : null;
+        for (const id of Object.keys(outbox)) {
+          if (!isBeingWritten(id) || get().squares.some((s) => s.id === id && s.board_id === open)) continue;
+          setOutbox(markHeld(outbox, id, false));
+          finished.add(id);
+        }
+        if (finished.size > 0) void flush();
+      }
+
+      /** Photos that were still waiting when the app last went away. */
+      function readStash(): void {
+        stashRead ??= stashedPhotos().then((left) => {
+          const stored = new Set(get().photos.map((p) => p.id));
+          for (const photo of left) if (stored.has(photo.id)) void unstashPhoto(photo.id);
+          photoQueue.restore(left.filter((photo) => !stored.has(photo.id)));
+          if (get().phase === 'ready') void photoQueue.send();
+        });
+      }
+
+      /**
+       * The square an idea is on now, for something that was started on another one: a new
+       * idea may have had to move between a daub and the tap on Undo.
+       */
+      function whereNow(square: Square): Square {
+        const seen = new Set<string>();
+        let here: Square | undefined = square;
+        while (here && here.status !== 'completed' && !seen.has(here.id)) {
+          seen.add(here.id);
+          const next = wentTo.get(here.id);
+          here = next ? get().squares.find((s) => s.id === next) : undefined;
+        }
+        return here?.status === 'completed' ? here : square;
       }
 
       /** Tells the server about cards first opened on this phone, if it does not know yet. */
@@ -715,6 +1078,9 @@ export const useCard = create<CardState>()(
         prizes: [],
         photoUrls: {},
         syncedAt: null,
+        waitingPhotos: [],
+        photoCopies: {},
+        asides: parseAsides(quietStorage.getItem(ASIDE_KEY)),
         saving: 0,
         unsent: stuck.size,
         guest: readGuest(),
@@ -737,6 +1103,7 @@ export const useCard = create<CardState>()(
             }, patience + SAY_OFFLINE_AFTER_MS),
           ];
 
+          readStash();
           startPromise = (async () => {
             let notice: string | null = null;
             try {
@@ -800,7 +1167,7 @@ export const useCard = create<CardState>()(
               set({ userId });
 
               // Edits left over from last time go out first, so the card appears settled.
-              if (stuck.size > 0) await get().flushOutbox();
+              if (stuck.size > 0) await flush();
               await load({ freshLinks: true });
               // Signed in, but the sign-in is on no card.
               if (get().boards.length === 0 && (await findWayBack())) await load();
@@ -827,7 +1194,11 @@ export const useCard = create<CardState>()(
               announceWhileAway(get().squares, get().boards);
               rememberSeen(get().squares, get().boards);
               void sendOpened();
+              finishStrays();
+              houseTheHomeless();
+              void photoQueue.send(true);
             } catch (error) {
+              if (error instanceof OffTheCard) return;
               const e = toDataError(error, "Couldn't load your card.");
               // Show the last saved copy if there is one; it is better than an empty screen.
               if (get().boards.length > 0) {
@@ -865,8 +1236,9 @@ export const useCard = create<CardState>()(
                 if (get().phase !== 'ready') return;
                 const rejoined = await ensureSignedIn();
                 await sendOpened();
-                if (stuck.size > 0) await get().flushOutbox();
+                if (stuck.size > 0) await flush();
                 const codeBefore = newestCode(get().boards, get().squares);
+                const wasOffline = get().offline;
                 const { before } = await load();
                 if (get().boards.length === 0) {
                   set({ phase: 'welcome', notice: 'This phone is no longer on a card.' });
@@ -877,8 +1249,12 @@ export const useCard = create<CardState>()(
                 rememberSeen(get().squares, get().boards);
                 // A new code, or a new card: remember the one that leads back here now.
                 if (rejoined || newestCode(get().boards, get().squares) !== codeBefore) persistCookie();
+                houseTheHomeless();
+                // The line is back: photos need not sit out the rest of their pause.
+                void photoQueue.send(wasOffline || rejoined);
               } while (refreshAgain);
             } catch (error) {
+              if (error instanceof OffTheCard) return;
               const e = toDataError(error, "Couldn't refresh the card.");
               if (e.kind === 'offline') set({ offline: true });
               if (!options?.quiet) throw e;
@@ -977,7 +1353,10 @@ export const useCard = create<CardState>()(
             await api.setMyPersona(boardId, persona);
             persistCookie();
           } catch (error) {
-            set({ members: previous });
+            // Only this phone's own rows: the rest may have been fetched afresh since.
+            set((s) => ({
+              members: s.members.map((m) => (m.user_id === s.userId ? { ...m, persona: personaOn(previous, m.user_id, m.board_id) } : m)),
+            }));
             throw toDataError(error, "Couldn't save whose phone this is.");
           }
         },
@@ -1027,50 +1406,70 @@ export const useCard = create<CardState>()(
         patchSquare: async (squareId, rawPatch, options) => {
           const before = get().squares.find((s) => s.id === squareId);
           if (!before) return;
-          let patch = normalisePatch(before, rawPatch);
+          const patch = normalisePatch(before, rawPatch);
+          // A new idea is always somebody's, whichever screen it was written on.
+          if (before.status === 'empty' && !before.is_free && !isBlank(patch.title) && !('author' in patch)) {
+            patch.author = personaNow(get(), before.board_id);
+          }
+          // Written down before anything else, so nothing typed is ever only in the air.
+          const wasHeld = isBeingWritten(squareId);
+          setOutbox(markHeld(addEdit(outbox, squareId, patch, before, rawPatch), squareId, options?.hold === true));
           const squaresBefore = get().squares;
           set((s) => ({ squares: replaceById(s.squares, { ...before, ...patch }) }));
           announceChanges(squaresBefore, get().squares, get().boards, 'me');
           rememberSeen(get().squares, get().boards);
-          // Written down before it is sent, so nothing typed is ever only in the air.
-          setOutbox(addEdit(outbox, squareId, patch, before, rawPatch));
+          if (options?.hold) return;
 
-          if (options?.hold) {
-            held.add(squareId);
+          const entry = outbox[squareId];
+          if (entry && (entry.fresh || wasHeld || isClear(entry))) {
+            // A new idea, or the end of one: these go by what the square holds on the
+            // server at that moment, not by what this phone last saw of it.
+            const clearing = isClear(entry);
+            finished.add(squareId);
+            await flush();
+            if (clearing) houseTheHomeless();
             return;
           }
-          // Whatever was held back goes out together with this.
-          if (held.delete(squareId)) patch = outbox[squareId]?.patch ?? patch;
           await sendSquare(squareId, patch);
         },
 
         release: async (squareId) => {
-          if (!held.delete(squareId) || !outbox[squareId]) return;
+          if (!isBeingWritten(squareId)) return;
+          setOutbox(markHeld(outbox, squareId, false));
           finished.add(squareId);
-          await get().flushOutbox();
+          await flush();
         },
 
-        claimSquare: (squareId, persona) => {
-          // Best effort, and never a word of what is being written.
-          squareWrites
-            .push(squareId, { author: persona })
-            .then((row) => applySquares([row]))
+        claimSquare: (squareId, writing) => {
+          const square = get().squares.find((s) => s.id === squareId);
+          const me = square ? personaNow(get(), square.board_id) : null;
+          if (!me) return;
+          // Best effort, one after the other, and never a word of what is being written.
+          claims = claims
+            .then(() => api.claimBlankSquare(squareId, me, writing, new Date(Date.now() - WRITING_MS)))
+            .then((row) => {
+              if (!row) return;
+              confirmed += 1;
+              applySquares([row]);
+            })
             .catch(() => undefined);
         },
 
         flushOutbox: () => {
-          flushAgain = true;
-          flushPromise ??= (async () => {
-            try {
-              while (flushAgain) {
-                flushAgain = false;
-                await flushOnce();
-              }
-            } finally {
-              flushPromise = null;
-            }
-          })();
-          return flushPromise;
+          void photoQueue.send(true);
+          return flush();
+        },
+
+        answerAside: (id, act) => {
+          const aside = get().asides.find((a) => a.id === id);
+          if (!aside) return;
+          setAsides(takeAside(get().asides, id));
+          if (aside.kind === 'homeless') photoQueue.drop((photo) => photo.squareId === besideAside(id));
+          else if (act && aside.kind === 'gave-way') {
+            void get()
+              .patchSquare(aside.squareId, aside.patch)
+              .catch((error) => notify.error(error));
+          }
         },
 
         daub: async (squareId, day) => {
@@ -1094,13 +1493,13 @@ export const useCard = create<CardState>()(
         },
 
         liftDaub: async (squareId, options) => {
-          const square = get().squares.find((s) => s.id === squareId);
-          if (!square) return;
-          const hasWords = square.is_free || (square.title ?? '').trim() !== '';
-          const patch: SquarePatch = { status: hasWords ? 'filled' : 'empty', completed_at: null };
+          const pressed = get().squares.find((s) => s.id === squareId);
+          if (!pressed) return;
+          const square = whereNow(pressed);
+          const patch: SquarePatch = { status: square.is_free || !isBlank(square.title) ? 'filled' : 'empty', completed_at: null };
           // In one save, so there is no moment when the words lie open on the other phone.
           if (options?.reseal) patch.revealed_at = null;
-          await get().patchSquare(squareId, patch);
+          await get().patchSquare(square.id, patch);
         },
 
         unseal: async (squareId) => {
@@ -1147,42 +1546,22 @@ export const useCard = create<CardState>()(
           }
         },
 
-        addPhoto: async (squareId, file) => {
-          const square = get().squares.find((s) => s.id === squareId);
-          if (!square) throw new DataError('unknown', "That square isn't on this card any more.");
-          if (photosOf(get().photos, squareId).length >= MAX_PHOTOS_PER_SQUARE) {
+        addPhoto: async (squareId, file, id = crypto.randomUUID()) => {
+          const { full, thumb, width, height } = await preparePhoto(file);
+          const pressed = get().squares.find((s) => s.id === squareId);
+          if (!pressed) throw new DataError('unknown', "That square isn't on this card any more.");
+          // Its date may have moved to another square while the picture was being made smaller.
+          const square = whereNow(pressed);
+          const { photos, waitingPhotos } = get();
+          const here = photosOf(photos, square.id).length + waitingPhotos.filter((p) => p.squareId === square.id).length;
+          if (here >= MAX_PHOTOS_PER_SQUARE) {
             throw new DataError('photo-refused', `A date keeps up to ${MAX_PHOTOS_PER_SQUARE} photos. Remove one to add another.`);
           }
-          const prepared = await preparePhoto(file);
-          if (storageUsed(get().photos, square.board_id) + prepared.full.size + prepared.thumb.size > STORAGE_LIMIT_BYTES) {
+          const onTheWay = waitingPhotos.filter((p) => p.boardId === square.board_id).reduce((sum, p) => sum + p.bytes, 0);
+          if (storageUsed(photos, square.board_id) + onTheWay + full.size + thumb.size > STORAGE_LIMIT_BYTES) {
             throw new DataError('photo-refused', "This card's photo storage is full (250 MB). Remove a few photos to add more.");
           }
-          set((s) => ({ saving: s.saving + 1 }));
-          try {
-            const photo = await api.uploadPhoto({
-              boardId: square.board_id,
-              squareId,
-              full: prepared.full,
-              thumb: prepared.thumb,
-              width: prepared.width,
-              height: prepared.height,
-            });
-            confirmed += 1;
-            let urls: Record<string, string> = {};
-            try {
-              urls = await api.signPhotoUrls(photo.thumb_path ? [photo.storage_path, photo.thumb_path] : [photo.storage_path]);
-            } catch {
-              // The next refresh signs it.
-            }
-            set((s) => ({
-              // A refresh may have brought it already.
-              photos: s.photos.some((p) => p.id === photo.id) ? s.photos : [...s.photos, photo],
-              photoUrls: { ...s.photoUrls, ...urls },
-            }));
-            return photo;
-          } finally {
-            set((s) => ({ saving: Math.max(0, s.saving - 1) }));
-          }
+          await photoQueue.add({ id, boardId: square.board_id, squareId: square.id, full, thumb, width, height, addedAt: Date.now() });
         },
 
         removePhoto: async (photo) => {
@@ -1191,6 +1570,8 @@ export const useCard = create<CardState>()(
           try {
             await api.deletePhoto(photo);
             confirmed += 1;
+            const copy = get().photoCopies[photo.id];
+            if (copy) URL.revokeObjectURL(copy);
             // A refresh that was under way may have put it back.
             set((s) => ({ photos: without(s.photos) }));
           } catch (error) {
@@ -1223,12 +1604,17 @@ export const useCard = create<CardState>()(
         signOut: async () => {
           // Noted first: whatever fails after this, the phone stays off the card.
           markLeft(get().boards.map((b) => b.couple_code));
+          epoch += 1;
           clearPendingInvitation();
           await api.signOutThisPhone();
-          held.clear();
           finished.clear();
           stuck.clear();
+          wentTo.clear();
           setOutbox({});
+          setAsides([]);
+          const pictures = [...photoQueue.drop(() => true).map((p) => p.url), ...Object.values(get().photoCopies)];
+          for (const url of pictures) URL.revokeObjectURL(url);
+          void clearStash();
           writeGuest(null);
           usePrefs.getState().forgetCards();
           try {
@@ -1249,6 +1635,7 @@ export const useCard = create<CardState>()(
             members: [],
             prizes: [],
             photoUrls: {},
+            photoCopies: {},
             syncedAt: null,
             unsent: 0,
             guest: null,
@@ -1259,6 +1646,7 @@ export const useCard = create<CardState>()(
     {
       name: 'datebingo.card',
       version: 1,
+      storage: createJSONStorage(() => quietStorage),
       // The last good copy of the cards, so the app opens instantly and still shows
       // something without a connection.
       partialize: (s) => ({
@@ -1346,7 +1734,13 @@ export function usePrizes(boardId: string | null | undefined): Prize[] {
   return useMemo(() => (boardId ? prizes.filter((p) => p.board_id === boardId) : []), [prizes, boardId]);
 }
 
-/** For non-React callers and tests. */
-export function waitForSaves(): Promise<void> {
-  return squareWrites.idle();
+/** Photos chosen on this phone for a square that the server does not have yet. */
+export function useWaitingPhotos(squareId: string | null | undefined): WaitingPhoto[] {
+  const waiting = useCard((s) => s.waitingPhotos);
+  return useMemo(() => waiting.filter((p) => p.squareId === squareId), [waiting, squareId]);
+}
+
+/** The square of an idea on this card whose form was still open when the app went away. */
+export function unfinishedIdea(boardId: string): string | null {
+  return useCard.getState().squares.find((s) => s.board_id === boardId && isBeingWritten(s.id))?.id ?? null;
 }

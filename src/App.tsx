@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { AsideNotices } from '@/components/AsideNotices';
 import { InstallCoach } from '@/components/InstallCoach';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { WhoIsHolding } from '@/components/WhoIsHolding';
@@ -188,6 +189,7 @@ function Gate() {
       <WhoIsHolding />
       <OfflineBanner />
       <InstallCoach />
+      <AsideNotices />
       <Effects />
     </>
   );
