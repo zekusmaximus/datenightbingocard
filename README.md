@@ -110,7 +110,7 @@ Supabase project settings the app relies on:
 
 ### Upgrading a 2026 installation
 
-The 2027 migration (`supabase/migrations/20261223120000_2027_edition.sql`) is additive: it adds columns, a table, functions and policies, and changes no existing data. The 2026 app keeps working against the migrated database, so the order below has no window in which anything is broken.
+The 2027 migration (`supabase/migrations/20261223171938_2027_edition.sql`) is additive: it adds columns, a table, functions and policies, and changes no existing data. The 2026 app keeps working against the migrated database, so the order below has no window in which anything is broken.
 
 1. **Apply the migration first.** Either `supabase link --project-ref <ref>` then `supabase db push`, or paste the file into the SQL editor of the Supabase dashboard and run it. It is safe to run more than once.
 2. **Deploy the new build.** Phones that have the 2026 app open or installed load it once more from their cache, then the new service worker reloads them onto the new build within a few seconds.

@@ -633,7 +633,7 @@ test('the migration can be applied again without changing anything', () => {
       union all select 'm:' || board_id || user_id || coalesce(persona, '') from public.board_members
     ) x`);
   const before_ = fingerprint();
-  for (const f of ['20261223120000_2027_edition.sql']) {
+  for (const f of ['20261223171938_2027_edition.sql']) {
     execFileSync('psql', [DB_URL, '-v', 'ON_ERROR_STOP=1', '-q', '-1', '-f', join(here, '..', 'supabase', 'migrations', f)], { stdio: 'pipe' });
   }
   assert.equal(fingerprint(), before_);

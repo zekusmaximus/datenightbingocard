@@ -3,7 +3,8 @@
 --
 -- Additive. No table, column, row or stored photo that exists today is
 -- dropped, rewritten or deleted. The only removals are two permissive
--- INSERT policies whose job is done by the functions below.
+-- INSERT policies whose job is done by the functions below; a third is
+-- replaced by a stricter one of the same name.
 --
 -- The 2026 app keeps working against this schema, so a phone that still
 -- has last year's build cached is not broken while it updates.
@@ -809,7 +810,6 @@ begin
 end;
 $$;
 
--- Record the moment the card was first opened by the person it was made for.
 -- The way back to a gift that is still being prepared, for the person preparing it.
 --
 -- Only the phone that started the card is on it. If that phone forgets its sign-in, or
@@ -854,6 +854,7 @@ begin
 end;
 $$;
 
+-- Record the moment the card was first opened by the person it was made for.
 create or replace function public.mark_board_opened(p_board_id uuid)
 returns timestamptz
 language plpgsql
