@@ -1,8 +1,10 @@
 // Writing an idea. A blank square opens straight onto this form, and "Edit the idea"
-// comes back to it. There is no save button: every field saves as it is typed.
+// comes back to it. There is no save button: every field saves as it is typed. A new
+// idea is kept on this phone until the form is left (see SheetSaver); the other phone
+// only learns that someone is writing here.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { IdeaCaller, type CalledIdea } from '@/components/caller/IdeaCaller';
-import { isSealedByMe, previousBoard } from '@/lib/cards';
+import { isSealedByMe, previousBoard, writingHere } from '@/lib/cards';
 import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 import { useCard } from '@/stores/card';
@@ -36,6 +38,9 @@ interface IdeaFormProps {
   /** Leaves the form for the read view. Given only when an idea is being edited. */
   onBack?: () => void;
 }
+
+/** How often to say again that this square is still being written in. */
+const CLAIM_EVERY_MS = 4 * 60 * 1000;
 
 function leaveOnEnter(e: KeyboardEvent<HTMLInputElement>) {
   if (e.key === 'Enter') e.currentTarget.blur();
@@ -108,6 +113,23 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
   const otherName = persona ? personaName(board, otherPersona(persona)) : '';
   const canSeal = persona !== null && (fresh || square.author === persona);
 
+  // The other person, if they are writing in this same blank square right now.
+  const [alsoWriting] = useState(() => (fresh ? writingHere(square, persona, Date.now()) : null));
+  const claimedAt = useRef(0);
+  /** Lets the other phone see that this square is being written in, and nothing more. */
+  const claim = () => {
+    if (!fresh || !persona || Date.now() - claimedAt.current < CLAIM_EVERY_MS) return;
+    claimedAt.current = Date.now();
+    useCard.getState().claimSquare(square.id, persona);
+  };
+  useEffect(
+    () => () => {
+      // Left without a word: the square is free again.
+      if (claimedAt.current > 0 && !hadTitle.current) useCard.getState().claimSquare(square.id, null);
+    },
+    [square.id],
+  );
+
   /**
    * Every change to the title goes through here, because the title decides what the
    * square is: with words it is an idea (and has an author), without them it is blank.
@@ -116,13 +138,14 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
     setTitle(next);
     const clean = cleanText(next, TITLE_MAX);
     const patch: SquarePatch = { ...also, title: clean };
+    if (clean !== null) claim();
     if (clean !== null && !hadTitle.current) {
       if (persona) patch.author = persona;
       if (sealed && persona) {
         patch.is_surprise = true;
         patch.revealed_at = null;
       }
-      // Sent at once: from its first letter the square is an idea, on the card and on the other phone.
+      // From its first letter the square is an idea on this phone's card.
       saver.save(patch, true);
     } else if (clean === null && hadTitle.current) {
       patch.is_surprise = false;
@@ -171,8 +194,34 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
     saver.save(next ? { is_surprise: true, revealed_at: null, author: persona } : { is_surprise: false }, true);
   };
 
+  const sealBlock = canSeal && (
+    <div className={fresh ? 'mb-3 border-b-2 border-hall pb-2.5' : 'mt-4 border-t-2 border-hall pt-2'}>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={sealed}
+        aria-describedby={sealHintId}
+        onClick={toggleSeal}
+        className="flex min-h-[48px] w-full items-center justify-between gap-4 text-left"
+      >
+        <span className="t-label text-hall">Seal it as a surprise for {otherName}</span>
+        <SealSwitch on={sealed} />
+      </button>
+      <p id={sealHintId} className="t-caption text-ink-soft">
+        {sealed || !fresh ? `${otherName} sees foil and your hint until they scratch it.` : `${otherName} sees nothing of this until you close it.`}
+      </p>
+    </div>
+  );
+
   return (
     <div className="animate-fade-in pt-1">
+      {alsoWriting && (
+        <p role="status" className="t-caption mb-3 italic">
+          {personaName(board, alsoWriting)} is writing in this square too.
+        </p>
+      )}
+      {/* On a new idea the seal comes first: who it is for is part of writing it. */}
+      {fresh && sealBlock}
       <div>
         <label className="field-label" htmlFor={titleId}>
           The date
@@ -280,24 +329,7 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
         </button>
       )}
 
-      {canSeal && (
-        <div className="mt-4 border-t-2 border-hall pt-2">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={sealed}
-            aria-describedby={sealHintId}
-            onClick={toggleSeal}
-            className="flex min-h-[48px] w-full items-center justify-between gap-4 text-left"
-          >
-            <span className="t-label text-hall">Seal it as a surprise for {otherName}</span>
-            <SealSwitch on={sealed} />
-          </button>
-          <p id={sealHintId} className="t-caption text-ink-soft">
-            {otherName} sees foil and your hint until they scratch it.
-          </p>
-        </div>
-      )}
+      {!fresh && sealBlock}
 
       {fresh && <p className="t-caption mt-6 text-ink-soft">Did something that wasn't on the card? Write it here and daub it.</p>}
 

@@ -46,8 +46,6 @@ type View = 'form' | 'idea' | 'memory' | 'sealed' | 'free';
 const LANDING_MS = 650;
 /** How long the uncovered words stay where they were scratched before the sheet rearranges. */
 const REVEAL_MS = 1000;
-/** A request to close this soon after a press on a toast was made by that press. */
-const TOAST_PRESS_MS = 600;
 
 const SPOKEN: Record<View, string> = {
   form: 'Write the idea for this square. It saves as you type.',
@@ -123,6 +121,13 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
                   : 'idea';
   const view = held ?? natural;
 
+  // While a new idea is being written it stays on this phone. It goes to the card when
+  // the sheet is closed, or when the square turns into something else (a daub).
+  const writingNew = natural === 'form' && fresh;
+  useEffect(() => {
+    saver.keepHere(writingNew);
+  }, [saver, writingNew]);
+
   const holdView = (which: View, ms: number) => {
     if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
     setHeld(which);
@@ -156,23 +161,6 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
     if (open) return;
     setActionsOpen(false);
     setAsking(null);
-  }, [open]);
-
-  // A toast sits outside the sheet, so a press on one ("Undo") reads to the sheet as a
-  // press outside: a request to close. Taking a daub back should not also throw the
-  // sheet away, so presses on toasts are noted here and the close they ask for is ignored.
-  const toastPressedAt = useRef(Number.NEGATIVE_INFINITY);
-  useEffect(() => {
-    if (!open) return;
-    const note = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest('[data-sonner-toaster]')) toastPressedAt.current = performance.now();
-    };
-    document.addEventListener('pointerdown', note, true);
-    document.addEventListener('click', note, true);
-    return () => {
-      document.removeEventListener('pointerdown', note, true);
-      document.removeEventListener('click', note, true);
-    };
   }, [open]);
 
   const authorName = personaName(board, square.author);
@@ -209,6 +197,8 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
     const squareId = square.id;
     const boardId = board.id;
     const wasUpNext = board.up_next_square_id === squareId;
+    // The ink breaks the seal. Taking the ink back has to put the seal back with it.
+    const reseal = isSealedByMe(square, persona);
 
     play('thock');
     buzz();
@@ -228,7 +218,7 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
     notify.undo('Daubed.', () => {
       void (async () => {
         try {
-          await useCard.getState().liftDaub(squareId);
+          await useCard.getState().liftDaub(squareId, { reseal });
           // Daubing took it off "up next"; taking the daub back puts it there again.
           const now = useCard.getState().boards.find((b) => b.id === boardId);
           if (wasUpNext && now && now.up_next_square_id === null) await useCard.getState().setUpNext(boardId, squareId);
@@ -371,8 +361,8 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
       <Sheet
         open={open}
         onOpenChange={(next) => {
-          if (next || performance.now() - toastPressedAt.current < TOAST_PRESS_MS) return;
-          saver.flush();
+          if (next) return;
+          saver.finish();
           onClose();
         }}
         title={title}

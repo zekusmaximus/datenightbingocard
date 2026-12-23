@@ -171,14 +171,18 @@ function Invitation({ board, persona, justGiven }: InvitationProps) {
   // The show can be played on the giver's phone, held by the person it is for.
   const canPlayHere = gift !== null && board.opened_at === null && board.previous_board_id !== null && persona !== gift.recipient;
   const playHere = () => {
+    if (!gift) return;
     // The phone that made the card was marked as having seen its opening.
     usePrefs.getState().forgetOpening(board.id);
+    // From here until it is taken back, whoever holds this phone is the person the card
+    // was made for: the giver's sealed squares stay sealed, after the show as well.
+    useCard.getState().lendPhone(gift.recipient);
     navigate('/opening');
   };
 
   return (
     // The ticket is the paper on this page: everything else sits straight on the blue.
-    <Page title="Invitation" className="bg-transparent bg-none px-1 pb-4 pt-1 text-white">
+    <Page title="Invitation" bare>
       {justGiven && gift && (
         <p ref={given} tabIndex={-1} role="status" className="t-greeting mb-5 outline-none">
           Given. Now hand {recipientName} the ticket.

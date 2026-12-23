@@ -1,7 +1,7 @@
 // The bottom sheet every screen uses: a strip of newsprint that slides up over the
 // card, with a hall-blue rule along its top edge. Built on vaul (drag to dismiss,
 // focus trap, Escape to close).
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Drawer } from 'vaul';
 import { cn } from '@/lib/utils';
 import { Glyph } from './Glyph';
@@ -27,6 +27,9 @@ interface SheetProps {
   dismissible?: boolean;
 }
 
+/** Things that lie over a sheet without being part of it: a toast, the Bingo call, midnight. */
+const OVER_A_SHEET = '[data-sonner-toaster], [data-moment]';
+
 export function Sheet({
   open,
   onOpenChange,
@@ -40,6 +43,12 @@ export function Sheet({
   tall = false,
   dismissible = true,
 }: SheetProps) {
+  // What had focus when the sheet came up gets it back when the sheet goes.
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (open) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }, [open]);
+
   return (
     <Drawer.Root open={open} onOpenChange={onOpenChange} shouldScaleBackground={false} dismissible={dismissible}>
       <Drawer.Portal>
@@ -47,6 +56,23 @@ export function Sheet({
         <Drawer.Content
           // Named text on the sheet, or the hidden sentence below, or nothing at all.
           {...(describedBy ? { 'aria-describedby': describedBy } : description ? {} : { 'aria-describedby': undefined })}
+          // Focus goes to the sheet itself, not to its first field: a field would bring the
+          // keyboard up unasked. (A sheet that wants a field focused has done so by now, and
+          // then this is not called.)
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+          }}
+          // A press on "Undo", or on "Bingo!" to be done with it, is not a press beside the
+          // sheet, and must not close it.
+          onPointerDownOutside={(event) => {
+            const target = event.detail.originalEvent.target;
+            if (target instanceof Element && target.closest(OVER_A_SHEET)) event.preventDefault();
+          }}
           className={cn(
             'paper fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full max-w-[460px] flex-col border-t-[3px] border-hall outline-none',
             tall ? 'h-[92dvh]' : 'max-h-[92dvh]',

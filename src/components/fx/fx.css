@@ -8,6 +8,12 @@
   inset: 0;
   z-index: 60;
   transition: opacity 220ms ease-out;
+  /*
+   * A line is finished from inside a square's sheet, and an open sheet switches pointer
+   * events off for everything outside it. Without this, a tap to dismiss "Bingo!" would
+   * go through it and press whatever the sheet has underneath.
+   */
+  pointer-events: auto;
 }
 
 /* The ground spreads from where the ink landed, like a spill. */

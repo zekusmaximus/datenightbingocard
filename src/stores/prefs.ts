@@ -21,6 +21,8 @@ interface PrefsState {
   installCoachDismissed: boolean;
   /** Years whose midnight moment has been shown. */
   midnightSeen: Record<string, true>;
+  /** Cards opened for the first time on this phone, until the server has been told: when, by id. */
+  openedUnsent: Record<string, string>;
 
   setSound: (on: boolean) => void;
   setActiveBoard: (id: string | null) => void;
@@ -31,6 +33,10 @@ interface PrefsState {
   setPersonaHint: (persona: Persona | null) => void;
   dismissInstallCoach: () => void;
   markMidnightSeen: (year: number) => void;
+  rememberOpened: (boardId: string, at: string) => void;
+  forgetOpened: (boardId: string) => void;
+  /** Forgets everything about any card. The phone's own settings (sound) stay. */
+  forgetCards: () => void;
 }
 
 export const usePrefs = create<PrefsState>()(
@@ -44,6 +50,7 @@ export const usePrefs = create<PrefsState>()(
       personaHint: null,
       installCoachDismissed: false,
       midnightSeen: {},
+      openedUnsent: {},
 
       setSound: (sound) => set({ sound }),
       setActiveBoard: (activeBoardId) => set({ activeBoardId }),
@@ -59,6 +66,15 @@ export const usePrefs = create<PrefsState>()(
       setPersonaHint: (personaHint) => set({ personaHint }),
       dismissInstallCoach: () => set({ installCoachDismissed: true }),
       markMidnightSeen: (year) => set((s) => ({ midnightSeen: { ...s.midnightSeen, [String(year)]: true } })),
+      rememberOpened: (boardId, at) => set((s) => ({ openedUnsent: { ...s.openedUnsent, [boardId]: at } })),
+      forgetOpened: (boardId) =>
+        set((s) => {
+          const next = { ...s.openedUnsent };
+          delete next[boardId];
+          return { openedUnsent: next };
+        }),
+      forgetCards: () =>
+        set({ activeBoardId: null, openingSeen: {}, seenDone: {}, callerMood: null, personaHint: null, openedUnsent: {}, installCoachDismissed: false }),
     }),
     { name: 'datebingo.prefs', version: 1 },
   ),

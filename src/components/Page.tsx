@@ -18,9 +18,11 @@ interface PageProps {
   footer?: ReactNode;
   /** Extra classes for the paper, e.g. "skin-2026". */
   className?: string;
+  /** No paper: the content sits straight on the hall blue, and is coloured for it. */
+  bare?: boolean;
 }
 
-export function Page({ title, backTo = '/', backLabel = 'Back to the card', action, children, footer, className }: PageProps) {
+export function Page({ title, backTo = '/', backLabel = 'Back to the card', action, children, footer, className, bare = false }: PageProps) {
   const navigate = useNavigate();
   return (
     <div className="on-blue flex min-h-dvh flex-col">
@@ -39,7 +41,7 @@ export function Page({ title, backTo = '/', backLabel = 'Back to the card', acti
             {action}
           </div>
         </header>
-        <main className={cn('paper mx-3 flex-1 px-5 py-5', !footer && 'mb-3', className)}>{children}</main>
+        <main className={cn('mx-3 flex-1', bare ? 'px-1 pb-4 pt-1' : 'paper px-5 py-5', !footer && 'mb-3', className)}>{children}</main>
         {footer && (
           <footer className="paper mx-3 mb-3 flex-none border-t-2 border-hall px-5 pt-3" style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom))' }}>
             {footer}

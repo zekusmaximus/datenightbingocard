@@ -69,6 +69,7 @@ function openChannel(boardIds: string[]): void {
     // No filter: row-level security already limits this to cards the phone is on, and
     // it is how a card that has just been handed over announces itself.
     .on('postgres_changes', { event: '*', schema: 'public', table: 'boards' }, ring)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'prizes' }, ring)
     // The socket joins before the database side of the subscription is ready; anything
     // changed in that gap would be missed, so fetch once more when it confirms.
     .on('system', {}, (message: { extension?: string; status?: string }) => {

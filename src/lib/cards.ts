@@ -158,6 +158,21 @@ export function openIdeas(squares: readonly Square[]): Square[] {
   return squares.filter((s) => s.status === 'filled' && !s.is_free && (s.title ?? '').trim() !== '');
 }
 
+/** How long "Jeff is writing" stands without another word from his phone. */
+export const WRITING_MS = 10 * 60 * 1000;
+
+/**
+ * Who else is writing in this blank square right now, if anyone. While a new idea is
+ * being written the other phone is told only that much, never the words: it may be a
+ * surprise, and nobody knows until the seal is on or the form is closed. A claim that
+ * is not renewed wears off.
+ */
+export function writingHere(square: Square, me: Persona | null, nowMs: number): Persona | null {
+  if (square.status !== 'empty' || square.is_free || me === null) return null;
+  if (square.author === null || square.author === me) return null;
+  return nowMs - Date.parse(square.updated_at) < WRITING_MS ? square.author : null;
+}
+
 export function blankSquares(squares: readonly Square[]): Square[] {
   return squares.filter((s) => s.status === 'empty' && !s.is_free);
 }

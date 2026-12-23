@@ -16,6 +16,10 @@ export const notify = {
   info(message: string, description?: string): void {
     toast(message, { description });
   },
+  /** Something happened that the person may want to answer with one tap. */
+  offer(message: string, label: string, onTap: () => void, seconds = 14): void {
+    toast(message, { duration: seconds * 1000, action: { label, onClick: onTap } });
+  },
   /** Something just happened that can be taken back for a few seconds. */
   undo(message: string, onUndo: () => void, seconds = 8): void {
     toast(message, { duration: seconds * 1000, action: { label: 'Undo', onClick: onUndo } });

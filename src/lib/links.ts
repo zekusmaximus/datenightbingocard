@@ -64,3 +64,108 @@ export function invitationLink(origin: string, code: string, persona?: Persona |
 export function spokenCode(code: string): string {
   return code.replaceAll('-', ' ');
 }
+
+// ---------------------------------------------------------------- an invitation in waiting
+//
+// The invitation is taken out of the address before the app draws anything (so the code
+// is never in the address bar, the history or a route the app builds later), and kept
+// for this tab until a join has gone through. A first try with no signal must not cost
+// the person their invitation.
+
+export interface PendingInvitation extends Invitation {
+  /** "link": a tapped invitation (#j=). "start": the Home Screen app's own start address (?j=). */
+  from: 'link' | 'start';
+}
+
+const PENDING_KEY = 'datebingo.invitation';
+let waiting: PendingInvitation | null = null;
+
+function readStored(): PendingInvitation | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingInvitation>;
+    const code = normalizeCode(parsed.code);
+    if (!code) return null;
+    return { code, persona: parsed.persona === 'a' || parsed.persona === 'b' ? parsed.persona : null, from: parsed.from === 'start' ? 'start' : 'link' };
+  } catch {
+    return null;
+  }
+}
+
+/** Where an invitation in an address came from, or null when the address holds none. */
+export function invitationIn(location: Pick<Location, 'hash' | 'search'>): PendingInvitation | null {
+  const hash = location.hash.startsWith('#') ? location.hash.slice(1) : location.hash;
+  const fromLink = parseParams(new URLSearchParams(hash));
+  if (fromLink) return { ...fromLink, from: 'link' };
+  const fromStart = parseParams(new URLSearchParams(location.search));
+  return fromStart ? { ...fromStart, from: 'start' } : null;
+}
+
+/** Call once, before the app renders: moves an invitation from the address into waiting. */
+export function takeInvitationFromAddress(): void {
+  if (typeof window === 'undefined') return;
+  const found = invitationIn(window.location);
+  if (!found) return;
+  waiting = found;
+  try {
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify(found));
+  } catch {
+    // Private browsing without storage: it still waits for as long as the page lives.
+  }
+  window.history.replaceState(window.history.state, '', stripInvitation(window.location.href));
+}
+
+export function pendingInvitation(): PendingInvitation | null {
+  if (waiting) return waiting;
+  if (typeof sessionStorage === 'undefined') return null;
+  waiting = readStored();
+  return waiting;
+}
+
+export function clearPendingInvitation(): void {
+  waiting = null;
+  try {
+    sessionStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Nothing stored.
+  }
+}
+
+// ---------------------------------------------------------------- off the card, on purpose
+//
+// "Take this phone off the card" has to stay true. Two things would otherwise put the
+// phone straight back on: the remembering cookie, if it could not be cleared at that
+// moment, and a Home Screen app, whose start address carries the code for good. So the
+// phone notes which codes it left. An invitation link or a typed code is a new decision
+// and clears the note.
+
+const LEFT_KEY = 'datebingo.left';
+
+export function markLeft(codes: readonly string[]): void {
+  try {
+    localStorage.setItem(LEFT_KEY, JSON.stringify([...new Set(codes)]));
+  } catch {
+    // Without storage there is nothing to come back from either.
+  }
+}
+
+/** The codes this phone was taken off, or null if it never was. */
+export function leftCodes(): string[] | null {
+  try {
+    const raw = localStorage.getItem(LEFT_KEY);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((c): c is string => typeof c === 'string') : [];
+  } catch {
+    return null;
+  }
+}
+
+export function clearLeft(): void {
+  try {
+    localStorage.removeItem(LEFT_KEY);
+  } catch {
+    // Nothing stored.
+  }
+}
