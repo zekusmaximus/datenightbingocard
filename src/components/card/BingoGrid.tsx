@@ -1,0 +1,140 @@
+// The sheet: five header letters over a 5x5 grid of squares, with a streak of ink
+// through every finished line.
+import { useEffect, useMemo, useState } from 'react';
+import { BINGO_LETTERS, cardProgress, type BingoLine } from '@/lib/bingo';
+import { on } from '@/lib/bus';
+import { personaOn, photosOf } from '@/lib/cards';
+import { hashSeed, streakPath } from '@/lib/ink';
+import { useCard } from '@/stores/card';
+import { personaName, type Board, type Square } from '@/types';
+import { Tile } from './Tile';
+
+interface BingoGridProps {
+  board: Board;
+  squares: Square[];
+  onOpen: (square: Square) => void;
+  /** Hide the "one to go" rings and the up-next ball (used for last year's card). */
+  quiet?: boolean;
+}
+
+const BLOOM_MS = 700;
+
+/** The centre of a square in a 500x500 drawing of the grid. */
+function centre(position: number): [number, number] {
+  return [(position % 5) * 100 + 50, Math.floor(position / 5) * 100 + 50];
+}
+
+export function lineStreak(line: BingoLine, boardId: string): string {
+  const points = line.cells.map(centre);
+  // Stop a little short of the frame at both ends.
+  const [first, last] = [points[0], points[points.length - 1]];
+  const dx = Math.sign(last[0] - first[0]) * 12;
+  const dy = Math.sign(last[1] - first[1]) * 12;
+  const trimmed = points.map((p, i) => (i === 0 ? [p[0] - dx, p[1] - dy] : i === points.length - 1 ? [p[0] + dx, p[1] + dy] : p)) as Array<[number, number]>;
+  return streakPath(trimmed, 22, hashSeed(`${boardId}:${line.id}`));
+}
+
+export function BingoGrid({ board, squares, onOpen, quiet = false }: BingoGridProps) {
+  const members = useCard((s) => s.members);
+  const userId = useCard((s) => s.userId);
+  const photos = useCard((s) => s.photos);
+  const photoUrls = useCard((s) => s.photoUrls);
+  const persona = personaOn(members, userId, board.id);
+
+  const progress = useMemo(() => cardProgress(squares), [squares]);
+  const oneToGo = useMemo(() => new Set(quiet ? [] : progress.oneAway.map((n) => n.missing)), [progress, quiet]);
+
+  // Squares whose ink landed a moment ago bloom once.
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const [freshLines, setFreshLines] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const timers: Array<ReturnType<typeof setTimeout>> = [];
+    const offDaub = on('daub', (e) => {
+      if (e.boardId !== board.id) return;
+      setFresh((prev) => new Set(prev).add(e.squareId));
+      timers.push(
+        setTimeout(() => {
+          setFresh((prev) => {
+            const next = new Set(prev);
+            next.delete(e.squareId);
+            return next;
+          });
+        }, BLOOM_MS),
+      );
+    });
+    const offLines = on('lines', (e) => {
+      if (e.boardId !== board.id) return;
+      setFreshLines(new Set(e.lines.map((l) => l.id)));
+      timers.push(setTimeout(() => setFreshLines(new Set()), 900));
+    });
+    return () => {
+      offDaub();
+      offLines();
+      timers.forEach(clearTimeout);
+    };
+  }, [board.id]);
+
+  // One sealed square at a time is allowed to glint.
+  const glintId = useMemo(() => {
+    const sealed = squares.filter((s) => s.is_surprise && !s.revealed_at && s.status !== 'completed');
+    return sealed.length ? sealed[hashSeed(board.id) % sealed.length].id : null;
+  }, [squares, board.id]);
+
+  return (
+    <div className="w-full">
+      <div className="grid grid-cols-5 px-3" aria-hidden="true">
+        {BINGO_LETTERS.map((letter) => (
+          <div key={letter} className="bingo-letter">
+            {letter}
+          </div>
+        ))}
+      </div>
+
+      <div className="relative mx-3">
+        <div className="grid grid-cols-5 gap-[2px] bg-hall" role="grid" aria-label={`${board.board_title}: the card`}>
+          {squares.map((square) => {
+            const first = photosOf(photos, square.id)[0];
+            const path = first ? (first.thumb_path ?? first.storage_path) : null;
+            return (
+              <Tile
+                key={square.id}
+                square={square}
+                year={board.year}
+                persona={persona}
+                authorName={personaName(board, square.author)}
+                oneToGo={oneToGo.has(square.position)}
+                upNext={!quiet && board.up_next_square_id === square.id}
+                photoUrl={square.status === 'completed' && path ? photoUrls[path] : undefined}
+                freshInk={fresh.has(square.id)}
+                glint={square.id === glintId}
+                onOpen={onOpen}
+              />
+            );
+          })}
+        </div>
+
+        {/* A second pass of the same ink through each finished line. */}
+        {progress.lines.length > 0 && (
+          <svg
+            viewBox="0 0 500 500"
+            preserveAspectRatio="none"
+            className="ink-multiply pointer-events-none absolute inset-0 z-[5] h-full w-full"
+            aria-hidden="true"
+            focusable="false"
+          >
+            {progress.lines.map((line) => (
+              <path
+                key={line.id}
+                d={lineStreak(line, board.id)}
+                fill="#FF3D9A"
+                opacity={0.5}
+                className={freshLines.has(line.id) ? 'animate-fade-in' : undefined}
+                data-line={line.id}
+              />
+            ))}
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+}

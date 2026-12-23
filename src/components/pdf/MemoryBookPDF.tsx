@@ -276,10 +276,7 @@ export function MemoryBookPDF({ board, completedSquares, photos }: MemoryBookPDF
               return (
                 <View 
                   key={index} 
-                  style={[
-                    styles.gridSquare, 
-                    isCompleted && styles.gridSquareCompleted
-                  ]}
+                  style={isCompleted ? [styles.gridSquare, styles.gridSquareCompleted] : styles.gridSquare}
                 >
                   {isCompleted && (
                     <>

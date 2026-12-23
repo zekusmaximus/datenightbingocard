@@ -1,0 +1,19 @@
+// Short messages that slide in at the top. Errors say what happened and how to fix
+// it; nothing apologises, nothing is vague.
+import { toast } from 'sonner';
+import { DataError } from '@/data/errors';
+
+export const notify = {
+  /** Something worked and it is worth saying. */
+  done(message: string, description?: string): void {
+    toast(message, { description });
+  },
+  /** Something failed. Pass the error itself where there is one. */
+  error(error: unknown, fallback = "That didn't work. Try again."): void {
+    const message = error instanceof DataError ? error.message : typeof error === 'string' ? error : fallback;
+    toast.error(message);
+  },
+  info(message: string, description?: string): void {
+    toast(message, { description });
+  },
+};

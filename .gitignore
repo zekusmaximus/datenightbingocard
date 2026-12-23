@@ -32,3 +32,7 @@ dist-ssr
 
 # local env
 .env
+
+# Browser-test working files
+e2e/.state/
+e2e/.scratch/

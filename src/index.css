@@ -1,4 +1,67 @@
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Nunito:wght@300;400;500;600;700&display=swap');
+/*
+ * Date Bingo, 2027: "Ball Drop".
+ *
+ * The card is a bingo-hall sheet: one blue ink on cool newsprint, square corners, flat.
+ *   Hall blue   everything the printer made (frame, rules, labels, buttons)
+ *   Night ink   everything written (titles, body text)
+ *   Dauber pink only ink a person put down (blots, the ball, the flood). Never text.
+ *   Foil        what you do not know yet (sealed squares)
+ * Big Shoulders is the hall's voice; Besley is theirs.
+ *
+ * The 2026 card keeps last year's clothes inside .skin-2026.
+ */
+
+/* Self-hosted type (Fontsource packages; Latin subsets only, precached for offline use). */
+@font-face {
+  font-family: "Big Shoulders";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../node_modules/@fontsource-variable/big-shoulders/files/big-shoulders-latin-standard-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Besley";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url("../node_modules/@fontsource-variable/besley/files/besley-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Besley";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url("../node_modules/@fontsource-variable/besley/files/besley-latin-wght-italic.woff2") format("woff2-variations");
+}
+/* Last year's type, used only on the 2026 card. */
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../node_modules/@fontsource/nunito/files/nunito-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("../node_modules/@fontsource/nunito/files/nunito-latin-600-normal.woff2") format("woff2");
+}
 
 @tailwind base;
 @tailwind components;
@@ -6,126 +69,100 @@
 
 @layer base {
   :root {
-    /* Romantic warm color palette */
+    /* Named colours */
+    --news: 216 15% 94%; /* #ECEEF1 newsprint */
+    --news-2: 218 19% 89%; /* #DDE1E8 a shade down, for wells and disabled */
+    --news-3: 218 19% 83%; /* #CCD2DC */
+    --hall: 229 74% 46%; /* #1F3FCC hall blue */
+    --hall-deep: 229 76% 35%; /* #16309E pressed */
+    --hall-tint: 228 65% 91%; /* #D9DFF7 */
+    --ink: 244 56% 16%; /* #15123F night ink */
+    --ink-soft: 242 20% 36%; /* #4B4A6E secondary text, 7.2:1 on newsprint */
+    --pink: 331 100% 62%; /* #FF3D9A dauber pink */
+    --pink-deep: 335 83% 57%; /* #EC3581 where ink crosses ink */
+    --foil: 218 16% 76%; /* #B9C0CC */
+    --ball: 0 0% 100%;
+    --danger: 347 78% 43%; /* #C2183C */
+
+    /* shadcn/ui roles, mapped onto the sheet */
+    --background: var(--news);
+    --foreground: var(--ink);
+    --card: var(--news);
+    --card-foreground: var(--ink);
+    --popover: var(--news);
+    --popover-foreground: var(--ink);
+    --primary: var(--hall);
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: var(--hall);
+    --secondary: 0 0% 100%;
+    --secondary-foreground: var(--hall);
+    --muted: var(--news-2);
+    --muted-foreground: var(--ink-soft);
+    --accent: var(--hall-tint);
+    --accent-foreground: var(--hall);
+    --destructive: var(--danger);
+    --destructive-foreground: 0 0% 100%;
+    --gold: var(--pink);
+    --gold-foreground: var(--ink);
+    --heart: var(--pink);
+    --heart-light: var(--pink);
+    --border: var(--hall);
+    --input: var(--hall);
+    --ring: var(--ink);
+    --radius: 0px;
+
+    --sidebar-background: var(--news);
+    --sidebar-foreground: var(--ink);
+    --sidebar-primary: var(--hall);
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: var(--hall-tint);
+    --sidebar-accent-foreground: var(--hall);
+    --sidebar-border: var(--hall);
+    --sidebar-ring: var(--ink);
+
+    --font-hall: "Big Shoulders", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif;
+    --font-voice: "Besley", Georgia, "Times New Roman", serif;
+    --font-display: var(--font-hall);
+    --font-body: var(--font-voice);
+
+    /* Motion */
+    --ease-press: cubic-bezier(0.2, 0, 0, 1);
+    --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+    --ease-bloom: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-fall: cubic-bezier(0.55, 0, 1, 0.45);
+
+    /* Layout */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --sheet-max: 460px;
+  }
+
+  /* Last year's card keeps last year's clothes. */
+  .skin-2026 {
     --background: 30 40% 98%;
     --foreground: 20 25% 20%;
-
     --card: 30 30% 97%;
     --card-foreground: 20 25% 20%;
-
     --popover: 30 40% 98%;
     --popover-foreground: 20 25% 20%;
-
-    /* Deep rose/burgundy for romantic feel */
     --primary: 350 60% 45%;
     --primary-foreground: 30 40% 98%;
-    --primary-glow: 350 70% 60%;
-
-    /* Warm cream secondary */
     --secondary: 35 40% 94%;
     --secondary-foreground: 20 25% 25%;
-
     --muted: 30 20% 92%;
-    --muted-foreground: 20 15% 50%;
-
-    /* Soft rose accent */
+    --muted-foreground: 20 15% 38%;
     --accent: 350 45% 55%;
     --accent-foreground: 30 40% 98%;
-
-    --destructive: 0 70% 50%;
-    --destructive-foreground: 30 40% 98%;
-
-    /* Warm golden tones */
-    --gold: 38 70% 55%;
-    --gold-foreground: 20 25% 15%;
-
-    /* Heart stamp color */
     --heart: 350 80% 60%;
     --heart-light: 350 60% 85%;
-
     --border: 30 25% 88%;
     --input: 30 25% 88%;
     --ring: 350 60% 45%;
-
     --radius: 0.75rem;
-
-    /* Typography */
-    --font-display: 'Cormorant Garamond', Georgia, serif;
-    --font-body: 'Nunito', system-ui, sans-serif;
-
-    /* Gradients */
-    --gradient-romantic: linear-gradient(135deg, hsl(350 60% 45%), hsl(350 70% 55%));
-    --gradient-warm: linear-gradient(180deg, hsl(30 40% 98%), hsl(35 35% 95%));
-    --gradient-card: linear-gradient(145deg, hsl(30 30% 99%), hsl(30 25% 95%));
-
-    /* Shadows */
-    --shadow-soft: 0 4px 20px -4px hsl(350 40% 40% / 0.1);
-    --shadow-card: 0 2px 12px -2px hsl(20 20% 30% / 0.08);
-    --shadow-glow: 0 0 30px hsl(350 60% 50% / 0.2);
-
-    /* Sidebar */
-    --sidebar-background: 30 30% 97%;
-    --sidebar-foreground: 20 25% 25%;
-    --sidebar-primary: 350 60% 45%;
-    --sidebar-primary-foreground: 30 40% 98%;
-    --sidebar-accent: 35 40% 94%;
-    --sidebar-accent-foreground: 20 25% 25%;
-    --sidebar-border: 30 25% 88%;
-    --sidebar-ring: 350 60% 45%;
-  }
-
-  .dark {
-    --background: 20 25% 8%;
-    --foreground: 30 25% 92%;
-
-    --card: 20 20% 12%;
-    --card-foreground: 30 25% 92%;
-
-    --popover: 20 25% 10%;
-    --popover-foreground: 30 25% 92%;
-
-    --primary: 350 55% 55%;
-    --primary-foreground: 20 25% 8%;
-    --primary-glow: 350 60% 65%;
-
-    --secondary: 20 20% 18%;
-    --secondary-foreground: 30 25% 90%;
-
-    --muted: 20 15% 20%;
-    --muted-foreground: 30 15% 60%;
-
-    --accent: 350 50% 60%;
-    --accent-foreground: 20 25% 8%;
-
-    --destructive: 0 60% 45%;
-    --destructive-foreground: 30 40% 98%;
-
-    --gold: 38 65% 50%;
-    --gold-foreground: 20 25% 8%;
-
-    --heart: 350 70% 55%;
-    --heart-light: 350 40% 30%;
-
-    --border: 20 15% 22%;
-    --input: 20 15% 22%;
-    --ring: 350 55% 55%;
-
-    --gradient-romantic: linear-gradient(135deg, hsl(350 50% 45%), hsl(350 60% 55%));
-    --gradient-warm: linear-gradient(180deg, hsl(20 25% 8%), hsl(20 20% 12%));
-    --gradient-card: linear-gradient(145deg, hsl(20 20% 14%), hsl(20 18% 10%));
-
-    --shadow-soft: 0 4px 20px -4px hsl(0 0% 0% / 0.3);
-    --shadow-card: 0 2px 12px -2px hsl(0 0% 0% / 0.25);
-    --shadow-glow: 0 0 30px hsl(350 60% 50% / 0.15);
-
-    --sidebar-background: 20 20% 10%;
-    --sidebar-foreground: 30 25% 90%;
-    --sidebar-primary: 350 55% 55%;
-    --sidebar-primary-foreground: 20 25% 8%;
-    --sidebar-accent: 20 20% 18%;
-    --sidebar-accent-foreground: 30 25% 90%;
-    --sidebar-border: 20 15% 22%;
-    --sidebar-ring: 350 55% 55%;
+    --font-display: "Cormorant Garamond", Georgia, serif;
+    --font-body: "Nunito", system-ui, sans-serif;
+    color: hsl(var(--foreground));
+    font-family: var(--font-body);
   }
 }
 
@@ -135,21 +172,358 @@
   }
 
   html {
-    font-family: var(--font-body);
+    font-family: var(--font-voice);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* The page behind everything is the hall-blue frame. */
+    background: hsl(var(--hall));
   }
 
   body {
-    @apply bg-background text-foreground;
-    font-family: var(--font-body);
-    background: var(--gradient-warm);
+    margin: 0;
     min-height: 100dvh;
+    background: hsl(var(--hall));
+    color: hsl(var(--ink));
+    font-family: var(--font-voice);
+    font-size: 1.03125rem; /* 16.5px */
+    line-height: 1.52;
+    font-optical-sizing: auto;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
   }
 
-  h1, h2, h3, h4, h5, h6 {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
     font-family: var(--font-display);
+    font-weight: 800;
+    line-height: 1.04;
+    letter-spacing: 0.005em;
+  }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  /* One focus style everywhere: a night-ink ring, square like the sheet. */
+  :focus-visible {
+    outline: 3px solid hsl(var(--ink));
+    outline-offset: 2px;
+  }
+  .on-blue :focus-visible,
+  .on-night :focus-visible {
+    outline-color: #fff;
+  }
+
+  ::selection {
+    background: hsl(var(--pink) / 0.35);
+  }
+}
+
+@layer components {
+  /* ---------- Type roles ---------- */
+  .t-hall {
+    font-family: var(--font-hall);
+    font-optical-sizing: auto;
+  }
+  .t-voice {
+    font-family: var(--font-voice);
+  }
+  /* Their names, greetings: Besley italic. */
+  .t-names {
+    font-family: var(--font-voice);
+    font-style: italic;
+    font-weight: 500;
+    font-size: 1.4375rem; /* 23 */
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  .t-greeting {
+    font-family: var(--font-voice);
+    font-style: italic;
+    font-weight: 500;
+    font-size: 1.875rem; /* 30 */
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+  .t-teaser {
+    font-family: var(--font-voice);
+    font-style: italic;
+    font-size: 1.125rem; /* 18 */
+    line-height: 1.39;
+  }
+  .t-body {
+    font-family: var(--font-voice);
+    font-size: 1.03125rem; /* 16.5 */
+    line-height: 1.52;
+  }
+  .t-caption {
+    font-family: var(--font-voice);
+    font-size: 0.90625rem; /* 14.5 */
+    line-height: 1.38;
+  }
+  /* The hall's voice: Big Shoulders. */
+  .t-title {
+    font-family: var(--font-hall);
+    font-weight: 800;
+    font-size: 2.25rem; /* 36 */
+    line-height: 1;
+    letter-spacing: 0.005em;
+  }
+  .t-heading {
+    font-family: var(--font-hall);
+    font-weight: 800;
+    font-size: 1.5625rem; /* 25 */
+    line-height: 1.04;
+  }
+  .t-label {
+    font-family: var(--font-hall);
+    font-weight: 700;
+    font-size: 1.125rem; /* 18 */
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+  }
+  .t-small-label {
+    font-family: var(--font-hall);
     font-weight: 600;
+    font-size: 0.9375rem; /* 15 */
+    line-height: 1.1;
+    letter-spacing: 0.015em;
+  }
+  .t-numeral {
+    font-family: var(--font-hall);
+    font-weight: 900;
+    font-variation-settings: "opsz" 72;
+    line-height: 0.86;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Buttons ---------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0.5rem 1.25rem;
+    border: 2px solid transparent;
+    border-radius: 0;
+    font-family: var(--font-hall);
+    font-weight: 800;
+    font-size: 1.3125rem; /* 21 */
+    line-height: 1;
+    letter-spacing: 0.01em;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+    transition: transform 120ms var(--ease-press), background-color 120ms var(--ease-press), color 120ms var(--ease-press);
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  /* Printed: solid hall blue, for use on newsprint. */
+  .btn-printed {
+    background: hsl(var(--hall));
+    color: #fff;
+  }
+  .btn-printed:active:not(:disabled) {
+    background: hsl(var(--hall-deep));
+  }
+  /* Paper: white on blue or night grounds. */
+  .btn-paper {
+    background: #fff;
+    color: hsl(var(--ink));
+  }
+  /* Outline: on newsprint, secondary. */
+  .btn-outline {
+    background: transparent;
+    color: hsl(var(--hall));
+    border-color: hsl(var(--hall));
+  }
+  .on-blue .btn-outline,
+  .on-night .btn-outline {
+    color: #fff;
+    border-color: #fff;
+  }
+  /* Plain: a bare verb. */
+  .btn-plain {
+    min-height: 2.75rem;
+    padding: 0.25rem 0.25rem;
+    background: transparent;
+    color: hsl(var(--hall));
+    font-weight: 700;
+    font-size: 1.125rem;
+  }
+  .on-blue .btn-plain,
+  .on-night .btn-plain {
+    color: #fff;
+  }
+  .btn-danger {
+    background: hsl(var(--danger));
+    color: #fff;
+  }
+  .btn-block {
+    display: flex;
+    width: 100%;
+  }
+  .btn-small {
+    min-height: 2.5rem;
+    padding: 0.25rem 0.875rem;
+    font-size: 1.0625rem;
+  }
+
+  /* ---------- Fields ---------- */
+  .field-label {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-family: var(--font-hall);
+    font-weight: 700;
+    font-size: 1.0625rem;
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+    color: hsl(var(--hall));
+  }
+  .field {
+    display: block;
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    border: 2px solid hsl(var(--hall));
+    border-radius: 0;
+    background: #fff;
+    color: hsl(var(--ink));
+    font-family: var(--font-voice);
+    font-size: 1.03125rem; /* 16.5: also keeps iOS from zooming on focus */
+    line-height: 1.4;
+    appearance: none;
+  }
+  .field::placeholder {
+    color: hsl(var(--ink-soft) / 0.75);
+    font-style: italic;
+  }
+  .field:focus-visible {
+    outline: 3px solid hsl(var(--ink));
+    outline-offset: 1px;
+  }
+  textarea.field {
+    resize: vertical;
+    min-height: 5.25rem;
+  }
+  .field-hint {
+    margin-top: 0.375rem;
+    font-size: 0.90625rem;
+    line-height: 1.38;
+    color: hsl(var(--ink-soft));
+  }
+  .field-error {
+    margin-top: 0.375rem;
+    font-size: 0.90625rem;
+    line-height: 1.38;
+    color: hsl(var(--danger));
+  }
+
+  /* Outlined label chips (tags, sizes). */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 1.75rem;
+    padding: 0.125rem 0.5rem;
+    border: 2px solid hsl(var(--hall));
+    background: transparent;
+    color: hsl(var(--hall));
+    font-family: var(--font-hall);
+    font-weight: 700;
+    font-size: 0.9375rem;
+    line-height: 1;
+    letter-spacing: 0.01em;
+  }
+  .chip[aria-pressed="true"],
+  .chip-on {
+    background: hsl(var(--hall));
+    color: #fff;
+  }
+  button.chip {
+    min-height: 2.5rem;
+    padding: 0.25rem 0.75rem;
+    cursor: pointer;
+  }
+
+  /* ---------- Surfaces ---------- */
+  /* Newsprint with a faint static grain. */
+  .paper {
+    background-color: hsl(var(--news));
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .08  0 0 0 0 .07  0 0 0 0 .25  0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");
+    color: hsl(var(--ink));
+  }
+  /* A 2px printed rule. */
+  .rule {
+    height: 2px;
+    border: 0;
+    background: hsl(var(--hall));
+  }
+  /* Halftone ground (the free space). */
+  .halftone {
+    background-image: radial-gradient(circle at 1.5px 1.5px, hsl(var(--hall) / 0.38) 1px, transparent 1.2px);
+    background-size: 5px 5px;
+  }
+  /* Foil: what you do not know yet. */
+  .foil {
+    background-image:
+      repeating-linear-gradient(135deg, hsl(var(--ink) / 0.06) 0 1px, transparent 1px 4px),
+      linear-gradient(115deg, #8e96a6 0%, #dde2ea 24%, #aab2bf 43%, #f4f6fa 58%, #a1a9b8 77%, #cdd3dd 100%);
+    color: hsl(var(--ink));
+  }
+  /* A bingo ball: something that has not happened yet. */
+  .ball {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 28%, #fff 0 22%, #e9edf6 46%, #b9c3dc 78%, #8d9ac0 100%);
+    color: hsl(var(--hall));
+    font-family: var(--font-hall);
+    font-weight: 900;
+    font-variation-settings: "opsz" 72;
+    line-height: 1;
+    box-shadow: 0 0.08em 0 hsl(var(--ink) / 0.28);
+  }
+  .ball-pink {
+    background: radial-gradient(circle at 34% 28%, #ffd0e6 0 14%, #ff7dbb 38%, hsl(var(--pink)) 66%, #d81f78 100%);
+    color: #fff;
+  }
+
+  /* Ground classes: set text colour and tell focus rings which way to go. */
+  .on-blue {
+    background: hsl(var(--hall));
+    color: #fff;
+  }
+  .on-night {
+    background: hsl(var(--ink));
+    color: #fff;
+  }
+  .on-pink {
+    background: hsl(var(--pink));
+    color: hsl(var(--ink));
+  }
+
+  /* The app column: phone-width, centred on larger screens. */
+  .app-column {
+    width: 100%;
+    max-width: var(--sheet-max);
+    margin-inline: auto;
   }
 }
 
@@ -157,154 +531,95 @@
   .font-display {
     font-family: var(--font-display);
   }
-
   .font-body {
     font-family: var(--font-body);
   }
-
-  .gradient-romantic {
-    background: var(--gradient-romantic);
-  }
-
-  .gradient-warm {
-    background: var(--gradient-warm);
-  }
-
-  .shadow-soft {
-    box-shadow: var(--shadow-soft);
-  }
-
-  .shadow-card {
-    box-shadow: var(--shadow-card);
-  }
-
-  .shadow-glow {
-    box-shadow: var(--shadow-glow);
-  }
-
-  /* Heart stamp animation */
-  @keyframes heart-pulse {
-    0%, 100% { transform: scale(1); opacity: 0.3; }
-    50% { transform: scale(1.05); opacity: 0.35; }
-  }
-
-  .heart-stamp {
-    animation: heart-pulse 3s ease-in-out infinite;
-  }
-
-  /* Fade in animation */
-  @keyframes fade-in {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  .animate-fade-in {
-    animation: fade-in 0.4s ease-out forwards;
-  }
-
-  /* Scale in animation */
-  @keyframes scale-in {
-    from { opacity: 0; transform: scale(0.95); }
-    to { opacity: 1; transform: scale(1); }
-  }
-
-  .animate-scale-in {
-    animation: scale-in 0.3s ease-out forwards;
-  }
-
-  /* Bingo grid styling */
-  .bingo-grid {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 2px;
-    background: hsl(var(--border));
-    border-radius: var(--radius);
-    overflow: hidden;
-    box-shadow: var(--shadow-card);
-  }
-
-  .bingo-header {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 2px;
-    margin-bottom: 2px;
-  }
-
-  .bingo-letter {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.75rem;
-    font-family: var(--font-display);
-    font-size: 1.5rem;
-    font-weight: 700;
-    color: hsl(var(--primary));
-    background: hsl(var(--card));
-  }
-
-  .bingo-square {
-    aspect-ratio: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 0.5rem;
-    background: hsl(var(--card));
-    transition: all 0.2s ease;
-    position: relative;
-    overflow: hidden;
-    cursor: pointer;
-    text-align: center;
-  }
-
-  .bingo-square:hover {
-    background: hsl(var(--secondary));
-  }
-
-  .bingo-square:active {
-    transform: scale(0.98);
-  }
-
-  /* Safe area for mobile */
-  .safe-bottom {
-    padding-bottom: env(safe-area-inset-bottom, 0);
-  }
-
   .safe-top {
-    padding-top: env(safe-area-inset-top, 0);
+    padding-top: var(--safe-top);
+  }
+  .safe-bottom {
+    padding-bottom: var(--safe-bottom);
+  }
+  .ink-multiply {
+    mix-blend-mode: multiply;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Visually hidden, still read aloud. */
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: hsl(var(--muted));
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: hsl(var(--muted-foreground) / 0.3);
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.5);
-}
-
-/* Touch feedback for mobile */
-@media (hover: none) {
-  .bingo-square:active {
-    background: hsl(var(--accent) / 0.15);
+/* Motion that plays on its own stops for people who ask for less of it. Components
+   also check this in code (useReducedMotion) to swap moves for cross-fades. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }
 
-/* Print styles for PDF */
 @media print {
+  html,
   body {
-    background: white !important;
+    background: #fff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* ---------- The card ---------- */
+@layer components {
+  /* A square's title: Big Shoulders at its small optical size, up to four lines. */
+  .tile-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    overflow: hidden;
+    max-width: 100%;
+    font-family: var(--font-hall);
+    font-weight: 700;
+    font-size: clamp(11.5px, 3.46vw, 15.5px);
+    line-height: 1.04;
+    letter-spacing: 0.005em;
+    font-variation-settings: "opsz" 12;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .tile-title-long {
+    font-size: clamp(10.5px, 3vw, 13.5px);
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
+  }
+  /* The five header letters: the only capitals on the sheet. */
+  .bingo-letter {
+    font-family: var(--font-hall);
+    font-weight: 900;
+    font-size: clamp(40px, 12.8vw, 58px);
+    line-height: 1.04;
+    text-align: center;
+    font-variation-settings: "opsz" 72;
+    color: #fff;
   }
 }
