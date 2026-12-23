@@ -20,6 +20,37 @@ export function initPwa(): void {
   registerSW({ immediate: true });
 }
 
+/**
+ * A screen's code is fetched the first time the screen is opened. If a new version was
+ * deployed while this page was open, the old file is gone and that fetch fails; loading
+ * the page again brings the new version with it. Once per page load, so a real outage
+ * cannot turn into a reload loop.
+ */
+export function reloadOnStaleCode(): void {
+  if (typeof window === 'undefined') return;
+  const KEY = 'datebingo.reloadedForCode';
+  window.addEventListener('vite:preloadError', (event) => {
+    let already = false;
+    try {
+      already = sessionStorage.getItem(KEY) === '1';
+      sessionStorage.setItem(KEY, '1');
+    } catch {
+      // No session storage: still worth one try.
+    }
+    if (already || !navigator.onLine) return;
+    event.preventDefault();
+    window.location.reload();
+  });
+  // A page that has stayed up for a while has earned another try later.
+  window.setTimeout(() => {
+    try {
+      sessionStorage.removeItem(KEY);
+    } catch {
+      // Nothing to clear.
+    }
+  }, 60_000);
+}
+
 /** True when the app runs from the home screen rather than in a browser tab. */
 export function isStandalone(): boolean {
   if (typeof window === 'undefined') return false;

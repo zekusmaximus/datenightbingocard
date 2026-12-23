@@ -43,6 +43,8 @@ function Foot({ squares }: { squares: Square[] }) {
         {Array.from({ length: progress.done }, (_, i) => (
           <MiniBlot key={i} seed={`tally-${i}`} className="h-[15px] w-[15px]" />
         ))}
+        {/* An unmarked sheet says what this strip is for, rather than sitting empty. */}
+        {progress.done === 0 && <span className="t-caption italic text-ink-soft">The first ink lands here.</span>}
       </div>
       {phrase && (
         <p className="t-caption max-w-[60%] flex-none text-right italic leading-tight" aria-live="polite">

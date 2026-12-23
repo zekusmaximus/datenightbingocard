@@ -1,0 +1,121 @@
+/*
+ * The caller's cage and the ball that rolls out of it. Transforms and opacity only.
+ * With reduced motion the cage never turns (the sheet skips that phase in code) and
+ * the global rule in index.css cuts these durations to nothing.
+ */
+.caller-cage {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 156px;
+  height: 156px;
+  border: 2px solid hsl(var(--hall));
+  border-radius: 50%;
+}
+.caller-ring {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.caller-seat {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  width: 0;
+  height: 0;
+}
+.caller-tumbler {
+  position: absolute;
+  top: -19px;
+  left: -19px;
+  display: block;
+}
+.caller-cage[data-turning] .caller-ring {
+  animation: caller-turn 0.8s linear infinite;
+}
+.caller-cage[data-turning] .caller-tumbler {
+  animation: caller-tumble 0.34s ease-in-out infinite alternate;
+}
+@keyframes caller-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes caller-tumble {
+  from {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  to {
+    transform: translate(var(--caller-in-x, 0), var(--caller-in-y, 0)) rotate(50deg);
+  }
+}
+
+.caller-roll {
+  display: inline-block;
+  animation: caller-roll 0.52s var(--ease-bloom) both;
+}
+@keyframes caller-roll {
+  from {
+    opacity: 0;
+    transform: translateX(-150px) rotate(-270deg) scale(0.55);
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.caller-roll-small {
+  display: inline-block;
+  animation: caller-roll-small 0.32s var(--ease-bloom) both;
+}
+@keyframes caller-roll-small {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) rotate(-200deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * "Pencil it in" is a real date input laid invisibly over its own words, so a tap
+ * opens the phone's own picker. The picker's hit area is stretched over the whole
+ * input (it is only the small calendar icon otherwise), and because an invisible
+ * input cannot show a focus ring, its wrapper shows it.
+ */
+.caller-day {
+  position: relative;
+}
+.caller-day input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16.5px;
+  appearance: none;
+}
+.caller-day input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.caller-day:has(input:focus-visible) {
+  outline: 3px solid var(--surface-focus, hsl(var(--ink)));
+  outline-offset: 2px;
+}

@@ -66,7 +66,7 @@ export interface Lines {
   cover: readonly [string, string];
   /** "Your 2026 card." */
   lastCard: string;
-  /** What the card beat ends on: "Four of these came true.", or the line for a quiet year. */
+  /** What the card beat ends on: "These four came true.", or the line for a quiet year. */
   afterCard: string;
   rest: string;
   back: BackLine;
@@ -109,11 +109,13 @@ export function castOf(board: Pick<Board, 'person_a' | 'person_b' | 'given_by'>)
   return { recipient, giver };
 }
 
-/** "Four of these came true." Counts what happened, never what the card held. */
+/**
+ * "These four came true." Says what happened and points at it (the squares are lifting
+ * off the card as it is read); it never sets them against what the card held.
+ */
 export function cameTrueLine(count: number): string {
-  if (count === 1) return 'One of these came true.';
-  const word = numberWord(count);
-  return `${word.charAt(0).toUpperCase()}${word.slice(1)} of these came true.`;
+  if (count === 1) return 'This one came true.';
+  return `These ${numberWord(count)} came true.`;
 }
 
 /** The giver's own line for the back of the card, or the show's when there is none. */

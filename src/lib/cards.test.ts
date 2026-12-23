@@ -96,6 +96,18 @@ describe('years', () => {
     expect(pickActiveBoard([stray, b26], squares, 'stray')?.id).toBe('b26');
   });
 
+  it('a stray blank card that somebody started a next year from does not outrank the real one', () => {
+    const stray26 = board('stray26', 2026, null, { created_at: '2026-06-01T00:00:00Z' });
+    const stray27 = board('stray27', 2027, 'stray26', { created_at: '2026-12-28T00:00:00Z' });
+    const squares = [
+      square('b26', 0, { title: 'Sunrise hike', status: 'filled' }),
+      square('b26', 1, { title: 'Pho run', status: 'completed' }),
+      square('stray27', 3, { title: 'one new idea', status: 'filled' }),
+    ];
+    expect(mainLineage([stray26, stray27, b26], squares).map((b) => b.id)).toEqual(['b26']);
+    expect(pickActiveBoard([stray26, stray27, b26], squares, 'stray27')?.id).toBe('b26');
+  });
+
   it('opens on the newest year unless another year was remembered', () => {
     const squares = [square('b26', 0, { title: 'x', status: 'filled' })];
     expect(pickActiveBoard([b26, b27], squares, null)?.id).toBe('b27');

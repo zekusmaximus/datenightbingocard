@@ -366,6 +366,38 @@ const prefsFor = (persona, extra = {}) => ({
       await jp.goto(`${ORIGIN}/?clock=real`, { waitUntil: 'load' });
     });
 
+    await step('a phone stranded on a blank stray card is pointed at the real one', null, async () => {
+      // The 2026 app made a fresh, empty card whenever a phone lost its sign-in.
+      const { createClient } = require('@supabase/supabase-js');
+      const memory = new Map();
+      const client = createClient(sandbox.url, process.env.SUPABASE_ANON_KEY || 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH', {
+        auth: { persistSession: true, autoRefreshToken: false, storage: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v), removeItem: (k) => void memory.delete(k) } },
+      });
+      const { data: signedIn, error: signInError } = await client.auth.signInAnonymously();
+      if (signInError) throw signInError;
+      const { data: strayId, error: createError } = await client.rpc('create_board_with_squares', { p_person_a: 'Ashley', p_person_b: 'Jeff', p_board_title: '2026 Date Bingo' });
+      if (createError) throw createError;
+      sql(`update public.boards set year = 2026 where id = '${strayId}'`);
+      const stray = await phone(browser, { session: signedIn.session, prefs: prefsFor(null), scale: 1 });
+      track('stranded phone', stray.problems);
+      const sp = stray.page;
+      await sp.goto(`${ORIGIN}/`, { waitUntil: 'load' });
+      await sp.getByText('This card is blank.').waitFor({ timeout: 15000 });
+      // A phone that has never said whose it is gets asked first.
+      const whose = sp.getByRole('dialog').getByRole('button', { name: 'Jeff' });
+      await whose.waitFor({ timeout: 6000 }).then(() => whose.click()).catch(() => {});
+      await sleep(600);
+      await shot(sp, 'blank-stray-card');
+      const realCode = sql(`select couple_code from public.boards where id = '${newBoardId}'`);
+      await sp.getByLabel(/Couple code/).fill(realCode);
+      await sp.getByRole('button', { name: 'Join the card' }).click();
+      // Their real card wins: the phone lands on the couple's 2027 card.
+      await sp.locator('[data-position="12"][data-state="free-done"]').waitFor({ timeout: 15000 });
+      await sp.locator('[data-position]', { hasText: 'Lighthouse walk' }).first().waitFor({ timeout: 8000 });
+      await shot(sp, 'stray-joined-real');
+      await stray.context.close();
+    });
+
     console.log(JSON.stringify({ ok: results.every((r) => r.ok), steps: results.length }, null, 0));
   } catch (error) {
     process.exitCode = 1;

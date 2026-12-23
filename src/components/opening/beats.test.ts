@@ -173,7 +173,7 @@ describe('the beats', () => {
   it('counts what came true and nothing else', () => {
     const script = buildScript(input());
     expect(script.lines.lastCard).toBe('Your 2026 card.');
-    expect(script.lines.afterCard).toBe('Four of these came true.');
+    expect(script.lines.afterCard).toBe('These four came true.');
     expect(script.lines.rest).toBe('The rest are still good.');
     expect(script.rest).toHaveLength(21);
     const said = Object.values(script.lines).flat().join(' ');
@@ -194,7 +194,7 @@ describe('the beats', () => {
     const script = buildScript(input({ previousSquares: squares }));
     expect(script.beats.filter((b) => b.kind === 'date')).toHaveLength(25);
     expect(script.beats.some((b) => b.kind === 'rest')).toBe(false);
-    expect(script.lines.afterCard).toBe('25 of these came true.');
+    expect(script.lines.afterCard).toBe('These 25 came true.');
   });
 
   it('leaves blank squares out of the pile', () => {
@@ -227,7 +227,7 @@ describe('next December, from a hall card', () => {
     expect(script.scenes[0]).toMatchObject({ title: 'Free space', month: 'December', aside: 'The night the card was opened.' });
     expect(script.scenes[1]).toMatchObject({ title: 'Fondue at home', month: 'January' });
     expect(script.lines.lastCard).toBe('Your 2027 card.');
-    expect(script.lines.afterCard).toBe('Five of these came true.');
+    expect(script.lines.afterCard).toBe('These five came true.');
     // The free space is never one of "the rest".
     expect(script.rest).not.toContain(12);
   });
@@ -300,11 +300,11 @@ describe('the envelope', () => {
 
 describe('counting what came true', () => {
   it('uses words, capitalised', () => {
-    expect(cameTrueLine(1)).toBe('One of these came true.');
-    expect(cameTrueLine(2)).toBe('Two of these came true.');
-    expect(cameTrueLine(4)).toBe('Four of these came true.');
-    expect(cameTrueLine(12)).toBe('Twelve of these came true.');
-    expect(cameTrueLine(13)).toBe('13 of these came true.');
+    expect(cameTrueLine(1)).toBe('This one came true.');
+    expect(cameTrueLine(2)).toBe('These two came true.');
+    expect(cameTrueLine(4)).toBe('These four came true.');
+    expect(cameTrueLine(12)).toBe('These twelve came true.');
+    expect(cameTrueLine(13)).toBe('These 13 came true.');
   });
 });
 

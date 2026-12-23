@@ -12,6 +12,7 @@ import { Glyph } from '@/components/Glyph';
 import { BingoGrid } from '@/components/card/BingoGrid';
 import { MoreSheet } from '@/components/card/MoreSheet';
 import { Ball } from '@/components/ink/Ball';
+import { JoinForm } from '@/components/join/JoinForm';
 import { KeptGrid } from '@/components/kept/KeptGrid';
 import { KeptSquareSheet, opensOnKept } from '@/components/kept/KeptSquareSheet';
 import { nextYearLine } from '@/components/kept/kept';
@@ -63,6 +64,24 @@ function NextYearNotice({ year }: { year: number }) {
   );
 }
 
+/**
+ * A card with nothing written on it, on a phone that expected last year's dates: most
+ * likely a stray card (the 2026 app made a new one whenever a phone lost its sign-in).
+ * Point at the real card before offering to build next year on top of this one.
+ */
+function BlankCardNotice({ year }: { year: number }) {
+  return (
+    <section className="mx-3 mb-4 px-1 text-white" aria-label="This card is blank">
+      <h2 className="t-heading">This card is blank.</h2>
+      <p className="t-body mt-1">If your dates are on another card, join that one.</p>
+      <JoinForm className="mt-3" />
+      <Link to="/deal" className="btn btn-plain -ml-1 mt-2 text-[1.0625rem]">
+        Or make the {year + 1} card from this one
+      </Link>
+    </section>
+  );
+}
+
 function KeptCard({ board, atHome }: { board: Board; atHome: boolean }) {
   const navigate = useNavigate();
   const boards = useCard((s) => s.boards);
@@ -109,6 +128,7 @@ function KeptCard({ board, atHome }: { board: Board; atHome: boolean }) {
   // Nobody has started the next card, as far as any phone can tell. Once someone has
   // (perhaps as a surprise this phone cannot see), this place stays empty and says nothing.
   const offerNextYear = !newer && board.next_started_at === null;
+  const blank = squares.length > 0 && squares.every((s) => s.is_free || (s.status === 'empty' && (s.title ?? '').trim() === ''));
   const mastheadTitle = Boolean(board.archived_at || newer);
   const CardTitle = mastheadTitle ? 'h2' : 'h1';
 
@@ -116,7 +136,7 @@ function KeptCard({ board, atHome }: { board: Board; atHome: boolean }) {
     <div className="on-blue flex min-h-dvh flex-col overflow-x-hidden">
       <div className="app-column flex min-h-dvh flex-col safe-top">
         <Masthead board={board} newer={newer} />
-        {offerNextYear && <NextYearNotice year={board.year} />}
+        {offerNextYear && (blank ? <BlankCardNotice year={board.year} /> : <NextYearNotice year={board.year} />)}
 
         {skin === '2026' ? (
           <article className="skin-2026 kept-skin paper mx-3 rounded-lg px-3 pb-3 pt-4 shadow-[0_2px_0_rgba(21,18,63,0.25)] sm:-rotate-[0.6deg]">

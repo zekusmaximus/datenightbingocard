@@ -65,7 +65,10 @@ export function mainLineage(boards: readonly Board[], squares: readonly Square[]
   let bestCreated = '';
   for (const chain of all) {
     const ids = new Set(chain.map((b) => b.id));
-    const score = writtenCount(squares, ids) + (chain.length - 1) * 100;
+    // Their words decide: the cards with the most written on them are the couple's real
+    // ones. Years only break a tie (so a stray card that somebody started a next year
+    // from never outranks the card with their dates on it).
+    const score = writtenCount(squares, ids) * 1000 + (chain.length - 1);
     const created = chain[chain.length - 1].created_at;
     if (score > bestScore || (score === bestScore && created > bestCreated)) {
       best = chain;

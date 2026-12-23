@@ -3,12 +3,22 @@
 // the same origin, open the app once, and expect to land on the new build without
 // closing and reopening.
 //
-//   node e2e/sw-takeover.cjs <old-dist> <new-dist>
+//   node e2e/sw-takeover.cjs <old-dist> <new-dist> [--invitation=<couple code>] [--session=<sandbox>:<jeff|ashley>]
+//
+// With --invitation, the first thing opened after the deploy is an invitation link (the
+// way it happens when the link arrives in a message): the old build answers first, and
+// the new one must still receive the invitation and start the opening. --session puts a
+// sandbox phone's sign-in in the browser first (see e2e/sandbox.mjs).
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 
-const [oldDir, newDir] = process.argv.slice(2).map((p) => path.resolve(p));
+const flags = process.argv.slice(2).filter((a) => a.startsWith('--'));
+const flag = (name) => (flags.find((a) => a.startsWith(`--${name}=`)) || '').slice(name.length + 3) || null;
+const [oldDir, newDir] = process.argv.slice(2).filter((a) => !a.startsWith('--')).map((p) => path.resolve(p));
+const INVITATION = flag('invitation');
+const SESSION = flag('session');
 const PORT = 4311;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -20,7 +30,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let failed = false;
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    const page = await context.newPage();
+    if (SESSION) {
+      const [sandboxName, who] = SESSION.split(':');
+      const sandbox = JSON.parse(fs.readFileSync(path.join(__dirname, '.state', `sandbox-${sandboxName}.json`), 'utf8'));
+      await context.addInitScript((session) => {
+        if (!localStorage.getItem('sb-127-auth-token')) localStorage.setItem('sb-127-auth-token', JSON.stringify(session));
+      }, sandbox[who].session);
+    }
+    let page = await context.newPage();
 
     await page.goto(ORIGIN, { waitUntil: 'load' });
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 30000 });
@@ -32,7 +49,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // The person opens the app once. The old worker answers from its cache first.
     const started = Date.now();
-    await page.goto(ORIGIN, { waitUntil: 'load' });
+    if (INVITATION) {
+      // A link tapped in a message opens a new tab; the app was not open.
+      await page.close();
+      page = await context.newPage();
+      await page.goto(`${ORIGIN}/#j=${INVITATION}&p=a`, { waitUntil: 'load' });
+    } else {
+      await page.goto(ORIGIN, { waitUntil: 'load' });
+    }
     const firstPaintTitle = await page.title();
     console.log(`first paint after deploy: "${firstPaintTitle}"`);
 
@@ -42,11 +66,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // And it settles: no reload loop.
     let navigations = 0;
-    page.on('framenavigated', (f) => { if (f === page.mainFrame()) navigations++; });
+    // Whole-page loads only: the app's own moves between screens are not reloads.
+    page.on('domcontentloaded', () => { navigations++; });
     await sleep(5000);
     console.log(`navigations in the next 5 s: ${navigations}`);
     if (navigations > 0) throw new Error('the page kept reloading after the takeover');
     if (newTitle === oldTitle) throw new Error('still on the old build');
+
+    if (INVITATION) {
+      // The invitation must have survived the hop from the old build to the new one.
+      const cover = await page.locator('button.op-open').count();
+      const text = (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 120);
+      console.log(`after the takeover: ${page.url()} shows "${text}"`);
+      if (!cover) throw new Error('the invitation did not lead to the opening');
+      if (page.url().includes('j=')) throw new Error('the code is still in the address bar');
+    }
   } catch (error) {
     failed = true;
     console.error('FAILED:', error.message);
