@@ -1,1 +1,7 @@
-project_id = "judkeifsirmiwggoygqg"
+# Local development stack (supabase start). The hosted project is configured in the
+# Supabase dashboard; nothing here is pushed to it.
+project_id = "datenightbingocard"
+
+[auth]
+# Each phone signs in anonymously; the couple code puts it on a card.
+enable_anonymous_sign_ins = true

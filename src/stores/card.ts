@@ -104,6 +104,7 @@ interface CardState {
 // ------------------------------------------------------------------ helpers
 
 const squareWrites = new WriteQueue<SquarePatch, Square>((id, patch) => api.updateSquare(id, patch));
+const boardWrites = new WriteQueue<BoardPatch, Board>((id, patch) => api.updateBoard(id, patch));
 
 let startPromise: Promise<void> | null = null;
 let refreshPromise: Promise<void> | null = null;
@@ -149,6 +150,21 @@ function dropFromOutbox(squareId: string, sent: SquarePatch): void {
     if (!(key in sent) || JSON.stringify(waiting[key]) !== JSON.stringify(sent[key])) {
       (rest as Record<string, unknown>)[key] = waiting[key];
     }
+  }
+  const next = { ...outbox };
+  if (Object.keys(rest).length === 0) delete next[squareId];
+  else next[squareId] = rest;
+  outbox = next;
+  writeOutbox(outbox);
+}
+
+/** A newer edit to these fields has been saved: an older one waiting in the outbox is void. */
+function supersedeInOutbox(squareId: string, saved: SquarePatch): void {
+  const waiting = outbox[squareId];
+  if (!waiting) return;
+  const rest: SquarePatch = {};
+  for (const key of Object.keys(waiting) as Array<keyof SquarePatch>) {
+    if (!(key in saved)) (rest as Record<string, unknown>)[key] = waiting[key];
   }
   const next = { ...outbox };
   if (Object.keys(rest).length === 0) delete next[squareId];
@@ -218,6 +234,9 @@ function announceChanges(before: Square[], after: Square[], boards: Board[], by:
 function rememberSeen(squares: Square[], boards: Board[]): void {
   const prefs = usePrefs.getState();
   for (const board of boards) {
+    // A phone that can see a card before it is handed over belongs to whoever is
+    // making it: the opening is not for this phone.
+    if (board.released_at === null && !prefs.openingSeen[board.id]) prefs.markOpeningSeen(board.id);
     const done = [...completedPositions(squares.filter((s) => s.board_id === board.id))].sort((a, b) => a - b);
     const known = prefs.seenDone[board.id];
     if (!known || known.length !== done.length || known.some((p, i) => p !== done[i])) {
@@ -304,7 +323,13 @@ export const useCard = create<CardState>()(
         const photoUrls = await signPhotos(data.photos, get().photoUrls, options.freshLinks);
         const current = get();
         set({
-          boards: keepIfSame(current.boards, data.boards),
+          boards: keepIfSame(
+            current.boards,
+            data.boards.map((b) => {
+              const pending = boardWrites.pending(b.id);
+              return pending ? { ...b, ...pending } : b;
+            }),
+          ),
           squares: keepIfSame(current.squares, withPendingEdits(data.squares)),
           photos: keepIfSame(current.photos, data.photos),
           members: keepIfSame(current.members, data.members),
@@ -331,12 +356,22 @@ export const useCard = create<CardState>()(
         void api.rememberCard(code, persona);
       }
 
+      /**
+       * Tells the card whose phone this is, from an invitation link or what the phone
+       * remembered. It only fills a blank: a phone that has already said whose it is
+       * keeps its answer (so opening your own invitation link to test it does not turn
+       * your phone into your partner's). Changing it on purpose is setPersona().
+       */
       async function applyPersona(persona: Persona | null | undefined): Promise<void> {
-        if (!persona) return;
         const board = activeBoard();
         if (!board) return;
+        const current = personaOn(get().members, get().userId, board.id);
+        if (current) {
+          usePrefs.getState().setPersonaHint(current);
+          return;
+        }
+        if (!persona) return;
         usePrefs.getState().setPersonaHint(persona);
-        if (personaOn(get().members, get().userId, board.id) === persona) return;
         try {
           await api.setMyPersona(board.id, persona);
           set((s) => ({
@@ -561,15 +596,18 @@ export const useCard = create<CardState>()(
           if (!before) return;
           set((s) => ({ boards: replaceById(s.boards, { ...before, ...patch }), saving: s.saving + 1 }));
           try {
-            const saved = await api.updateBoard(boardId, patch);
-            set((s) => ({ boards: replaceById(s.boards, { ...saved, ...patch }) }));
+            const saved = await boardWrites.push(boardId, patch);
+            // Newer unsent edits stay on top of what the server just confirmed.
+            set((s) => ({ boards: replaceById(s.boards, { ...saved, ...(boardWrites.pending(boardId) ?? {}) }) }));
           } catch (error) {
-            // Put back only the fields this save touched.
+            // Put back only the fields this save touched, unless a newer edit has replaced them.
+            const pending = boardWrites.pending(boardId) ?? {};
             set((s) => {
               const current = s.boards.find((b) => b.id === boardId);
               if (!current) return {};
               const reverted = { ...current };
               for (const key of Object.keys(patch) as Array<keyof BoardPatch>) {
+                if (key in pending) continue;
                 (reverted as Record<string, unknown>)[key] = before[key];
               }
               return { boards: replaceById(s.boards, reverted) };
@@ -591,9 +629,14 @@ export const useCard = create<CardState>()(
           rememberSeen(get().squares, get().boards);
           try {
             const saved = await squareWrites.push(squareId, patch);
+            if (outbox[squareId]) {
+              supersedeInOutbox(squareId, patch);
+              set({ unsent: Object.keys(outbox).length });
+            }
             // Newer unsent edits stay on top of what the server just confirmed.
+            const waiting = outbox[squareId];
             const pending = squareWrites.pending(squareId);
-            set((s) => ({ squares: replaceById(s.squares, pending ? { ...saved, ...pending } : saved) }));
+            set((s) => ({ squares: replaceById(s.squares, { ...saved, ...(waiting ?? {}), ...(pending ?? {}) }) }));
           } catch (error) {
             const failure = toDataError(error, "Couldn't save that. Check your connection and try again.");
             if (failure.kind === 'offline') {

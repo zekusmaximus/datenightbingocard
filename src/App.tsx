@@ -11,10 +11,12 @@ import { startLiveUpdates } from '@/data/live';
 import { isSupabaseConfigured } from '@/integrations/supabase/client';
 import { yearDigits } from '@/lib/cardCopy';
 import { now } from '@/lib/clock';
-import { needsOpening, skinFor } from '@/lib/skin';
+import { openingDecision, skinFor } from '@/lib/skin';
 import CardScreen from '@/screens/CardScreen';
-import { useActiveBoard, useCard } from '@/stores/card';
+import { notify } from '@/lib/notify';
+import { useActiveBoard, useCard, useMyPersona } from '@/stores/card';
 import { usePrefs } from '@/stores/prefs';
+import type { Board, Persona } from '@/types';
 
 const WelcomeScreen = lazy(() => import('@/screens/WelcomeScreen'));
 const OpeningScreen = lazy(() => import('@/screens/OpeningScreen'));
@@ -64,13 +66,46 @@ function ConfigMissing() {
   );
 }
 
+/**
+ * A card that was made as a gift has arrived on a phone that has not said whose it is.
+ * The opening is for the person it was made for, so ask before showing anything.
+ */
+function WhoseGift({ board }: { board: Board }) {
+  const choose = async (persona: Persona) => {
+    // The giver's own phone goes straight to the card.
+    if (persona === board.given_by) usePrefs.getState().markOpeningSeen(board.id);
+    try {
+      await useCard.getState().setPersona(board.id, persona);
+    } catch (error) {
+      notify.error(error);
+    }
+  };
+  return (
+    <div className="on-blue flex min-h-dvh flex-col items-center justify-center gap-6 p-8 text-center">
+      <Ball size={72} pink sway />
+      <h1 className="t-title">Whose phone is this?</h1>
+      <div className="flex w-full max-w-[320px] flex-col gap-3">
+        <button type="button" className="btn btn-paper btn-block" onClick={() => void choose('a')}>
+          {board.person_a}
+        </button>
+        <button type="button" className="btn btn-paper btn-block" onClick={() => void choose('b')}>
+          {board.person_b}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** The card on the home route: last year's look for a 2026 card, the hall sheet from 2027. */
 function Home() {
   const board = useActiveBoard();
   const openingSeen = usePrefs((s) => s.openingSeen);
+  const persona = useMyPersona(board?.id);
   if (!board) return <Splash />;
   if (skinFor(board) === '2026') return <KeptCardScreen />;
-  if (needsOpening(board, openingSeen)) return <Navigate to="/opening" replace />;
+  const decision = openingDecision(board, openingSeen, persona);
+  if (decision === 'play') return <Navigate to="/opening" replace />;
+  if (decision === 'ask-who') return <WhoseGift board={board} />;
   return <CardScreen board={board} />;
 }
 

@@ -1,178 +1,135 @@
-# 2026 Date Bingo
+# Date Bingo
 
-A romantic date tracking bingo game for couples built with Supabase, React, and TypeScript.
+A year of dates for two, played as a bingo card. One card per year: 25 squares, a free space in the middle, dauber ink on the ones that happened. Built as a phone-first web app that installs to the Home Screen.
 
-## Features
+This is the 2027 edition. The 2026 card is still here, kept as it was.
 
-- **5×5 Bingo Grid**: Track 25 date ideas with your partner
-- **Anonymous Auth**: No passwords required - just a couple code
-- **Photo Uploads**: Add memories to completed dates (max 3 per date)
-- **Memory Book PDF**: Generate a beautiful keepsake PDF of completed dates
-- **Offline Support**: PWA with offline capabilities
-- **Storage Management**: 250MB photo storage limit per board
+## What it does
 
-## Tech Stack
+- **The card.** A 5x5 sheet. Write a date idea in a square, press and hold to daub it when it has happened, then keep a photo and a line each about it. The foot of the card shows one blot per date; nothing counts what is left.
+- **Lines.** Rows, columns and diagonals are detected. A finished line gets a streak of ink and is called out on both phones.
+- **Sealed squares.** Either person can write an idea as a surprise for the other. It sits under foil until it is scratched open.
+- **The caller.** "Call a date" rolls out a bingo ball that names a square. It can be pencilled in and added to a calendar. It never sends reminders.
+- **Envelopes.** Five small prizes the two write for each other, opened by patterns on the card: the first date, three in a row, a line, two lines, a full house.
+- **A new card each year.** In December one person makes next year's card, carrying over the ideas that still sound good. It can be prepared in secret and handed over with an invitation (a link, a QR code or a printed ticket). The first time it is opened it plays an opening that looks back at the year before.
+- **Last year's card is kept.** Once the new card is handed over, the old one becomes a keepsake: late dates and memories can still be added, but its ideas and photos can no longer be removed. This is enforced by the database.
+- **The keepers.** The dates that happened, as a book, with a PDF export.
+- **Two phones in step.** A change on one phone shows on the other within a second or so; if the live connection is down, the app catches up when it comes back to the foreground. Changes made without a connection are kept and sent later.
 
-- **Frontend**: Vite + React + TypeScript
-- **Styling**: Tailwind CSS with custom romantic theme
-- **State Management**: Zustand
-- **Backend**: Supabase (Postgres DB + Auth + Storage)
-- **PDF Generation**: @react-pdf/renderer
-- **PWA**: vite-plugin-pwa
+## How a phone gets on a card
 
-## Setup Instructions
+There are no passwords. Each phone signs in anonymously and is put on a card by the **couple code**, which travels in an invitation link (`https://your-site/#j=xxxx-xxxx-xxxx-xxxx`). The code sits in the URL fragment, so it never reaches a server log.
 
-### Prerequisites
+Phones forget anonymous sign-ins more easily than accounts (Safari clears a site's storage after seven days without a visit unless the site is on the Home Screen). The app therefore keeps three ways back in, tried in this order: the saved sign-in, the last copy of the card saved on the phone, and a first-party cookie set by `/api/session`. If all three are gone, the invitation link or the code puts the phone back on the card. Keep the link somewhere you can find it, for example in the message thread it was sent in.
 
-- Node.js v18+
-- npm or bun
-- Supabase account
+## Stack
 
-### 1. Clone the Repository
+Vite, React 18, TypeScript (strict), Tailwind, Zustand, Supabase (Postgres, anonymous auth, storage, realtime), vaul, sonner, `@react-pdf/renderer` (loaded on demand), `vite-plugin-pwa`. Three small Vercel functions live in `api/`:
 
-```bash
-git clone https://github.com/your-repo/date-bingo.git
-cd date-bingo
+| Function | Purpose |
+|---|---|
+| `/api/session` | Remembers which card a browser belongs to in an HttpOnly cookie, so a cleared browser can rejoin without the code. |
+| `/api/manifest` | The install manifest with a start URL that carries the code, so an app freshly added to an iPhone Home Screen opens on the card. |
+| `/api/keepalive` | Called once a day by the cron entry in `vercel.json`. Supabase pauses free-plan projects after about a week without activity; this keeps the card reachable through quiet stretches. Remove the cron entry if the project is on a paid plan. |
+
+## Project layout
+
+```
+api/                     Vercel functions
+e2e/                     database tests, API tests, browser helpers, upgrade rehearsal
+public/                  icons, service-worker takeover script
+src/lib/                 the rules: lines, envelopes, dates, links, ink geometry (unit tested)
+src/data/                everything the app asks of the server; live updates; photo preparation
+src/stores/              the card store (optimistic saves, offline outbox) and per-phone preferences
+src/components/          the card, ink, sheets, and each feature's parts
+src/screens/             one file per screen
+supabase/migrations/     the schema
 ```
 
-### 2. Install Dependencies
+## Local development
+
+Prerequisites: Node 20 or newer, Docker, and the Supabase CLI.
 
 ```bash
 npm install
-# or
-bun install
+supabase start                 # local Postgres, auth, storage and realtime
+supabase db reset              # applies supabase/migrations
 ```
 
-### 3. Set Up Supabase
+`supabase/config.toml` turns on anonymous sign-ins for the local stack, which the app needs.
 
-1. **Create a new Supabase project** at [supabase.com](https://supabase.com/)
-2. **Get your project credentials** from Project Settings > API
-3. **Create a `.env` file** in the root directory with your Supabase credentials:
+Create `.env.local` with the URL and publishable key that `supabase start` prints:
 
-```env
-VITE_SUPABASE_URL=https://your-project-ref.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=your-anon-public-key
-VITE_SUPABASE_PROJECT_ID=your-project-ref
 ```
-
-4. **Run the database migration**:
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key>
+```
 
 ```bash
-# Install Supabase CLI if you haven't
-npm install -g supabase
-
-# Link to your project
-supabase link --project-ref your-project-ref
-
-# Run the migration
-supabase db push
+npm run dev                    # http://localhost:8080, including the /api functions
 ```
 
-### 4. Run the Development Server
+To get data to look at, `node e2e/sandbox.mjs --name=mine --stage=played` creates a private couple with a lived-in 2026 card and a 2027 card, and writes both phones' sessions to `e2e/.state/sandbox-mine.json`. `node e2e/shot.cjs --sandbox=mine --as=ashley --url=http://127.0.0.1:8080/ --out=card.png` opens the app as one of them and saves a screenshot (it needs Playwright).
+
+To rehearse New Year's Eve at any time, add `?clock=2026-12-31T23:59:40` to the URL: that tab then believes it is that local time, and keeps ticking from there. `?clock=real` turns it off.
+
+After changing the schema: `npm run gen:types`.
+
+## Tests
 
 ```bash
-npm run dev
-# or
-bun run dev
+npm run typecheck
+npm test                       # unit tests for the rules and the store helpers
+npm run test:api               # the /api functions
+e2e/rehearse-upgrade.sh        # resets the local database to the 2026 schema, seeds a lived-in 2026 card, applies the 2027 migration on top
+npm run test:db                # row-level security, hand-over, kept cards, live sync, against that database
+node e2e/sw-takeover.cjs <2026-build-dir> <new-build-dir>   # a phone on the 2026 build moves to the new one by itself
 ```
 
-The app will be available at `http://localhost:8080`
+`e2e/rehearse-upgrade.sh` reads the Supabase CLI path and working directory from `SUPABASE_BIN` and `SUPABASE_WORKDIR`.
 
-### 5. Build for Production
+## Deploying
 
-```bash
-npm run build
-# or
-bun run build
-```
+The app is a static build plus the three functions. On Vercel: connect the repository, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for Production and Preview, deploy. `vercel.json` already routes everything except `/api/*` to the app and schedules the keep-alive.
 
-## How to Use
+Supabase project settings the app relies on:
 
-### Creating a Board
+- Authentication: anonymous sign-ins enabled.
+- Database: every migration in `supabase/migrations/` applied, in order.
 
-1. Click "Start New Board" on the welcome screen
-2. You'll be automatically signed in anonymously
-3. A unique couple code will be generated
-4. Share this code with your partner to join the same board
+### Upgrading a 2026 installation
 
-### Joining a Board
+The 2027 migration (`supabase/migrations/20261223120000_2027_edition.sql`) is additive: it adds columns, a table, functions and policies, and changes no existing data. The 2026 app keeps working against the migrated database, so the order below has no window in which anything is broken.
 
-1. Enter your partner's couple code in the "Join existing" section
-2. You'll have access to the same board and can collaborate
+1. **Apply the migration first.** Either `supabase link --project-ref <ref>` then `supabase db push`, or paste the file into the SQL editor of the Supabase dashboard and run it. It is safe to run more than once.
+2. **Deploy the new build.** Phones that have the 2026 app open or installed load it once more from their cache, then the new service worker reloads them onto the new build within a few seconds.
+3. **Open the app.** It shows the 2026 card in its own look, with "Make the 2027 card".
 
-### Managing Dates
+### The yearly ritual
 
-- **Add a date idea**: Tap any empty square and add a title
-- **Complete a date**: Tap "Mark as Completed" to unlock notes, ratings, and photos
-- **Add memories**: After completion, add notes, vibe rating (1-5 hearts), and photos
+1. In December, one person taps **Make the {year} card**, chooses which ideas come along, and chooses whether it is a gift. A gift is visible only on the phone that made it.
+2. They write new ideas, seal a few as surprises, write their line (shown in the opening), seal an envelope or two, and can **rehearse the opening** as often as they like. Nothing is saved by a rehearsal.
+3. On the night they tap **Give it**. The card is now on every phone that was on last year's card, and last year's card becomes a keepsake. The invitation screen shows a QR code and a link, and can print a ticket.
+4. The other person opens the link (or the app). The opening plays once: last year's card, each date that happened, the giver's line, then the new card, which they daub together for the first time.
 
-### Regenerating Couple Code
+## Privacy and security
 
-1. Go to Settings
-2. Click "Regenerate Code"
-3. Confirm the action
-4. The old code will stop working - share the new code with your partner
-
-### Storage Management
-
-- Each board has a 250MB photo storage limit
-- Photos are compressed before upload
-- Storage usage is shown in Settings
-
-## Database Schema
-
-The application uses the following Supabase tables:
-
-- **boards**: Main board information with couple codes
-- **board_members**: Tracks which users belong to which boards
-- **squares**: The 25 bingo squares with date information
-- **photos**: Photo attachments for completed dates
-
-## Security
-
-- **Row-Level Security (RLS)**: All database access is protected by RLS policies
-- **Anonymous Auth**: Users sign in anonymously without passwords
-- **Storage Policies**: Photo storage uses RLS to ensure only board members can access photos
-
-## Deployment
-
-### Supabase Configuration
-
-1. Enable Row-Level Security on all tables
-2. Set up the storage bucket `date_bingo_photos` as private
-3. Configure the RLS policies from the migration file
-
-### Frontend Deployment
-
-The app can be deployed to any static hosting service:
-
-```bash
-npm run build
-# Deploy the dist/ folder to Vercel, Netlify, Cloudflare Pages, etc.
-```
+- Row-level security on every table: a phone sees a card only if it has been put on it with the couple code. The couple code is 16 characters from a 31-letter alphabet, generated from the database's strong random source.
+- A card being prepared as a gift is visible only to the phone preparing it until it is given. Other phones learn only that next year's card has been started, which is what stops them from offering to start another.
+- Sealed squares and sealed envelopes are hidden by the app, not by the database: a courtesy between two people, not a secret from a determined partner.
+- Photos are stored in a private bucket and read through signed links. Images only, 5 MB each.
+- "A new code" in settings replaces the code on every year's card at once; old links stop working, phones already on the card stay on it.
 
 ## Troubleshooting
 
-### Common Issues
+**The app says it can't reach the card.** Check the connection. If it persists for everyone, the Supabase project may have been paused for inactivity: restore it from the Supabase dashboard. The daily keep-alive exists to prevent this.
 
-**"Invalid couple code" when joining**:
-- Make sure the code is entered correctly (case-insensitive)
-- The board creator must have created the board first
+**A phone opens to "Couple code" instead of the card.** It has lost its sign-in. Open the invitation link on it, or type the code shown on the other phone under More, then Invitation.
 
-**Photos not uploading**:
-- Check if the square is marked as completed
-- Verify you haven't reached the 250MB storage limit
-- Ensure you have internet connectivity
+**"The database is missing the 2027 update."** The build is newer than the schema. Apply the migration.
 
-**PDF generation fails**:
-- Make sure you have at least one completed date
-- Check browser console for errors
-- Try a different browser if issues persist
-
-## Contributing
-
-Pull requests are welcome! Please follow the existing code style and add tests for new features.
+**A phone still shows the 2026 app.** Close it and open it again; the new version takes over on the next launch at the latest.
 
 ## License
 
-MIT License - see LICENSE file for details.
+MIT

@@ -1,32 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { needsOpening, skinFor } from './skin';
+import { openingDecision, skinFor } from './skin';
 
-const card = (extra: Partial<Parameters<typeof needsOpening>[0]> = {}) => ({
+type Card = Parameters<typeof openingDecision>[0];
+const card = (extra: Partial<Card> = {}): Card => ({
   id: 'b27',
   year: 2027,
   previous_board_id: 'b26',
   released_at: '2026-12-31T23:00:00Z',
   opened_at: null,
+  given_by: 'b',
   ...extra,
 });
 
-describe('skins and openings', () => {
-  it('dresses 2026 in last year\'s clothes and everything after as a hall sheet', () => {
+describe('skins', () => {
+  it("dresses 2026 in last year's clothes and everything after as a hall sheet", () => {
     expect(skinFor({ year: 2026 })).toBe('2026');
     expect(skinFor({ year: 2025 })).toBe('2026');
     expect(skinFor({ year: 2027 })).toBe('hall');
     expect(skinFor({ year: 2030 })).toBe('hall');
   });
+});
 
-  it('plays the opening once, for a card that was given and not yet opened', () => {
-    expect(needsOpening(card(), {})).toBe(true);
-    expect(needsOpening(card(), { b27: true })).toBe(false);
-    // Still being prepared: the maker never gets it revealed.
-    expect(needsOpening(card({ released_at: null }), {})).toBe(false);
-    // Already opened somewhere else (her other browser, his phone on the night).
-    expect(needsOpening(card({ opened_at: '2027-01-01T04:42:00Z' }), {})).toBe(false);
-    // A couple's very first card has no last year to look back on.
-    expect(needsOpening(card({ previous_board_id: null }), {})).toBe(false);
-    expect(needsOpening(card({ year: 2026 }), {})).toBe(false);
+describe('who gets the opening', () => {
+  it('plays for the person a gift was made for', () => {
+    expect(openingDecision(card(), {}, 'a')).toBe('play');
+  });
+
+  it("never plays on the giver's own phones, so they cannot open the gift first", () => {
+    expect(openingDecision(card(), {}, 'b')).toBe('no');
+  });
+
+  it('asks whose phone it is before deciding, when it does not know', () => {
+    expect(openingDecision(card(), {}, null)).toBe('ask-who');
+  });
+
+  it('plays for either of them when the card was made together', () => {
+    expect(openingDecision(card({ given_by: null }), {}, null)).toBe('play');
+    expect(openingDecision(card({ given_by: null }), {}, 'b')).toBe('play');
+  });
+
+  it('plays once: not after this phone watched it, not after anyone opened the card', () => {
+    expect(openingDecision(card(), { b27: true }, 'a')).toBe('no');
+    // Opened somewhere else already: her other browser, or his phone on the night.
+    expect(openingDecision(card({ opened_at: '2027-01-01T04:42:00Z' }), {}, 'a')).toBe('no');
+  });
+
+  it('never plays for a card still being prepared, a first card, or a 2026 card', () => {
+    expect(openingDecision(card({ released_at: null }), {}, 'a')).toBe('no');
+    expect(openingDecision(card({ previous_board_id: null }), {}, 'a')).toBe('no');
+    expect(openingDecision(card({ year: 2026 }), {}, 'a')).toBe('no');
   });
 });

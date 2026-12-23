@@ -43,7 +43,10 @@ function readCookie(request: Request): { code: string | null; persona: Persona |
     if (name !== COOKIE) continue;
     const [version, code, persona] = decodeURIComponent(rest.join('=')).split('.');
     if (version !== 'v1') break;
-    return { code: normalizeCode(code), persona: persona === 'a' || persona === 'b' ? persona : null };
+    const valid = normalizeCode(code);
+    // A cookie that does not hold a well-formed code holds nothing.
+    if (!valid) break;
+    return { code: valid, persona: persona === 'a' || persona === 'b' ? persona : null };
   }
   return { code: null, persona: null };
 }
