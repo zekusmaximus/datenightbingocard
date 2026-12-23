@@ -18,7 +18,7 @@ This is the 2027 edition. The 2026 card is still here, kept as it was.
 
 ## How a phone gets on a card
 
-There are no passwords. Each phone signs in anonymously and is put on a card by the **couple code**, which travels in an invitation link (`https://your-site/#j=xxxx-xxxx-xxxx-xxxx`). The code sits in the URL fragment, so it never reaches a server log.
+There are no passwords. Each phone signs in anonymously and is put on a card by the **couple code**, which travels in an invitation link (`https://your-site/#j=xxxx-xxxx-xxxx-xxxx`). The code sits in the URL fragment, so opening the link does not send it to any server; the app then takes it out of the address bar. The only places the app itself sends the code are the database (to join) and its own two functions below, whose request logs only the project owner can read.
 
 Phones forget anonymous sign-ins more easily than accounts (Safari clears a site's storage after seven days without a visit unless the site is on the Home Screen). The app therefore keeps three ways back in, tried in this order: the saved sign-in, the last copy of the card saved on the phone, and a first-party cookie set by `/api/session`. If all three are gone, the invitation link or the code puts the phone back on the card. Keep the link somewhere you can find it, for example in the message thread it was sent in.
 
@@ -84,6 +84,13 @@ npm run test:api               # the /api functions
 e2e/rehearse-upgrade.sh        # resets the local database to the 2026 schema, seeds a lived-in 2026 card, applies the 2027 migration on top
 npm run test:db                # row-level security, hand-over, kept cards, live sync, against that database
 node e2e/sw-takeover.cjs <2026-build-dir> <new-build-dir>   # a phone on the 2026 build moves to the new one by itself
+```
+
+Two read-only helpers for a live database:
+
+```bash
+psql "$DB_URL" -At -f e2e/schema-fingerprint.sql   # one line per column, policy, function and grant; diff two databases
+psql "$DB_URL" -f e2e/smoke.sql                    # plays a couple's year in one transaction and rolls it back; ends with "SMOKE TEST PASSED"
 ```
 
 `e2e/rehearse-upgrade.sh` reads the Supabase CLI path and working directory from `SUPABASE_BIN` and `SUPABASE_WORKDIR`.
