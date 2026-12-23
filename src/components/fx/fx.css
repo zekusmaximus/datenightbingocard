@@ -1,0 +1,102 @@
+/*
+ * The big moments (a line is called, the year turns). Only transform, opacity and
+ * clip-path move. People who asked for less motion get a plain cross-fade instead:
+ * the component fades the whole sheet in, and these animations are switched off.
+ */
+.fx-moment {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  transition: opacity 220ms ease-out;
+}
+
+/* The ground spreads from where the ink landed, like a spill. */
+.fx-flood {
+  animation: fx-flood 300ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+@keyframes fx-flood {
+  from {
+    clip-path: circle(0px at var(--fx-x, 50%) var(--fx-y, 50%));
+  }
+  to {
+    clip-path: circle(150vmax at var(--fx-x, 50%) var(--fx-y, 50%));
+  }
+}
+
+/* The call comes down onto the page like a stamp: fast, and faster as it lands. */
+.fx-slam {
+  animation: fx-slam 190ms cubic-bezier(0.55, 0, 1, 0.45) both;
+}
+@keyframes fx-slam {
+  from {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fx-rise {
+  animation: fx-rise 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes fx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Each numeral of the new year drops into place. */
+.fx-drop {
+  display: inline-block;
+  animation: fx-drop 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes fx-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* One beat of the countdown ball. */
+.fx-beat {
+  display: inline-flex;
+  animation: fx-beat 180ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+@keyframes fx-beat {
+  from {
+    transform: scale(1.16);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-flood,
+  .fx-slam,
+  .fx-rise,
+  .fx-drop,
+  .fx-beat {
+    animation: none;
+  }
+}
+
+@media print {
+  .fx-layer {
+    display: none !important;
+  }
+}

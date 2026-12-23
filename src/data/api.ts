@@ -340,12 +340,14 @@ export async function recallCard(): Promise<RememberedCard> {
 /** Best effort; a failure only means the next recovery needs the code typed in. */
 export async function rememberCard(code: string, persona: Persona | null): Promise<void> {
   try {
-    await fetch('/api/session', {
+    const res = await fetch('/api/session', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, persona }),
     });
+    // Read the answer to the end so the connection is released straight away.
+    await res.text();
   } catch {
     // Nothing to do.
   }
@@ -353,7 +355,8 @@ export async function rememberCard(code: string, persona: Persona | null): Promi
 
 export async function forgetCard(): Promise<void> {
   try {
-    await fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' });
+    const res = await fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' });
+    await res.text();
   } catch {
     // Nothing to do.
   }

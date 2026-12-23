@@ -213,12 +213,8 @@
 
   /* One focus style everywhere: a night-ink ring, square like the sheet. */
   :focus-visible {
-    outline: 3px solid hsl(var(--ink));
+    outline: 3px solid var(--surface-focus, hsl(var(--ink)));
     outline-offset: 2px;
-  }
-  .on-blue :focus-visible,
-  .on-night :focus-visible {
-    outline-color: #fff;
   }
 
   ::selection {
@@ -349,26 +345,17 @@
   /* Outline: on newsprint, secondary. */
   .btn-outline {
     background: transparent;
-    color: hsl(var(--hall));
-    border-color: hsl(var(--hall));
-  }
-  .on-blue .btn-outline,
-  .on-night .btn-outline {
-    color: #fff;
-    border-color: #fff;
+    color: var(--surface-accent, hsl(var(--hall)));
+    border-color: var(--surface-accent, hsl(var(--hall)));
   }
   /* Plain: a bare verb. */
   .btn-plain {
     min-height: 2.75rem;
     padding: 0.25rem 0.25rem;
     background: transparent;
-    color: hsl(var(--hall));
+    color: var(--surface-accent, hsl(var(--hall)));
     font-weight: 700;
     font-size: 1.125rem;
-  }
-  .on-blue .btn-plain,
-  .on-night .btn-plain {
-    color: #fff;
   }
   .btn-danger {
     background: hsl(var(--danger));
@@ -462,7 +449,14 @@
 
   /* ---------- Surfaces ---------- */
   /* Newsprint with a faint static grain. */
+  /*
+   * Each surface says what colour bare verbs and focus rings take on it. The nearest
+   * surface wins, so paper laid on the blue frame prints in ink again, and a blue
+   * panel on paper goes back to white.
+   */
   .paper {
+    --surface-accent: hsl(var(--hall));
+    --surface-focus: hsl(var(--ink));
     background-color: hsl(var(--news));
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .08  0 0 0 0 .07  0 0 0 0 .25  0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");
     color: hsl(var(--ink));
@@ -507,14 +501,20 @@
 
   /* Ground classes: set text colour and tell focus rings which way to go. */
   .on-blue {
+    --surface-accent: #fff;
+    --surface-focus: #fff;
     background: hsl(var(--hall));
     color: #fff;
   }
   .on-night {
+    --surface-accent: #fff;
+    --surface-focus: #fff;
     background: hsl(var(--ink));
     color: #fff;
   }
   .on-pink {
+    --surface-accent: hsl(var(--ink));
+    --surface-focus: hsl(var(--ink));
     background: hsl(var(--pink));
     color: hsl(var(--ink));
   }

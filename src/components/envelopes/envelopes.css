@@ -1,0 +1,15 @@
+/*
+ * Page puts its newsprint inside the hall-blue frame, and the frame's rules for bare
+ * buttons and focus rings (white, for use on blue) reach through to the paper. On the
+ * envelopes they go back to what newsprint wants: hall-blue verbs, a night-ink ring.
+ */
+.envelope-list.envelope-list .btn-plain,
+.envelope-list.envelope-list .btn-outline {
+  color: hsl(var(--hall));
+}
+.envelope-list.envelope-list .btn-outline {
+  border-color: hsl(var(--hall));
+}
+.envelope-list.envelope-list :focus-visible {
+  outline-color: hsl(var(--ink));
+}
