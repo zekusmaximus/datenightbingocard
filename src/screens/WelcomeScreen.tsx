@@ -6,7 +6,7 @@
 //
 // Nothing here looks like a card. An empty grid on a phone that should have joined one
 // is how a couple ends up writing ideas on two different cards.
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { ClockStrip } from '@/components/ClockStrip';
 import { Ball } from '@/components/ink/Ball';
 import { JoinForm } from '@/components/join/JoinForm';
@@ -22,6 +22,9 @@ export default function WelcomeScreen() {
   const reduced = useReducedMotion();
   const [starting, setStarting] = useState(false);
   const [today] = useState(now);
+
+  // On a small screen this page is scrolled for its last button. The card begins at its top.
+  useLayoutEffect(() => () => window.scrollTo(0, 0), []);
 
   return (
     <div className="on-night min-h-dvh">

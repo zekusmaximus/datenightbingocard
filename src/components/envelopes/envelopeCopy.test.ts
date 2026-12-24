@@ -131,7 +131,7 @@ describe('the words', () => {
 
   it('names whoever sealed it first only when there is no doubt', () => {
     expect(takenLine('Ashley')).toBe('Ashley has just sealed this one.');
-    expect(takenLine(null)).toBe('This one has been sealed on another phone.');
+    expect(takenLine(null)).toBe('This one has been sealed somewhere else.');
   });
 
   it('gives the day an envelope was opened as a local day', () => {

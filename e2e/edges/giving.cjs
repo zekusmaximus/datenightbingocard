@@ -128,6 +128,48 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, ORIGIN
     await ticket(page).waitFor({ timeout: 15000 });
   });
 
+  check('a change that is only slow to arrive lands before the card is given', 'prepared', async (t) => {
+    const { page } = await t.as('jeff', { serviceWorkers: 'block' });
+    let letGo;
+    const held = new Promise((resolve) => (letGo = resolve));
+    await between(page, '**/rest/v1/squares?**', async (route) => {
+      if (route.request().method() === 'PATCH') await held;
+      await route.continue();
+    });
+    // Sealed at the last moment: until that has landed, the idea lies open on the card.
+    await tile(page, 2).click();
+    await sheet(page).getByRole('button', { name: 'More for this square' }).click();
+    await page.getByRole('button', { name: /Edit the idea/ }).click();
+    await page.getByRole('switch').first().click();
+    await closeSheet(page);
+    await page.locator('a[href="/give"]').first().click();
+    await press(page);
+    await sheet(page).getByRole('button', { name: 'Giving it' }).waitFor();
+    await sleep(800);
+    expect(!(await given(t)), 'it was given while a surprise still lay open on it');
+    letGo();
+    await ticket(page).waitFor();
+    expect((await t.square(2)).is_surprise, 'the idea is not sealed on the card that was given');
+  });
+
+  check('going back while the card is being given does not hide that it failed', 'prepared', async (t) => {
+    const { page } = await t.as('jeff', { serviceWorkers: 'block' });
+    await page.locator('a[href="/give"]').first().click();
+    let letGo;
+    const held = new Promise((resolve) => (letGo = resolve));
+    await between(page, '**/rpc/give_board*', async (route) => {
+      await held;
+      await route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"busy"}' });
+    });
+    await press(page);
+    await sheet(page).getByRole('button', { name: 'Giving it' }).waitFor();
+    await page.goBack();
+    await tile(page, 12).waitFor();
+    letGo();
+    await page.locator('[data-sonner-toast]').getByText("The card wasn't given. It didn't go through.").waitFor();
+    expect(!(await given(t)), 'it was given all the same');
+  });
+
   check('a line typed without a signal outlives the app, and goes to the card by itself', 'prepared', async (t) => {
     const { page, context } = await t.as('jeff', { at: '/give' });
     await page.getByLabel('Your line').waitFor();

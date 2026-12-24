@@ -68,7 +68,8 @@ export async function saveFiles(files: File[], means: SaveMeans = browserMeans()
       return 'saved';
     } catch (error) {
       const name = error instanceof Error || error instanceof DOMException ? error.name : '';
-      if (name === 'AbortError') return 'cancelled';
+      // Closed without choosing, or still open from the press a moment ago.
+      if (name === 'AbortError' || name === 'InvalidStateError') return 'cancelled';
       if (name === 'NotAllowedError') return 'tap-again';
       // The share sheet is broken here for some other reason: try the ordinary way.
     }

@@ -46,6 +46,12 @@ describe('saving files', () => {
     expect(late.download).not.toHaveBeenCalled();
   });
 
+  it('leaves a share sheet alone that is still open from the press before', async () => {
+    const open = means({ ios: true, share: failing('InvalidStateError') });
+    expect(await saveFiles([file('a.ics')], open)).toBe('cancelled');
+    expect(open.download).not.toHaveBeenCalled();
+  });
+
   it('falls back to a download when the share sheet cannot take the file', async () => {
     const refuses = means({ ios: true, canShare: () => false });
     expect(await saveFiles([file('a.json')], refuses)).toBe('saved');

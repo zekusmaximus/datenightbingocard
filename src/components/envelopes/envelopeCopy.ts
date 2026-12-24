@@ -123,7 +123,7 @@ export function statusLine(view: EnvelopeView, envelope: Pick<Envelope, 'prize'>
  * `by` is the person who has just sealed it, when it cannot have been anybody else.
  */
 export function takenLine(by: string | null): string {
-  return by ? `${by} has just sealed this one.` : 'This one has been sealed on another phone.';
+  return by ? `${by} has just sealed this one.` : 'This one has been sealed somewhere else.';
 }
 
 /** The local calendar day an envelope was opened. */

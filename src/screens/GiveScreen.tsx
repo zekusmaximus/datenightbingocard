@@ -97,7 +97,7 @@ function Preparing({ board, recipient, note, onGive }: PreparingProps) {
         {line.typedHere && (
           <div className="mt-4 border-2 border-hall px-4 pb-4 pt-3" role="group" aria-labelledby="typed-here">
             <p id="typed-here" className="t-label text-hall">
-              The line was changed on another phone. This one was typed here.
+              The line was changed somewhere else. This one was typed here.
             </p>
             <p className="t-teaser mt-2 [overflow-wrap:anywhere]">“{line.typedHere}”</p>
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">

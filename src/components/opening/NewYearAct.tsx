@@ -50,7 +50,7 @@ type Phase =
 
 const NIGHT_MS = 450;
 const BREATH_MS = 250;
-/** The same as .op-falling in opening.css. */
+/** When the ball lands: see op-fall in opening.css. */
 const FALL_MS = 1200;
 const FLOOD_MS = 700;
 /** The year is held this long before a tap can move on. */
@@ -309,7 +309,7 @@ export function NewYearAct({ board, squares, cast, middleLine, envelopeLine, bea
             {phase === 'envelope' && envelopeLine && (
               <div className="op-in-far flex items-center gap-4" aria-hidden="true">
                 <Envelope className="w-[min(6.5rem,25vw)] flex-none" />
-                <p className="min-w-0 text-[1.375rem] italic leading-[1.2] [text-wrap:balance]">{envelopeLine}</p>
+                <p className="min-w-0 text-[1.375rem] italic leading-[1.15] [text-wrap:balance]">{envelopeLine}</p>
               </div>
             )}
           </>

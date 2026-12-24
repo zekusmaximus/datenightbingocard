@@ -38,6 +38,8 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
       const wrong = await page.locator(titles).evaluateAll(
         (all, least) =>
           all.flatMap((el) => {
+            // A name and "is writing" after it are two pieces of one line.
+            el.normalize();
             // "Add an idea" is set on two lines by hand.
             if (el.childNodes.length > 1) return [];
             const title = el.textContent;
@@ -53,8 +55,9 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
               if (newLine && /\p{L}\p{L}/u.test(title.slice(i - 1, i + 1))) found.push(`${title.slice(0, i)}|${title.slice(i)}`);
               if (line === null || newLine) line = letter.top;
             }
-            if (el.scrollHeight > el.clientHeight + 1) found.push(`${title} (cut off)`);
-            if (parseFloat(getComputedStyle(el).fontSize) < least - 0.01) found.push(`${title} (too small)`);
+            const { overflow, fontSize } = getComputedStyle(el);
+            if (overflow === 'hidden' && el.scrollHeight > el.clientHeight + 1) found.push(`${title} (cut off)`);
+            if (parseFloat(fontSize) < least - 0.01) found.push(`${title} (too small)`);
             return found;
           }),
         smallest,
@@ -192,6 +195,16 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
     await wellSet(page, '.kept-tile-title', 8.5);
   });
 
+  check('the name of the one who is writing is not broken in two', 'played', async (t) => {
+    await t.rest('ashley', 'PATCH', `boards?id=eq.${t.sb.nextId}`, { person_b: 'Christopher' });
+    const theirs = await t.as('jeff');
+    const mine = await t.as('ashley');
+    await tile(theirs.page, 20).click();
+    await sheet(theirs.page).getByLabel('The date').fill('Something');
+    await tile(mine.page, 20).getByText('Christopher is writing').waitFor({ timeout: 9000 });
+    await wellSet(mine.page, '.tile-writing', 9.5);
+  });
+
   check('the called ball lands where the cage was', 'played', async (t) => {
     const { page } = await t.as('ashley');
     /** Calls a date, and says where the cage and then the ball were, frame by frame. */
@@ -261,5 +274,31 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
     });
     expect(hidden <= 0, `${hidden}px of the cage are out of sight`);
     expect(inSheet, 'the keyboard is no longer in the sheet');
+  });
+
+  check('a card started on a small screen begins at its top', 'played', async (t) => {
+    const { page } = await t.stranger('/', { viewport: { width: 375, height: 553 } });
+    // The button is below the edge of the screen, so the page is scrolled for it.
+    await page.getByRole('button', { name: 'Start a new card' }).click();
+    await page.getByLabel('Your name').fill('Robin');
+    await page.getByLabel('Their name').fill('Sam');
+    await page.getByRole('button', { name: 'Start the card' }).click();
+    await tile(page, 12).waitFor({ timeout: 15000 });
+    const down = await page.evaluate(() => Math.round(window.scrollY));
+    expect(down === 0, `the card is scrolled by ${down}px`);
+  });
+
+  check('a page opened from far down the card begins at its top', 'played', async (t) => {
+    const { page } = await t.as('ashley', { viewport: { width: 375, height: 553 } });
+    // The first time a splash stands in for the page's code and hides the old place.
+    for (const time of ['first', 'second']) {
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      await sheet(page).getByText('Settings', { exact: true }).click();
+      await page.getByRole('heading', { level: 1, name: 'Settings' }).waitFor({ timeout: 15000 });
+      const down = await page.evaluate(() => Math.round(window.scrollY));
+      expect(down === 0, `the ${time} time it is scrolled by ${down}px`);
+      await page.getByRole('button', { name: 'Back to the card' }).click();
+      await tile(page, 12).waitFor();
+    }
   });
 };

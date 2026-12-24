@@ -1,5 +1,5 @@
-import { Component, Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { Component, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigationType, useParams } from 'react-router-dom';
 import { AsideNotices } from '@/components/AsideNotices';
 import { InstallCoach } from '@/components/InstallCoach';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -107,7 +107,7 @@ async function fetchAgain(): Promise<void> {
 
 /** A screen whose code could not be fetched, or that broke while it was being drawn. */
 function ScreenError() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [trying, setTrying] = useState(false);
 
   // Only loading the page again helps. Not before everything can be had: without a signal
@@ -130,7 +130,9 @@ function ScreenError() {
     return () => window.removeEventListener('online', online);
   }, [tryAgain]);
 
-  return <CantReach body={`This page didn't open. ${CHECK_SIGNAL}`} onTry={() => void tryAgain()} trying={trying} back={pathname !== '/'} />;
+  // Until a present has been opened, the start page leads straight to its opening again.
+  const back = pathname !== '/' && pathname + search !== '/opening';
+  return <CantReach body={`This page didn't open. ${CHECK_SIGNAL}`} onTry={() => void tryAgain()} trying={trying} back={back} />;
 }
 
 /** Catches a screen that cannot be shown. Another address is another screen, and gets its own chance. */
@@ -256,6 +258,16 @@ function Screens() {
 function Gate() {
   const phase = useCard((s) => s.phase);
   const { pathname } = useLocation();
+  const goingBack = useNavigationType() === 'POP';
+
+  // A screen begins at its top, however far down the one before it was. Going back is left to
+  // the browser, which knows the place.
+  const shown = useRef(pathname);
+  useLayoutEffect(() => {
+    if (shown.current === pathname) return;
+    shown.current = pathname;
+    if (!goingBack) window.scrollTo(0, 0);
+  }, [pathname, goingBack]);
 
   // Before the first cards arrive: that they have is what sends the words still waiting.
   useEffect(() => startDrafts(), []);
