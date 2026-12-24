@@ -5,7 +5,7 @@ import { DataError } from '@/data/errors';
 import type { Board, Persona, Photo, Square } from '@/types';
 import { bookContent, bookPhotoPaths, type BookImage } from './bookContent';
 
-/** Plenty for a photo half an A4 page wide at print resolution, and it keeps the file small. */
+/** Plenty for a photo half a page high at print resolution, and it keeps the file small. */
 const MAX_EDGE = 1800;
 const PHOTO_TIMEOUT_MS = 20_000;
 

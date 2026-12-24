@@ -1,5 +1,5 @@
-// The memory book itself: an A4 keepsake in last year's cream and burgundy, whatever
-// year the card is from. The book is not the app.
+// The memory book itself: a keepsake on US Letter paper in last year's cream and burgundy,
+// whatever year the card is from. The book is not the app.
 //
 // This file pulls in the PDF engine, which is large. Nothing may import it except
 // through `import('./memory-book-pdf')` (see downloadMemoryBook.ts): the file's name is
@@ -51,8 +51,9 @@ const SOFT = '#6F5C52';
 const RULE = '#E6D9D2';
 
 const MARGIN = 56;
-const A4_WIDTH = 595.28;
-const CONTENT = A4_WIDTH - MARGIN * 2;
+const PAPER = 'LETTER';
+const PAPER_WIDTH = 612;
+const CONTENT = PAPER_WIDTH - MARGIN * 2;
 const CELL = 92;
 
 const HEART = 'M50 82 C22 62 12 46 12 33 C12 21 21 13 31 13 C39 13 46 17 50 24 C54 17 61 13 69 13 C79 13 88 21 88 33 C88 46 78 62 50 82 Z';
@@ -99,8 +100,9 @@ const styles = StyleSheet.create({
   ratingHeart: { marginRight: 4 },
   photos: { marginTop: 22, alignItems: 'center' },
   print: { padding: 7, paddingBottom: 16, backgroundColor: '#FFFFFF', borderWidth: 0.75, borderColor: RULE },
-  smallPrints: { marginTop: 12, flexDirection: 'row', justifyContent: 'center' },
-  smallPrint: { marginHorizontal: 6 },
+  // Two phones adding photos at the same moment can leave more on a date than one row holds.
+  smallPrints: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
+  smallPrint: { marginTop: 12, marginHorizontal: 6 },
   quote: { marginTop: 18, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: ROSE },
   quoteText: { fontFamily: SERIF, fontStyle: 'italic', fontWeight: 500, fontSize: 17, lineHeight: 1.32, color: INK },
   quoteName: { marginTop: 4, fontFamily: SANS, fontWeight: 600, fontSize: 9.5, color: SOFT },
@@ -125,7 +127,7 @@ function HeartMark({ size, color, opacity = 1 }: { size: number; color: string; 
 
 function Cover({ content }: { content: BookContent }) {
   return (
-    <Page size="A4" style={styles.page}>
+    <Page size={PAPER} style={styles.page}>
       <View style={styles.frame} fixed />
       <View style={styles.centred}>
         <HeartMark size={30} color={ROSE} />
@@ -156,7 +158,7 @@ function CardPage({ content }: { content: BookContent }) {
   const rows: BookCell[][] = [];
   for (let i = 0; i < content.cells.length; i += 5) rows.push(content.cells.slice(i, i + 5));
   return (
-    <Page size="A4" style={styles.page}>
+    <Page size={PAPER} style={styles.page}>
       <View style={styles.centred}>
         <Text style={styles.heading}>The card</Text>
         <Text style={styles.subheading}>
@@ -235,7 +237,8 @@ function EntryPage({ content, entry, images }: { content: BookContent; entry: Bo
       {entry.rating !== null && <Rating value={entry.rating} centred={wordsOnly} />}
       {first && (
         <View style={styles.photos} wrap={false}>
-          <Print image={first} maxWidth={CONTENT} maxHeight={others.length > 0 ? 290 : 420} />
+          {/* So high that a title of two rows and a line from each of them still fit on the page. */}
+          <Print image={first} maxWidth={CONTENT} maxHeight={others.length > 0 ? 250 : 380} />
           {others.length > 0 && (
             <View style={styles.smallPrints}>
               {others.map((image, i) => (
@@ -249,7 +252,8 @@ function EntryPage({ content, entry, images }: { content: BookContent; entry: Bo
       )}
       {entry.lines.map((line) =>
         wordsOnly ? (
-          <View key={line.who} style={{ marginTop: 20 }} wrap={false}>
+          // (Text that is centered in itself starts at the left of whatever its neighbor makes wider.)
+          <View key={line.who} style={{ marginTop: 20, alignItems: 'center' }} wrap={false}>
             <Text style={[styles.quoteText, text]}>
               {'\u201C'}
               {line.text}
@@ -285,7 +289,7 @@ function EntryPage({ content, entry, images }: { content: BookContent; entry: Bo
   );
 
   return (
-    <Page size="A4" style={styles.page}>
+    <Page size={PAPER} style={styles.page}>
       {wordsOnly ? <View style={[styles.centred, { paddingHorizontal: 24 }]}>{body}</View> : body}
       <Footer content={content} />
     </Page>
@@ -295,7 +299,7 @@ function EntryPage({ content, entry, images }: { content: BookContent; entry: Bo
 function BackPage({ content }: { content: BookContent }) {
   if (!content.dedication) return null;
   return (
-    <Page size="A4" style={styles.page}>
+    <Page size={PAPER} style={styles.page}>
       <View style={styles.frame} fixed />
       <View style={styles.centred}>
         <HeartMark size={26} color={ROSE} />
