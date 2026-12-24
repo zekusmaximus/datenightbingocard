@@ -72,6 +72,7 @@
         var SAY_AFTER = 15000;
         var busy = false;
         var face = null;
+        var undressed = false;
 
         // Whether the app has drawn something: it takes these words away when it does.
         function running() {
@@ -96,7 +97,9 @@
           }, LIMIT);
           return fetch(address, { cache: 'reload', signal: stop.signal })
             .then(function (answer) {
-              if (!answer.ok) throw answer;
+              // (A file that is not there anymore was one of an older version. The page that is
+              // loaded next has the names of the new ones.)
+              if (!answer.ok && (address === '/' || answer.status !== 404)) throw answer;
               // To the last byte: it may break off halfway again.
               return answer.blob();
             })
@@ -122,6 +125,12 @@
             face.lastChild.onclick = function () {
               again(true);
             };
+            // Safari shows nothing of a page that is still loading until there is a picture in it,
+            // or more words than these. An empty one will do.
+            face.insertBefore(document.createElement('canvas'), face.lastChild).setAttribute(
+              'style',
+              'position:absolute;top:0;left:0;pointer-events:none'
+            );
             root.appendChild(face);
           }
           face.children[0].textContent = title;
@@ -161,16 +170,23 @@
           say('Can\u2019t reach the card', 'Check your signal and try again.');
         }
 
-        // The app runs without its style sheet, so this one is put in again without loading the page.
-        function dress(link, pause) {
-          fetchAnew(link.href).then(
-            function () {
-              link.replaceWith(link.cloneNode());
-            },
-            function () {
-              setTimeout(dress, pause, link, Math.min(pause * 2, 30000));
-            }
-          );
+        // The app runs without its style sheet, so this one is put in again without loading the
+        // page. Until then it is taken out: while one stands still, nothing at all is shown.
+        function dress(link) {
+          var place = document.createComment('');
+          link.replaceWith(place);
+          undressed = true;
+          (function fetchIt(pause) {
+            fetchAnew(link.href).then(
+              function () {
+                place.replaceWith(link.cloneNode());
+                undressed = false;
+              },
+              function () {
+                setTimeout(fetchIt, pause, Math.min(pause * 2, 30000));
+              }
+            );
+          })(1000);
         }
 
         window.addEventListener(
@@ -178,7 +194,7 @@
           function (event) {
             var file = event.target;
             if (!file || !file.matches || !file.matches(FILES)) return;
-            if (file.rel === 'stylesheet') dress(file, 1000);
+            if (file.rel === 'stylesheet') dress(file);
             else setTimeout(again, 300);
           },
           true
@@ -186,8 +202,11 @@
         window.addEventListener('online', function () {
           if (face) again(true);
         });
-        // A file that stands still halfway reports nothing at all.
+        // A file that stands still halfway reports nothing at all. (The first style sheet is that
+        // of the app. Those after it belong to single screens, which wait for them.)
         setTimeout(function () {
+          var sheet = document.querySelector('link[rel="stylesheet"]');
+          if (sheet && !sheet.sheet && !undressed) dress(sheet);
           if (running()) tries(0);
           else if (!face) say('Finding your card', 'The signal is weak. Still trying.');
         }, SAY_AFTER);

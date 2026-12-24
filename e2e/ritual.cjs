@@ -453,7 +453,8 @@ const prefsFor = (persona, extra = {}) => ({
     process.exitCode = 1;
   } finally {
     // Going offline on purpose makes the browser log its failed requests; that is the test working.
-    const expected = /ERR_INTERNET_DISCONNECTED/;
+    // (WebKit held offline has only this one sentence for it.)
+    const expected = /ERR_INTERNET_DISCONNECTED|WebKit encountered an internal error/;
     const noisy = problems
       .map((p) => ({ who: p.who, list: p.list.filter((line) => !expected.test(line)) }))
       .filter((p) => p.list.length)

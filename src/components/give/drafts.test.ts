@@ -257,6 +257,39 @@ describe('the line', () => {
     expect(patchBoard).toHaveBeenCalledOnce();
   });
 
+  it.each<[string, DataError | null]>([
+    ['is lost', offline],
+    ['is turned down', refused],
+    ['gets there in time', null],
+  ])('that is on its way when the card is opened elsewhere stays until it is known that it %s', async (end, error) => {
+    const phone = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      setItem: (key: string, value: string) => phone.set(key, value),
+      removeItem: (key: string) => phone.delete(key),
+    });
+    const words = `This one ${end}.`;
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    patchBoard.mockImplementationOnce(async (_id, patch) => {
+      // The store shows the words before they are sent, and takes them back if that fails.
+      useCard.setState({ boards: [board(patch)] });
+      await answered;
+      if (!error) return;
+      useCard.setState({ boards: [board({ opened_at: opened })] });
+      throw error;
+    });
+    keepDraft(LINE, words, null);
+    const sent = sendDraft(LINE);
+    await vi.waitFor(() => expect(line()).toBe(words));
+    await fetchCards({ boards: [board({ dedication: words, opened_at: opened })] });
+    expect([...phone.values()].join()).toContain(words);
+    answer();
+    expect(await sent).toBe(error === null);
+    await fetchCards();
+    if (error) expect(question().description).toBe(`“${words}”`);
+    else expect(notify.ask).not.toHaveBeenCalled();
+  });
+
   it('that comes after the card was opened is not lost without a word', async () => {
     patchBoard.mockRejectedValueOnce(refused);
     keepDraft(LINE, 'Too late.', null);

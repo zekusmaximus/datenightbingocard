@@ -365,7 +365,9 @@ export function startDrafts(): () => void {
     const { openedUnsent } = usePrefs.getState();
     const never = (draft: Draft) => outlived(draft, boards, prizes, openedUnsent);
     for (const [key, draft] of Object.entries(drafts)) {
-      if (!never(draft)) continue;
+      // (Of one that is on its way it is not known yet. Until then the store shows it as if the
+      // card had it, and that is no reason to let go of the only copy.)
+      if (!never(draft) || jobs.has(key)) continue;
       if (!draft.rung && boards.some((b) => b.id === draft.boardId)) tooLate(key, draft);
       else drop(key);
     }

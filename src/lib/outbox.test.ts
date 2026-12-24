@@ -278,6 +278,25 @@ describe('a new idea', () => {
     expect(standing(outbox.s1, square({ title: 'Night swim', author: 'a' }), 'b')).toBe('taken');
   });
 
+  it('is not the one that was cleared here before anybody knew whether it had arrived', () => {
+    const NOTHING: SquarePatch = { title: null, teaser: null, description: null, tags: [], author: null, status: 'empty' };
+    let outbox = ideaByB('Night swim');
+    outbox = noteSending(outbox, 's1', ideaOf(outbox.s1, blank()));
+    outbox = edit(outbox, NOTHING, square({ title: 'Night swim', author: 'b' }));
+    outbox = addEdit(outbox, 's1', { title: 'Night market', status: 'filled', author: 'b' }, blank(), { title: 'Night market' });
+    // The app may be closed before there is a signal again.
+    outbox = parseOutbox(JSON.stringify(outbox));
+    const arrived = square({ title: 'Night swim', author: 'b' });
+    expect(standing(outbox.s1, arrived, 'b')).toBe('mine');
+    expect(standing(outbox.s1, square({ title: 'Night market', author: 'b' }), 'b')).toBe('mine');
+    // It does not take the place of what the other person has done or written there.
+    for (const since of [{ status: 'completed' as const }, { teaser: 'Bring a towel' }]) {
+      expect(standing(outbox.s1, { ...arrived, ...since }, 'b')).toBe('taken');
+    }
+    expect(standing(edit(outbox, NOTHING, blank()).s1, { ...arrived, status: 'completed' }, 'b')).toBe('mine');
+    expect(markArrived(outbox, 's1', contentOf(arrived)).s1).not.toHaveProperty('another');
+  });
+
   it('goes out in one piece, daubed or not', () => {
     const { s1 } = ideaByB('Night swim');
     expect(ideaOf(s1, blank())).toEqual({ title: 'Night swim', status: 'filled', author: 'b' });

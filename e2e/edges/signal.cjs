@@ -234,31 +234,91 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
     await page.locator('.op-open:not([disabled])').waitFor({ timeout: 25000 });
   });
 
-  check('an answer that breaks off half way is asked for again', 'given', async (t) => {
-    // Everything this phone asks for goes through here, and the first answer to each of its
-    // questions about the card is cut off in the middle.
-    const cut = new Set();
-    const line = http.createServer((request, response) => {
+  /**
+   * A line of its own between a phone and all it asks for. For an answer it is to spoil, `how`
+   * says 'cut' (half of it, and then the line is dead) or 'stall' (half of it, and then nothing).
+   */
+  const badLine = async (how) => {
+    const server = http.createServer((request, response) => {
       const { pathname, protocol } = new URL(request.url);
       // (The live line of the card. It is not needed here.)
       if (protocol !== 'http:') return request.socket.destroy();
       const onward = http.request(request.url, { method: request.method, headers: request.headers }, (answer) => {
         response.writeHead(answer.statusCode, answer.headers);
-        if (request.method !== 'GET' || !pathname.startsWith('/rest/') || cut.has(pathname)) return answer.pipe(response);
-        cut.add(pathname);
+        const spoilt = how(request.method, pathname);
+        if (!spoilt) return answer.pipe(response);
         return answer.once('data', (start) => {
           response.write(start.subarray(0, start.length / 2));
-          setTimeout(() => request.socket.destroy(), 100);
+          if (spoilt === 'cut') setTimeout(() => request.socket.destroy(), 100);
         });
       });
       onward.on('error', () => request.socket.destroy());
       return request.pipe(onward);
     });
-    await new Promise((resolve) => line.listen(0, '127.0.0.1', resolve));
-    const { page } = await t.stranger(`/#j=${t.sb.code2027}&p=a`, { serviceWorkers: 'block', proxy: `http://127.0.0.1:${line.address().port}` });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return {
+      address: `http://127.0.0.1:${server.address().port}`,
+      close: () => {
+        server.close();
+        server.closeAllConnections();
+      },
+    };
+  };
+  /** Opens the invitation on a phone that has nothing of the app yet. The first of each of `files` stands still half way. */
+  const stuckStart = async (t, files) => {
+    const stuck = new Set();
+    const line = await badLine((_, path) => files.test(path) && !stuck.has(path) && Boolean(stuck.add(path)) && 'stall');
+    const { page } = await t.stranger('/robots.txt', { serviceWorkers: 'block', proxy: line.address });
+    // (Not before everything has arrived: that is what does not happen.)
+    await page.goto(`${ORIGIN}/#j=${t.sb.code2027}&p=a`, { waitUntil: 'commit' });
+    return { page, line, stuck };
+  };
+  /** Whether anything of a page has been on the screen, and not only in the page. */
+  const isSeen = (page) => page.evaluate(() => performance.getEntriesByName('first-contentful-paint').length > 0);
+
+  check('while a start file stands still there are words that can be seen, and a tap helps', 'given', async (t) => {
+    const { page, line, stuck } = await stuckStart(t, /\/assets\/(supabase-.*js|index-.*css)$/);
+    await page.getByRole('heading', { name: 'Finding your card' }).waitFor({ timeout: 25000 });
+    await until('them to be seen', () => isSeen(page), 5000);
+    expect(stuck.size === 2, `only ${[...stuck].join(', ')} stood still`);
+    await page.getByRole('button', { name: 'Try again' }).click();
     await page.locator('.op-open:not([disabled])').waitFor({ timeout: 25000 });
     line.close();
-    line.closeAllConnections();
+  });
+
+  check('a style sheet that stands still does not hold the app back for good', 'given', async (t) => {
+    const { page, line, stuck } = await stuckStart(t, /\/assets\/index-.*css$/);
+    await until('the cover to be seen, in its own type', () => page.evaluate(() => {
+      const button = document.querySelector('.op-open');
+      return button !== null && getComputedStyle(button).fontFamily.includes('Nunito');
+    }), 25000);
+    await until('it to be seen', () => isSeen(page), 5000);
+    expect(stuck.size === 1, 'the check is not checking anything');
+    line.close();
+  });
+
+  check('a new version that comes out while a start file is broken does not end at "Try again"', 'given', async (t) => {
+    const { page } = await t.stranger('/robots.txt', { serviceWorkers: 'block' });
+    const start = /<script[^>]*type="module"[^>]*src="([^"]+)"/.exec(await (await fetch(ORIGIN)).text())[1];
+    let gone = 0;
+    await page.route(`${ORIGIN}${start}`, (route) => {
+      gone += 1;
+      if (gone === 1) return route.abort('connectionreset');
+      // The page has asked for it by its old name. Loaded again, it knows the new one (here they are the same).
+      return route.request().resourceType() === 'fetch' ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue();
+    });
+    await page.goto(`${ORIGIN}/#j=${t.sb.code2027}&p=a`, { waitUntil: 'commit' });
+    await page.locator('.op-open:not([disabled])').waitFor({ timeout: 25000 });
+    expect(gone > 2, 'the check is not checking anything');
+  });
+
+  check('an answer that breaks off half way is asked for again', 'given', async (t) => {
+    // The first answer to each of its questions about the card.
+    const cut = new Set();
+    const line = await badLine((method, path) => method === 'GET' && path.startsWith('/rest/') && !cut.has(path) && Boolean(cut.add(path)) && 'cut');
+    const { page } = await t.stranger(`/#j=${t.sb.code2027}&p=a`, { serviceWorkers: 'block', proxy: line.address });
+    await page.locator('.op-open:not([disabled])').waitFor({ timeout: 25000 });
+    line.close();
     expect(cut.has('/rest/v1/squares') && cut.has('/rest/v1/boards'), `only ${[...cut].join(', ')} broke off`);
   });
 

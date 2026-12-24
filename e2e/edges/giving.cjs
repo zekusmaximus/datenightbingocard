@@ -20,6 +20,25 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
   const plain = { at: '/give', serviceWorkers: 'block' };
   /** Answers requests in the card's place. A page that is closed under one is no error. */
   const between = (page, url, answer) => page.route(url, (route) => answer(route).catch(() => undefined));
+  const LINE = 'You planned every date this year. The next ones are on me.';
+  const BOARDS = '**/rest/v1/boards?**';
+  /** Jeff gives the card, but not what they wrote on it: every save of that ends as `end` says. */
+  const giveWithoutLine = async (t, page, end = (route) => route.abort('connectionreset')) => {
+    await between(page, BOARDS, (route) => (route.request().method() === 'PATCH' ? end(route) : route.continue()));
+    await page.getByLabel('Your line').fill(LINE);
+    await sleep(900);
+    await until(
+      'the ticket',
+      async () => {
+        if ((await ticket(page).count()) > 0) return true;
+        await press(page);
+        await sleep(1500);
+        return false;
+      },
+      60000,
+    );
+    expect((await t.board()).dedication !== LINE, 'the check is not checking anything');
+  };
 
   check('a double tap on "Give it" gives nothing, and Enter a moment later gives it', 'prepared', async (t) => {
     const { page } = await t.as('jeff', plain);
@@ -130,35 +149,64 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
 
   check('a line written without a signal is in the show all the same, and on the card after it', 'prepared', async (t) => {
     const { page } = await t.as('jeff', plain);
-    const LINE = 'You planned every date this year. The next ones are on me.';
-    // The card can be given. Only the line does not get there.
-    const boards = '**/rest/v1/boards?**';
-    await between(page, boards, (route) => (route.request().method() === 'PATCH' ? route.abort('connectionreset') : route.continue()));
-    await page.getByLabel('Your line').fill(LINE);
-    await sleep(900);
-    await until(
-      'the ticket',
-      async () => {
-        if ((await ticket(page).count()) > 0) return true;
-        await press(page);
-        await sleep(1500);
-        return false;
-      },
-      60000,
-    );
-    expect((await t.board()).dedication !== LINE, 'the check is not checking anything');
+    await giveWithoutLine(t, page);
     await page.getByRole('button', { name: 'Play it on this phone' }).click();
     let heard = false;
     await watchOpening(page, {
       stopAt: async (now, said) => {
         heard ||= said.includes('The next ones are on me.');
         // The signal is back before the card is opened, and nobody has done anything about the line.
-        if (now === 'daub') await page.unroute(boards);
+        if (now === 'daub') await page.unroute(BOARDS);
         return false;
       },
     });
     expect(heard, 'the line was not in the show');
     await until('the line on the card', async () => (await t.board()).dedication === LINE, 15000);
+  });
+
+  check('and still in it when the show is skipped by accident and watched again', 'prepared', async (t) => {
+    const { page } = await t.as('jeff', plain);
+    await giveWithoutLine(t, page);
+    await page.getByRole('button', { name: 'Play it on this phone' }).click();
+    await page.locator('.op-open:not([disabled])').click({ timeout: 15000 });
+    await sleep(2500);
+    await page.getByRole('button', { name: 'Skip' }).click();
+    await page.locator('[data-sonner-toast]').getByRole('button', { name: 'Watch it' }).click({ timeout: 10000 });
+    let heard = false;
+    await watchOpening(page, {
+      stopAt: async (_, said) => {
+        heard ||= said.includes('The next ones are on me.');
+        return false;
+      },
+    });
+    expect(heard, 'the line was not in the show anymore');
+  });
+
+  check('a line on its way when the card is opened on the other phone is not lost without a word', 'prepared', async (t) => {
+    const { page } = await t.as('jeff', plain);
+    const lose = (route) => route.abort('connectionreset');
+    /** Once the card is given: a save of the line that takes its time, and does not get there either. */
+    let onItsWay = null;
+    let giveUp;
+    await giveWithoutLine(t, page, async (route) => {
+      if (!onItsWay) return lose(route);
+      onItsWay.begun = true;
+      await onItsWay.over;
+      return lose(route);
+    });
+    onItsWay = { begun: false, over: new Promise((resolve) => (giveUp = resolve)) };
+    const signalIsBack = () => page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await signalIsBack();
+    await until('the line to be sent once more', () => onItsWay.begun, 30000);
+    await t.rest('ashley', 'POST', 'rpc/sync_my_cards', {});
+    await t.rest('ashley', 'POST', 'rpc/mark_board_opened', { p_board_id: t.sb.nextId });
+    await signalIsBack();
+    const knows = () => JSON.parse(localStorage.getItem('datebingo.card')).state.boards.some((board) => board.year === 2027 && board.opened_at);
+    await until('this phone to hear that it is open', () => page.evaluate(knows), 30000);
+    giveUp();
+    const notice = page.locator('[data-sonner-toast]', { hasText: 'The card was opened before your line got there.' });
+    await notice.waitFor({ timeout: 30000 });
+    expect((await notice.innerText()).includes(LINE), `it says "${await notice.innerText()}"`);
   });
 
   check('a change that is only slow to arrive lands before the card is given', 'prepared', async (t) => {

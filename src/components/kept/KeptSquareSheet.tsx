@@ -6,9 +6,10 @@
 //   sealed for this phone  who sealed it and its hint, never its words
 //
 // It wears the card's own skin: last year's cream and burgundy for a 2026 card.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Confirm } from '@/components/Confirm';
 import { Sheet } from '@/components/Sheet';
+import { on } from '@/lib/bus';
 import { isSealedFor, nextBoard } from '@/lib/cards';
 import { notify } from '@/lib/notify';
 import { skinFor } from '@/lib/skin';
@@ -44,20 +45,37 @@ export function KeptSquareSheet({ board, squareId, onClose }: KeptSquareSheetPro
   const kept = board.archived_at !== null;
   const paper = skinFor(board) === '2026' ? 'skin-2026 kept-skin rounded-t-lg' : undefined;
 
+  // An idea that had to go to another square takes the sheet along as it is: somebody may be
+  // typing in it.
+  const moved = useRef<{ from: string; to: string } | null>(null);
+  useEffect(
+    () =>
+      on('ideaMoved', (move) => {
+        moved.current = move;
+      }),
+    [],
+  );
+
   // The last square stays on the paper while the sheet slides away, and every opening
-  // starts from the read view (or straight into writing, on a blank square).
+  // starts from the read view (or straight into writing, on a blank square). `visit` counts
+  // the openings.
   const [requested, setRequested] = useState<string | null>(null);
   const [shownId, setShownId] = useState<string | null>(null);
+  const [visit, setVisit] = useState(0);
   const [writing, setWriting] = useState<'new' | 'edit' | null>(null);
   const [whenOpen, setWhenOpen] = useState(false);
   const [liftOpen, setLiftOpen] = useState(false);
   if (squareId !== requested) {
+    const along = squareId !== null && requested !== null && moved.current?.from === requested && moved.current.to === squareId;
     setRequested(squareId);
-    setWhenOpen(false);
-    setLiftOpen(false);
-    if (squareId) {
+    if (squareId) setShownId(squareId);
+    if (!along) {
+      setWhenOpen(false);
+      setLiftOpen(false);
+    }
+    if (squareId && !along) {
       const next = useCard.getState().squares.find((s) => s.id === squareId);
-      setShownId(squareId);
+      setVisit(visit + 1);
       setWriting(next && isBlank(next) && !kept ? 'new' : null);
     }
   }
@@ -113,11 +131,11 @@ export function KeptSquareSheet({ board, squareId, onClose }: KeptSquareSheetPro
     } else if (square.status === 'completed') {
       title = name || (square.is_free ? 'Free space' : 'A date');
       description = `What you kept from this date on the ${board.year} card.`;
-      body = <KeptMemory key={square.id} board={board} square={square} onLift={() => setLiftOpen(true)} />;
+      body = <KeptMemory key={visit} board={board} square={square} onLift={() => setLiftOpen(true)} />;
     } else if (!kept && (writing !== null || isBlank(square))) {
       title = writing === 'edit' ? 'Edit the idea' : 'What goes here?';
       description = `Write an idea on the ${board.year} card. It saves as you type.`;
-      body = <KeptIdeaForm key={square.id} square={square} persona={persona} autoFocus={writing !== 'edit'} />;
+      body = <KeptIdeaForm key={visit} square={square} persona={persona} autoFocus={writing !== 'edit'} />;
       footer = (
         <button type="button" className="btn btn-printed btn-block" onClick={doneWriting}>
           Done
@@ -126,8 +144,8 @@ export function KeptSquareSheet({ board, squareId, onClose }: KeptSquareSheetPro
     } else {
       title = name;
       description = `An idea from the ${board.year} card.`;
-      body = <KeptIdea key={square.id} square={square} onEdit={kept ? undefined : () => setWriting('edit')} />;
-      footer = <KeptIdeaActions key={square.id} square={square} newer={newer} onDid={() => setWhenOpen(true)} />;
+      body = <KeptIdea key={visit} square={square} onEdit={kept ? undefined : () => setWriting('edit')} />;
+      footer = <KeptIdeaActions key={visit} square={square} newer={newer} onDid={() => setWhenOpen(true)} />;
     }
   }
 

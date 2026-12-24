@@ -60,6 +60,11 @@ export interface OutboxEntry {
    * `about` it is one that was on the card before, and has to go back on it.
    */
   fresh?: true;
+  /**
+   * For a new idea in a square where another new one was cleared on this phone, before it was
+   * known whether that one had arrived. What was sent of it is still in `tried`.
+   */
+  another?: true;
   /** Set when an idea had to go to another square, until its writer has been told: why. */
   moved?: Move;
 }
@@ -154,6 +159,7 @@ function readEntry(value: unknown): OutboxEntry | null {
     ...(after ? { after } : {}),
     ...(value.held === true ? { held: true } : {}),
     ...(value.fresh === true ? { fresh: true } : {}),
+    ...(value.another === true ? { another: true } : {}),
     ...(value.moved && MOVES.includes(value.moved) ? { moved: value.moved } : {}),
   };
 }
@@ -197,10 +203,17 @@ export function addEdit(
   aboutThis?: SquarePatch,
 ): Outbox {
   const earlier = outbox[squareId];
+  const writes = patch.is_surprise === true || hasWords(patch);
   // Cleared on this phone, and written in again before the server has heard of that: this is
   // not the old idea reworded but another one, and what is known of the old one is not its.
-  const after = earlier && isWiped(earlier) && (patch.is_surprise === true || hasWords(patch)) ? earlier : undefined;
-  const existing = after ? undefined : earlier;
+  const after = earlier && isWiped(earlier) && writes ? earlier : undefined;
+  let existing = after ? undefined : earlier;
+  // The same goes for a new idea that was sent, and cleared before its answer came. There is no
+  // clear of it that could be sent: all this one can do is remember that it is not that one.
+  if (existing?.fresh && writes && takesAll(existing.patch) && existing.tried.title?.some((title) => !isBlank(title))) {
+    const { about: _about, moved: _moved, ...rest } = existing;
+    existing = { ...rest, another: true };
+  }
   const base: Values = { ...(existing?.base ?? {}) };
   for (const key of fieldsOf(patch)) {
     // The first unconfirmed change to a field is the one whose starting point matters.
@@ -256,7 +269,7 @@ export function markHeld(outbox: Outbox, squareId: string, on: boolean): Outbox 
 export function markArrived(outbox: Outbox, squareId: string, about: SquarePatch): Outbox {
   const entry = outbox[squareId];
   if (!entry?.fresh) return outbox;
-  const { fresh: _fresh, moved: _moved, after: _after, ...rest } = entry;
+  const { fresh: _fresh, another: _another, moved: _moved, after: _after, ...rest } = entry;
   // It was written down as a change to a blank square. The title it has on the card is what
   // a clear takes away now, and only by that is a clear known for one (isClear).
   const base = 'title' in rest.patch ? { ...rest.base, title: about.title ?? null } : rest.base;
@@ -288,6 +301,9 @@ export function noteSending(outbox: Outbox, squareId: string, sending: SquarePat
  * The server confirmed `sent`. A field saved with the value this phone wants is crossed
  * off; a field that has been edited again since keeps waiting, starting from what the
  * server now holds. A new idea that went out with its title is on the card from then on.
+ *
+ * Only the clear itself crosses anything off a clear. Without one of its fields it would not
+ * be known for a clear anymore, and the photos of the old date would stay in the square.
  */
 export function settleFields(outbox: Outbox, squareId: string, sent: SquarePatch): Outbox {
   const entry = outbox[squareId];
@@ -295,8 +311,9 @@ export function settleFields(outbox: Outbox, squareId: string, sent: SquarePatch
   const patch: SquarePatch = {};
   const base: Values = {};
   const tried: OutboxEntry['tried'] = {};
+  const whole = isWiped(entry) && !takesAll(sent);
   for (const key of fieldsOf(entry.patch)) {
-    if (key in sent && same(entry.patch[key], sent[key])) continue;
+    if (!whole && key in sent && same(entry.patch[key], sent[key])) continue;
     (patch as Record<string, unknown>)[key] = entry.patch[key];
     base[key] = key in sent ? (sent[key] ?? null) : entry.base[key];
     const values = key in sent ? undefined : entry.tried[key];
@@ -482,7 +499,18 @@ export function standing(entry: OutboxEntry, server: Square, me: Persona | null)
   const titles = [entry.patch.title, ...(entry.tried.title ?? [])];
   const authors = [entry.patch.author, ...(entry.tried.author ?? [])];
   const known = titles.some((title) => !isBlank(title) && same(title, server.title));
-  return known && authors.some((author) => same(author, server.author)) ? 'mine' : 'taken';
+  if (!known || !authors.some((author) => same(author, server.author))) return 'taken';
+  // The new idea before this one has arrived, and was cleared here. This one may take the place
+  // of what this phone sent, but not of what the other person has made of it since.
+  const before = entry.another && hasWords(entry.patch) && !same(entry.patch.title, server.title);
+  return before && !isAsSent(entry, server) ? 'taken' : 'mine';
+}
+
+/** Whether nothing is in the square but what this phone has sent. */
+function isAsSent({ tried }: OutboxEntry, server: Square): boolean {
+  const now = contentOf(server);
+  const sent = (key: Field) => tried[key]?.some((value) => same(value, now[key]));
+  return fieldsOf(now).every((key) => sent(key) || (key === 'status' ? now.status !== 'completed' : same(now[key], NOTHING_IN_IT[key])));
 }
 
 /** Whether there are any words in it: what may not get lost when a square turns out to be taken. */

@@ -105,12 +105,15 @@ function isNewYear(beat: Beat): beat is { kind: 'ball' } | { kind: 'daub' } | { 
 
 function Show({ board: onCard, mode, me }: { board: Board; mode: Mode; me: Persona | null }) {
   // The giver's phone may hold a line that has not got to the card yet, for want of a signal.
-  // Played on that phone, the show has it all the same.
+  // Played on that phone, the show has it all the same, also when it is watched again before
+  // the server has heard of the first time.
   const line = useDraft({ boardId: onCard.id });
+  const openedHereOnly = usePrefs((s) => onCard.id in s.openedUnsent);
   const board = useMemo(() => {
-    const unsent = line && onCard.opened_at === null && standing(line, storedLine(onCard.dedication ?? '')) !== 'overtaken';
+    const open = onCard.opened_at !== null && !openedHereOnly;
+    const unsent = line && !open && standing(line, storedLine(onCard.dedication ?? '')) !== 'overtaken';
     return unsent ? { ...onCard, dedication: wordsOf(line) } : onCard;
-  }, [onCard, line]);
+  }, [onCard, line, openedHereOnly]);
   const navigate = useNavigate();
   const reduced = useReducedMotion();
   const boards = useCard((s) => s.boards);

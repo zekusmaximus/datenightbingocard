@@ -64,6 +64,32 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     });
   });
 
+  check('a form on the 2026 card stays open when its idea has to go to another square', '2026', async (t) => {
+    const [HERE, NEXT] = [6, 7];
+    await blank(t, HERE, NEXT);
+    const { page } = await t.as('jeff', { wait: false, serviceWorkers: 'block' });
+    await page.locator(`[data-kept-position="${HERE}"]`).click({ timeout: 15000 });
+    // The new idea takes its time to get to the card, and is opened again meanwhile.
+    let letGo;
+    const slow = new Promise((resolve) => (letGo = resolve));
+    await page.route(`${API}/rest/v1/squares?**`, async (route) => {
+      if (route.request().method() === 'PATCH') await slow;
+      await route.continue().catch(() => undefined);
+    });
+    await field(page).fill('Old bookshops');
+    await sheet(page).getByRole('button', { name: 'Done' }).click();
+    await sheet(page).getByRole('button', { name: 'Edit the idea' }).click();
+    await type(page, 'Start at the one ', 'The plan');
+    // By then something else is in its square.
+    await t.change('ashley', HERE, { title: 'Pottery', status: 'filled', author: 'a' });
+    letGo();
+    await until('it to go to the next one', async () => (await t.square(NEXT)).title === 'Old bookshops', 15000);
+    await page.keyboard.type('by the harbor.', { delay: 40 });
+    await sheet(page).getByRole('button', { name: 'Done' }).click();
+    await until('the plan to be saved', async () => (await t.square(NEXT)).description === 'Start at the one by the harbor.', 9000);
+    expect((await t.square(HERE)).title === 'Pottery' && !(await t.square(HERE)).description, `the other square is ${JSON.stringify(await t.square(HERE))}`);
+  });
+
   check('a surprise being written stays one, whatever the other phone does to its square', 'played', async (t) => {
     await blank(t, 24);
     const ashley = await t.as('ashley');

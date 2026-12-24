@@ -885,8 +885,12 @@ export const useCard = create<CardState>()(
 
         // Written down before anything else, so nothing typed is ever only in the air.
         const wasHeld = isBeingWritten(id);
-        /** Something about this square is still to be sent, by a round that is at it right now: this must not get there first. */
-        const waiting = Boolean(outbox[id]) && squareWrites.pending(id) === null;
+        // Something about this square is still to be sent, by a round that is at it right now or
+        // is to come: this must not get there first. Nor may it follow close behind one that goes
+        // to a later state of the square than the one on screen: what the other phone has written
+        // there would be written over unseen.
+        const waiting =
+          finished.has(id) || (Boolean(outbox[id]) && (squareWrites.pending(id) === null || savedAfter(madeTo.get(id), before.updated_at)));
         setOutbox(markHeld(addEdit(outbox, id, patch, { ...from, ...typed }, rawPatch, about), id, hold));
         const squaresBefore = get().squares;
         set((s) => ({ squares: replaceById(s.squares, { ...from, ...patch }) }));
@@ -1173,12 +1177,14 @@ export const useCard = create<CardState>()(
        * The server will never take this change. If that is because its card has been kept
        * since, the date itself still counts: the daub, the day and the lines go on, and
        * words the square no longer takes go into its notes. Anything else is let go, and
-       * the square shows what the server has.
+       * the square shows what the server has. So does one that was cleared, or was to give way
+       * to a new idea: it stays as it is, with its foil and all.
        */
       async function turnedDown(row: Square, change: SquarePatch, error: unknown, news: News): Promise<void> {
         const { id } = row;
         const fields = Object.keys(change) as Array<keyof SquarePatch>;
-        const rest = isKeptRefusal(error) ? forKeptCard(change, row, outbox[id]?.statusFollowsTitle ?? false) : null;
+        const replaces = !isBlank(row.title) && (takesAll(change) || outbox[id]?.fresh === true);
+        const rest = isKeptRefusal(error) && !replaces ? forKeptCard(change, row, outbox[id]?.statusFollowsTitle ?? false) : null;
         if (rest) {
           setOutbox(replaceEdit(outbox, id, rest, row));
           try {
@@ -1239,10 +1245,12 @@ export const useCard = create<CardState>()(
           for (const id of ids) {
             let row = rows.get(id);
             // Read before the last change from this very phone had arrived: look again, or that
-            // change would pass for one of somebody else's.
-            if (outbox[id] && row && savedAfter(madeTo.get(id), row.updated_at)) row = (await api.fetchSquares([id]))[0];
+            // change would pass for one of somebody else's. And once more if another one has
+            // gone out while this was looking. After a few times it waits its turn.
+            const isOld = () => Boolean(outbox[id] && row && savedAfter(madeTo.get(id), row.updated_at));
+            for (let look = 1; look < MAX_ROUNDS && isOld(); look += 1) row = (await api.fetchSquares([id]))[0];
             // Settled by another save in the meantime, or being written on again.
-            if (!outbox[id] || isBeingWritten(id)) continue;
+            if (!outbox[id] || isBeingWritten(id) || isOld()) continue;
             if (row) {
               await (outbox[id].fresh ? placeIdea(row, news) : sendEdit(row, news));
             } else if (get().boards.length > 0 && !get().squares.some((s) => s.id === id)) {
