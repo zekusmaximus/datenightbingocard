@@ -83,10 +83,10 @@ module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SEC
       if (asked === 2) await sleep(3000);
       return asked <= 2 ? route.abort('connectionfailed').catch(() => undefined) : route.continue();
     });
-    await notMe.click();
+    // With a finger: under a mouse that rests on it, the notice over the button would stay.
+    await notMe.tap();
     await page.getByText('Couldn’t reach the card.').waitFor({ timeout: 5000 });
-    // The notice lies over the button for the seconds it is there.
-    await notMe.click({ timeout: 15000 });
+    await notMe.tap({ timeout: 15000 });
     await whose(page).waitFor();
     await page.getByRole('button', { name: 'Jeff' }).click();
     await until('the words the giver wrote', async () => (await tile(page, 3).innerText()).includes('Hot air balloon'), 15000);
