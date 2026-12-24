@@ -29,8 +29,8 @@ const DB_URL = process.env.DB_URL || 'postgresql://postgres:postgres@127.0.0.1:5
  * refuse to be deleted; it switches the cascades off as well, hence table by table. Without
  * psql they simply stay.
  */
-async function clearAway({ jeff, ashley }) {
-  const users = [jeff, ashley].map((who) => who?.session?.user?.id).filter((id) => /^[0-9a-f-]{36}$/.test(id ?? ''));
+async function clearAway({ jeff, ashley, others = [] }) {
+  const users = [jeff, ashley, ...others].map((who) => who?.session?.user?.id).filter((id) => /^[0-9a-f-]{36}$/.test(id ?? ''));
   if (users.length === 0) return;
   const tables = ['photos', 'prizes', 'squares', 'board_members'].map((table) => `delete from public.${table} where board_id in (select id from over_with);`);
   const sql = `set local session_replication_role = replica;

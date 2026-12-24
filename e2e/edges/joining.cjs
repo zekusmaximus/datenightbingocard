@@ -1,5 +1,22 @@
 // Getting onto the card, and off it.
-module.exports = ({ check, expect, until, sleep, tile, sheet, ORIGIN, API }) => {
+module.exports = ({ check, expect, until, sleep, tile, sheet, ORIGIN, API, KEY }) => {
+  /** The sign-in of a phone the 2026 app gave a blank card of its own, as it did whenever a phone had lost its first one. */
+  async function onABlankCard(t) {
+    const post = async (what, body, token = KEY) => {
+      const response = await fetch(`${API}/${what}`, {
+        method: 'POST',
+        headers: { apikey: KEY, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error(`${what}: ${response.status} ${await response.text()}`);
+      return response.json();
+    };
+    const session = await post('auth/v1/signup', {});
+    t.sb.others = [{ session }];
+    await post('rest/v1/rpc/create_board_with_squares', { p_person_a: 'Ashley', p_person_b: 'Jeff', p_board_title: '2026 Date Bingo', p_year: 2026 }, session.access_token);
+    return session;
+  }
+
   check('an invitation survives a failed first try', 'given', async (t) => {
     const { page, context } = await t.stranger(`/#j=${t.sb.code2027}&p=a`, { before: (c) => c.route(`${API}/**`, (route) => route.abort('connectionfailed')) });
     await page.getByRole('heading', { name: 'Can’t reach the card' }).waitFor({ timeout: 25000 });
@@ -17,6 +34,33 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, ORIGIN, API }) => 
     }, `#j=${t.sb.code2027}&p=a`);
     await page.locator('.op-open').waitFor({ timeout: 20000 });
     expect(!page.url().includes(t.sb.code2027), 'the code stayed in the address');
+  });
+
+  check('a phone with a blank card of its own gets to the real one with the code', '2026', async (t) => {
+    const { page } = await t.stranger('/?clock=2026-12-26T10:00', { session: await onABlankCard(t) });
+    const whose = page.getByRole('heading', { name: 'Whose phone is this?' });
+    await whose.waitFor({ timeout: 15000 });
+    await sheet(page).getByRole('button', { name: 'Jeff' }).click();
+    await page.getByRole('heading', { name: 'This card is blank.' }).waitFor();
+    await page.getByLabel('Couple code').fill(t.sb.code2026);
+    await page.getByRole('button', { name: 'Join' }).click();
+    const ours = page.locator('[data-kept-position="20"]').getByText('Fondue at home');
+    await ours.waitFor({ timeout: 15000 });
+    // And it is the card this phone opens on from now on.
+    await page.reload();
+    await ours.waitFor({ timeout: 15000 });
+    expect((await page.getByRole('heading', { name: 'This card is blank.' }).count()) === 0, 'the phone is told its card is blank');
+    // Whose phone it is was said once, and holds for the real card too.
+    await sleep(1500);
+    expect((await whose.count()) === 0, 'the phone asks again whose it is');
+    const phones = await t.rest('jeff', 'GET', `board_members?board_id=eq.${t.sb.boardId}&select=user_id,persona`);
+    const mine = phones.find((p) => p.user_id === t.sb.others[0].session.user.id);
+    expect(mine?.persona === 'b', `on the real card the phone is ${JSON.stringify(mine)}`);
+  });
+
+  check('an invitation plays the gift on a phone with a blank card of its own', 'given', async (t) => {
+    const { page } = await t.stranger(`/#j=${t.sb.code2027}&p=a`, { session: await onABlankCard(t) });
+    await page.locator('.op-open').waitFor({ timeout: 20000 });
   });
 
   check('before New Year nothing on the way in gives the next card away', 'prepared', async (t) => {
