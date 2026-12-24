@@ -9,12 +9,12 @@ This is the 2027 edition. The 2026 card is still here, kept as it was.
 - **The card.** A 5x5 sheet. Write a date idea in a square, press and hold to daub it when it has happened, then keep a photo and a line each about it. The foot of the card shows one blot per date; nothing counts what is left.
 - **Lines.** Rows, columns and diagonals are detected. A finished line gets a streak of ink and is called out on both phones.
 - **Sealed squares.** Either person can write an idea as a surprise for the other. It sits under foil until it is scratched open. While a new idea is being written, the other phone is told only that someone is writing in that square; the words follow when the form is closed. An app closed halfway through opens again on the same form, with everything in it and nothing given away.
-- **The caller.** "Call a date" rolls out a bingo ball that names a square. It can be pencilled in and added to a calendar. It never sends reminders.
+- **The caller.** "Call a date" rolls out a bingo ball that names a square. It can be penciled in for a day and added to a calendar, or on an iPhone shared from the share sheet. It never sends reminders.
 - **Envelopes.** Five small prizes the two write for each other, opened by patterns on the card: the first date, three in a row, a line, two lines, a full house.
-- **A new card each year.** In December one person makes next year's card, carrying over the ideas that still sound good. It can be prepared in secret and handed over with an invitation (a link, a QR code or a printed ticket). The first time it is opened it plays an opening that looks back at the year before.
+- **A new card each year.** In December one person makes next year's card, carrying over the ideas that still sound good. It can be prepared in secret and handed over with an invitation (a link, a QR code or a printed ticket). The first time it is opened it plays an opening that looks back at the year before. If the card is open as the year turns, midnight is played on it; a phone picked up within the first ten minutes gets it too.
 - **Last year's card is kept.** Once the new card is handed over, the old one becomes a keepsake: late dates and memories can still be added and corrected, one square at a time, but its ideas and photos can no longer be removed, and nothing can change many of its squares at once. This is enforced by the database, so neither an old copy of the app nor a bug can wipe a year that is over.
 - **The keepers.** The dates that happened, as a book, with a PDF export. On an iPhone every download (the book, the photos, a full copy, a calendar entry) goes through the share sheet, because a Home Screen app cannot save files any other way.
-- **Two phones in step.** A change on one phone shows on the other within a second or so; while the live connection is down, the app looks for news every 25 seconds and whenever it comes back to the foreground. Words and photos added without a connection are kept on the phone and go by themselves later.
+- **Two phones in step.** A change on one phone shows on the other within a second or so; while the live connection is down, the app looks for news every 25 seconds and whenever it comes back to the foreground. Words and photos added without a connection are kept on the phone and go by themselves later. That includes the giver's line and the sentences for the envelopes, which are kept from the first keystroke.
 - **Room for both.** If both write in the same blank square, the first idea to be saved stays and the other moves, whole, to the next free square. With no square free it waits on its writer's phone for one. If both change the same words of an idea while one of them has no signal, that phone asks which to keep.
 
 ## How a phone gets on a card
@@ -31,8 +31,8 @@ Vite, React 18, TypeScript (strict), Tailwind, Zustand, Supabase (Postgres, anon
 
 | Function | Purpose |
 |---|---|
-| `/api/session` | Remembers which card a browser belongs to in an HttpOnly cookie, so a cleared browser can rejoin without the code. |
-| `/api/manifest` | The install manifest with a start URL that carries the code, so an app freshly added to an iPhone Home Screen opens on the card. |
+| `/api/session` | Remembers which card a browser belongs to in an HttpOnly cookie, so a cleared browser can rejoin without the code. An app freshly added to an iPhone Home Screen starts with empty storage but gets a copy of Safari's cookies, so this is also what opens it on the card. |
+| `/api/manifest` | The install manifest with a start URL that carries the code, for browsers that read the manifest at the moment of adding. Safari keeps the one it read when the page loaded, and relies on the cookie above. |
 | `/api/keepalive` | Called once a day by the cron entry in `vercel.json`. Supabase pauses free-plan projects after about a week without activity; this keeps the card reachable through quiet stretches. Remove the cron entry if the project is on a paid plan. |
 
 ## Project layout
@@ -119,14 +119,14 @@ The 2027 migration (`supabase/migrations/20261223171938_2027_edition.sql`) is ad
 
 1. **Apply the migration first.** Either `supabase link --project-ref <ref>` then `supabase db push`, or paste the file into the SQL editor of the Supabase dashboard and run it. It is safe to run more than once.
 2. **Deploy the new build.** Phones that have the 2026 app open or installed load it once more from their cache, then the new service worker reloads them onto the new build within a few seconds.
-3. **Open the app.** It shows the 2026 card in its own look, with "Make the 2027 card".
+3. **Open the app.** It shows the 2026 card in its own look. From December 1 the 2027 card is started under **More**, **Make the 2027 card**; from January 1 the card itself offers it too.
 
 ### The yearly ritual
 
-1. In December, one person taps **Make the {year} card**, chooses which ideas come along, and chooses whether it is a gift. A gift is visible only on the phone that made it.
-2. They write new ideas, seal a few as surprises, write their line (shown in the opening), seal an envelope or two, and can **rehearse the opening** as often as they like. Nothing is saved by a rehearsal.
-3. On the night they tap **Give it**. The card is now on every phone that was on last year's card, and last year's card becomes a keepsake. The invitation screen shows a QR code and a link, and can print a ticket.
-4. The other person opens the link (or the app). The opening plays once: last year's card, each date that happened, the giver's line, then the new card, which they daub together for the first time. It can be watched again from settings.
+1. From December 1, one person opens **More** and taps **Make the {year} card**, chooses which ideas come along, and chooses whether it is a gift. A gift is visible only on the phone that made it. Until the new year has begun, last year's card says nothing of a new one on either phone, so nobody is reminded to ask.
+2. They write new ideas, seal a few as surprises, write their line (shown in the opening), seal an envelope or two, and can **rehearse the opening** as often as they like. Nothing is saved by a rehearsal. **Get it ready** on the card shows what is still missing.
+3. On the night they tap **Give it**, and once more on the question that follows (it takes no answer in its first second, so a double tap gives nothing away). The card is now on every phone that was on last year's card, and last year's card becomes a keepsake. The invitation screen shows a QR code and a link, and can print a ticket.
+4. The other person opens the link (or the app). The opening plays once: last year's card, each date that happened, the giver's line, then the new card, which they daub together for the first time. Skipped or not, it can be watched again from settings.
 
 With only one phone at hand, the giver taps **Play it on this phone** and passes it over. Until it is handed back, that phone keeps the giver's own surprises under foil.
 

@@ -86,6 +86,8 @@ function TileImpl(props: TileProps) {
         'paper relative flex aspect-square w-full select-none items-center justify-center overflow-hidden p-[5px] text-center',
         'transition-transform duration-press ease-press active:scale-[0.97]',
         square.is_free && 'halftone',
+        // The title moves up a little to leave room for the word in the corner.
+        sealedByMe && 'pb-[15px]',
       )}
     >
       {watermark && !done && !sealed && (

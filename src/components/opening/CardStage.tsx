@@ -119,8 +119,7 @@ export function CardStage({ board, squares, visible, print, hushed, reduced, onC
       {/* The masthead sits one row lower than on the card screen, under "Skip". */}
       <div className="app-column relative flex h-full flex-col" style={{ paddingTop: 'calc(var(--safe-top) + 2.75rem)' }}>
         <header className="flex items-end justify-between gap-3 px-4 pb-1.5 pt-3 text-white" data-carried="names" aria-hidden="true">
-          {/* The padding keeps the tails of the letters, which `truncate` would cut off. */}
-          <p className="t-names -mb-[0.25em] min-w-0 truncate pb-[0.25em]">{coupleNames(board)}</p>
+          <p className="t-names min-w-0 truncate">{coupleNames(board)}</p>
           <p className="t-small-label flex-none opacity-90">{cardSerial(cardNumber(boards, board), board.year)}</p>
         </header>
 

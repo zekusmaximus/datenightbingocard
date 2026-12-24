@@ -45,7 +45,7 @@ export const ShowChrome = forwardRef<HTMLButtonElement, ShowChromeProps>(functio
             leave.onLeave();
           }}
         >
-          <span className="-mb-[0.25em] max-w-[44vw] truncate pb-[0.25em]">{leave.label}</span>
+          <span className="max-w-[44vw] truncate">{leave.label}</span>
         </button>
       </div>
 

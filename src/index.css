@@ -306,8 +306,8 @@
    * outside it, so nothing around it moves.
    */
   .truncate {
-    padding-bottom: 0.12em;
-    margin-bottom: -0.12em;
+    padding-bottom: 0.25em;
+    margin-bottom: -0.25em;
   }
 
   /* ---------- Buttons ---------- */

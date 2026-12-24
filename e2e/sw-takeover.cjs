@@ -76,7 +76,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     if (INVITATION) {
       // The invitation must have survived the hop from the old build to the new one.
-      const cover = await page.locator('button.op-open').count();
+      // (Its words wait for their type, for four seconds at most.)
+      const cover = await page.locator('button.op-open').waitFor({ timeout: 10000 }).then(() => true, () => false);
       const text = (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 120);
       console.log(`after the takeover: ${page.url()} shows "${text}"`);
       if (!cover) throw new Error('the invitation did not lead to the opening');

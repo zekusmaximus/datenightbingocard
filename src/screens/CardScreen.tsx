@@ -29,7 +29,7 @@ function Masthead({ board }: { board: Board }) {
   return (
     <header className="flex items-end justify-between gap-3 px-4 pb-1.5 pt-3 text-white" data-carried="names">
       {/* Set tight and cut to one line: the box reaches down far enough for the tail of a y. */}
-      <h1 className="t-names -mb-[0.25em] min-w-0 truncate pb-[0.25em]">{coupleNames(board)}</h1>
+      <h1 className="t-names min-w-0 truncate">{coupleNames(board)}</h1>
       <p className="t-small-label flex-none opacity-90">{cardSerial(cardNumber(boards, board), board.year)}</p>
     </header>
   );

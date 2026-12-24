@@ -25,6 +25,9 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, ORIGIN, API }) => 
     await tile(page, 12).waitFor({ timeout: 20000 });
     await page.goto(`${ORIGIN}/settings`);
     await page.getByRole('button', { name: 'Take this phone off' }).click();
+    await page.getByRole('button', { name: 'Take it off' }).waitFor();
+    // The question takes no answer in its first second.
+    await sleep(1100);
     await page.getByRole('button', { name: 'Take it off' }).click();
     await page.getByText(/couple code/i).first().waitFor({ timeout: 15000 });
     for (const at of ['/', `/?j=${t.sb.code2027}`]) {

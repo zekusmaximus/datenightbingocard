@@ -44,7 +44,7 @@ function Masthead({ board, newer }: { board: Board; newer: Board | null }) {
         <span className="w-2 flex-none" />
       )}
       {/* The line is as tall as its capitals, and cutting off what is too wide would take the tails of the letters too. */}
-      {title && <h1 className="t-heading -mb-[0.2em] min-w-0 flex-1 truncate pb-[0.2em]">{title}</h1>}
+      {title && <h1 className="t-heading min-w-0 flex-1 truncate">{title}</h1>}
     </header>
   );
 }
