@@ -10,11 +10,13 @@ const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { launch, phone, sleep, STATE, ROOT } = require('./lib.cjs');
+const { launch, phone, sleep, STATE, ROOT, ENGINE } = require('./lib.cjs');
 
 const DIST = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? path.join(ROOT, 'dist'));
 const NEWER = fs.mkdtempSync(path.join(os.tmpdir(), 'date-bingo-newer-'));
 const TITLE = 'Date Bingo, newer';
+// Each engine has ports of its own, so both can be checked at the same time.
+const PORT = ENGINE === 'webkit' ? 4331 : 4321;
 
 function makeNewer() {
   fs.cpSync(DIST, NEWER, { recursive: true });
@@ -73,7 +75,7 @@ async function visit(browser, name, stage, port, run) {
   makeNewer();
   const browser = await launch();
   const results = await Promise.all([
-    visit(browser, 'a newer build waits for the end of a sentence', 'played', 4321, async ({ sb, origin, deploy, lookForUpdate, controlled }) => {
+    visit(browser, 'a newer build waits for the end of a sentence', 'played', PORT, async ({ sb, origin, deploy, lookForUpdate, controlled }) => {
       const prefs = { sound: false, openingSeen: { [sb.nextId]: true }, seenDone: {}, personaHint: 'b', installCoachDismissed: true, midnightSeen: {}, openedUnsent: {}, activeBoardId: null, callerMood: null };
       const { page } = await phone(browser, { session: sb.jeff.session, prefs, scale: 1 });
       await page.goto(`${origin}/`);
@@ -95,7 +97,7 @@ async function visit(browser, name, stage, port, run) {
       await until('the newer build, with the card at rest', async () => (await page.title().catch(() => '')) === TITLE, 12000);
       await until('the idea on the card', async () => (await page.locator('[data-position="20"]').innerText().catch(() => '')).includes('Night swim'), 9000);
     }),
-    visit(browser, 'a newer build waits for the end of the opening', 'given', 4322, async ({ sb, origin, deploy, lookForUpdate, controlled }) => {
+    visit(browser, 'a newer build waits for the end of the opening', 'given', PORT + 1, async ({ sb, origin, deploy, lookForUpdate, controlled }) => {
       const { page } = await phone(browser, { prefs: null, scale: 1, reducedMotion: 'reduce' });
       await page.goto(`${origin}/#j=${sb.code2027}&p=a`);
       await page.locator('.op-open:not([disabled])').waitFor({ timeout: 20000 });
