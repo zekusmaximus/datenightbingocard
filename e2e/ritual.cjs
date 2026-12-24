@@ -335,8 +335,8 @@ const prefsFor = (persona, extra = {}) => ({
         const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         const hidden = Boolean(el.closest('[aria-hidden="true"]'));
         const style = getComputedStyle(el);
-        // Safari knows it by its prefixed name only.
-        const selectable = (style.userSelect ?? style.webkitUserSelect) !== 'none';
+        // Safari goes by the prefixed name, and answers for the other one as if nothing were set.
+        const selectable = ![style.userSelect, style.webkitUserSelect].includes('none');
         return hidden && !selectable && top && top.tagName === 'CANVAS' ? 'under foil' : `exposed (hidden=${hidden}, selectable=${selectable}, top=${top && top.tagName})`;
       });
       if (state !== 'under foil' && state !== 'absent') throw new Error(`the sealed idea is ${state}`);
