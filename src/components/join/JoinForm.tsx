@@ -36,7 +36,7 @@ export function JoinForm({ className }: { className?: string }) {
       clip = await navigator.clipboard.readText();
     } catch {
       // Refused, or the browser asked and was told no. The keyboard's own Paste still works.
-      setError("Couldn't read the clipboard. Press and hold the field, then choose Paste.");
+      setError("Couldn’t read the clipboard. Press and hold the field, then choose Paste.");
       field.current?.focus();
       return;
     }
@@ -45,7 +45,7 @@ export function JoinForm({ className }: { className?: string }) {
       setError(
         clip.trim() === ''
           ? 'Nothing is copied yet. Copy the link your partner sent, then paste again.'
-          : "That wasn't a couple code or an invitation link. Copy the link your partner sent, then paste again.",
+          : "That wasn’t a couple code or an invitation link. Copy the link your partner sent, then paste again.",
       );
       return;
     }
@@ -71,7 +71,7 @@ export function JoinForm({ className }: { className?: string }) {
       // On success the store moves the app on to the card and this screen goes away.
       await useCard.getState().joinCard(code, persona);
     } catch (failure) {
-      setError(failure instanceof DataError ? failure.message : "Couldn't join the card. Try again in a moment.");
+      setError(failure instanceof DataError ? failure.message : "Couldn’t join the card. Try again in a moment.");
     } finally {
       setWorking(false);
     }
@@ -114,7 +114,7 @@ export function JoinForm({ className }: { className?: string }) {
         </p>
       )}
       <p id={hintId} className="field-hint text-white/80">
-        Your partner's phone shows it under More, then Invitation. Or open the link they sent you.
+        Your partner’s phone shows it under More, then Invitation. Or open the link they sent you.
       </p>
       <button ref={joinButton} type="submit" className="btn btn-paper btn-block mt-5" disabled={working}>
         {working ? 'Joining the card' : 'Join the card'}

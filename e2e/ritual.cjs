@@ -251,7 +251,7 @@ const prefsFor = (persona, extra = {}) => ({
         }
         if (/another year of these/.test(state.text)) sawLine = true;
         if (/It starts here|Happy New Year/.test(state.text)) sawYear = true;
-        if (/That's the first one/.test(state.text)) sawFirst = true;
+        if (/That’s the first one/.test(state.text)) sawFirst = true;
         if (!state.path.startsWith('/opening')) break;
         if (state.hold && !daubed) {
           await sleep(600);
@@ -270,7 +270,7 @@ const prefsFor = (persona, extra = {}) => ({
       if (!sawLine) throw new Error("the giver's line never appeared");
       if (!sawYear) throw new Error('the new year never appeared');
       if (!daubed) throw new Error('the hold never came');
-      if (!sawFirst) throw new Error('"That\'s the first one." never appeared');
+      if (!sawFirst) throw new Error('"That’s the first one." never appeared');
       await ap.waitForURL((u) => u.pathname === '/', { timeout: 15000 });
       await ap.locator('[data-position="12"][data-state="free-done"]').waitFor({ timeout: 10000 });
       await sleep(600);

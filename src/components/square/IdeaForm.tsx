@@ -349,7 +349,7 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
 
       {!fresh && sealBlock}
 
-      {fresh && <p className="t-caption mt-6 text-ink-soft">Did something that wasn't on the card? Write it here and daub it.</p>}
+      {fresh && <p className="t-caption mt-6 text-ink-soft">Did something that wasn’t on the card? Write it here and daub it.</p>}
 
       {!fresh && onBack && (
         <button type="button" className="btn btn-outline btn-block mt-6" onClick={onBack}>

@@ -26,7 +26,7 @@ export function SheetSealed({ square, onRevealed, onKeepSealed }: SheetSealedPro
   return (
     <div className="animate-fade-in">
       <p className="t-teaser mt-1">{hint || 'No hint. Brave.'}</p>
-      <p className="t-caption mt-4 text-ink-soft">Scratch it when you're both ready to find out.</p>
+      <p className="t-caption mt-4 text-ink-soft">Scratch it when you’re both ready to find out.</p>
       <div ref={panel} className="mt-2">
         <ScratchPanel onRevealed={revealed}>
           <p className="t-title break-words">{title}</p>

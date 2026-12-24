@@ -41,7 +41,13 @@ function readCookie(request: Request): { code: string | null; persona: Persona |
   for (const part of header.split(';')) {
     const [name, ...rest] = part.trim().split('=');
     if (name !== COOKIE) continue;
-    const [version, code, persona] = decodeURIComponent(rest.join('=')).split('.');
+    let value: string;
+    try {
+      value = decodeURIComponent(rest.join('='));
+    } catch {
+      break;
+    }
+    const [version, code, persona] = value.split('.');
     if (version !== 'v1') break;
     const valid = normalizeCode(code);
     // A cookie that does not hold a well-formed code holds nothing.
@@ -69,15 +75,15 @@ export default {
       if (!(request.headers.get('content-type') ?? '').includes('application/json')) {
         return json({ error: 'Send JSON.' }, { status: 415 });
       }
-      let body: { code?: string; persona?: string };
+      let body: { code?: unknown; persona?: unknown } | null;
       try {
         body = await request.json();
       } catch {
         return json({ error: 'The body is not valid JSON.' }, { status: 400 });
       }
-      const code = normalizeCode(body.code);
+      const code = typeof body?.code === 'string' ? normalizeCode(body.code) : null;
       if (!code) return json({ error: 'That is not a couple code.' }, { status: 400 });
-      const persona = body.persona === 'a' || body.persona === 'b' ? body.persona : '-';
+      const persona = body?.persona === 'a' || body?.persona === 'b' ? body.persona : '-';
       return json(
         { code, persona: persona === '-' ? null : persona },
         { headers: { 'Set-Cookie': cookieHeader(request, `v1.${code}.${persona}`, MAX_AGE_SECONDS) } },

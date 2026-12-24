@@ -20,7 +20,7 @@ export const notify = {
     toast(message, { description });
   },
   /** Something failed. Pass the error itself where there is one. */
-  error(error: unknown, fallback = "That didn't work. Try again."): void {
+  error(error: unknown, fallback = "That didn’t work. Try again."): void {
     const message = error instanceof DataError ? error.message : typeof error === 'string' ? error : fallback;
     toast.error(message);
   },

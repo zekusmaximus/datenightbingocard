@@ -169,7 +169,7 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
     await tile(page, 6).click();
     await add('photo-1.jpg');
     await sheet(page).getByRole('button', { name: 'A photo that is still to be sent' }).waitFor({ timeout: 9000 });
-    await sheet(page).getByText(/hasn't been sent yet/).waitFor();
+    await sheet(page).getByText(/hasn’t been sent yet/).waitFor();
     // Closed before there was any signal, opened again when there is.
     await page.close();
     expect((await stored()).length === 0, 'the check is not checking anything');
@@ -179,7 +179,7 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
     await until('the photo to arrive', async () => (await stored()).length === 1, 15000);
     await tile(again, 6).click();
     await sheet(again).getByRole('button', { name: /^A photo from/ }).waitFor({ timeout: 9000 });
-    expect((await sheet(again).getByText(/hasn't been sent yet/).count()) === 0, 'it still says that one is waiting');
+    expect((await sheet(again).getByText(/hasn’t been sent yet/).count()) === 0, 'it still says that one is waiting');
     expect((await stored()).length === 1, 'it was stored twice');
   });
 
@@ -190,10 +190,10 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
     await tile(page, 6).click();
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet(page).getByRole('button', { name: /photo/i }).first().click()]);
     await chooser.setFiles(path.join(ROOT, 'e2e/fixtures/photo-2.jpg'));
-    await sheet(page).getByText(/hasn't been sent yet/).waitFor({ timeout: 9000 });
+    await sheet(page).getByText(/hasn’t been sent yet/).waitFor({ timeout: 9000 });
     await findSignal(context, page);
     await until('the photo to arrive', async () => (await t.rest('ashley', 'GET', `photos?square_id=eq.${id}&select=id`)).length === 1, 8000);
-    await sheet(page).getByText(/hasn't been sent yet/).waitFor({ state: 'detached', timeout: 5000 });
+    await sheet(page).getByText(/hasn’t been sent yet/).waitFor({ state: 'detached', timeout: 5000 });
   });
 
   check('a weak signal shows the saved card within a moment', 'played', async (t) => {

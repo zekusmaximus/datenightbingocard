@@ -198,7 +198,7 @@ describe('who a card is from', () => {
     expect(giftRoles({ given_by: null, released_at: null }, null)).toBeNull();
   });
 
-  it('is nobody\'s gift when the card was made together', () => {
+  it('is nobody’s gift when the card was made together', () => {
     expect(giftRoles({ given_by: null, released_at: '2026-12-23T00:00:00Z' }, 'a')).toBeNull();
   });
 });

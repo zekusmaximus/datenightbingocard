@@ -30,7 +30,7 @@ export function storageFraction(bytes: number, limit: number = STORAGE_LIMIT_BYT
 
 /** "Ashley's". */
 export function possessive(name: string): string {
-  return `${name.trim()}'s`;
+  return `${name.trim()}’s`;
 }
 
 /** `day` is a local calendar day, YYYY-MM-DD. */
@@ -111,8 +111,8 @@ export function photoFileNames(
 /** What to say once the photos have been saved, or some of them have. */
 export function savedPhotosText(saved: number, failed: number): string {
   if (saved === 0 && failed === 0) return 'There are no photos to save yet.';
-  if (saved === 0) return "Couldn't fetch the photos. Check your connection and try again.";
+  if (saved === 0) return "Couldn’t fetch the photos. Check your connection and try again.";
   const done = saved === 1 ? 'Saved 1 photo.' : `Saved ${saved} photos.`;
   if (failed === 0) return done;
-  return `${done} ${failed} couldn't be fetched. Check your connection and try again.`;
+  return `${done} ${failed} couldn’t be fetched. Check your connection and try again.`;
 }

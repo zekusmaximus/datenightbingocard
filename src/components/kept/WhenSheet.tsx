@@ -81,7 +81,7 @@ export function WhenSheet({ open, onOpenChange, year, idea, className, onConfirm
         />
         {ahead ? (
           <p id={`${fieldId}-hint`} className="field-error" role="alert">
-            That day hasn't come yet. Pick today or earlier.
+            That day hasn’t come yet. Pick today or earlier.
           </p>
         ) : (
           <p id={`${fieldId}-hint`} className="field-hint">

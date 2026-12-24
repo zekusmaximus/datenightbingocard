@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PORT = 4391;
+const PORT = Number(process.env.API_TEST_PORT ?? 4391);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const CODE = 'u7c3-j849-jedy-m2dd';
 let server;
@@ -98,8 +98,10 @@ test('refuses writes from other sites, wrong content types and things that are n
 
   const junk = await fetch(`${ORIGIN}/api/session`, { method: 'POST', headers: sameOrigin, body: JSON.stringify({ code: 'not-a-code' }) });
   assert.equal(junk.status, 400);
-  const broken = await fetch(`${ORIGIN}/api/session`, { method: 'POST', headers: sameOrigin, body: '{' });
-  assert.equal(broken.status, 400);
+  for (const body of ['{', 'null', '7', '{"code":7}', '{}']) {
+    const broken = await fetch(`${ORIGIN}/api/session`, { method: 'POST', headers: sameOrigin, body });
+    assert.equal(broken.status, 400, body);
+  }
   const put = await fetch(`${ORIGIN}/api/session`, { method: 'PUT', headers: sameOrigin, body: '{}' });
   assert.equal(put.status, 405);
 });
@@ -109,6 +111,8 @@ test('ignores a tampered cookie and forgets on request', async () => {
   assert.deepEqual(await tampered.json(), { code: null, persona: null });
   const badCode = await fetch(`${ORIGIN}/api/session`, { headers: { Cookie: 'datebingo_card=v1.<script>.a' } });
   assert.deepEqual(await badCode.json(), { code: null, persona: null });
+  const badEscape = await fetch(`${ORIGIN}/api/session`, { headers: { Cookie: 'datebingo_card=%E0%A4%A' } });
+  assert.deepEqual(await badEscape.json(), { code: null, persona: null });
 
   const forget = await fetch(`${ORIGIN}/api/session`, { method: 'DELETE', headers: { 'Sec-Fetch-Site': 'same-origin' } });
   assert.equal(forget.status, 200);

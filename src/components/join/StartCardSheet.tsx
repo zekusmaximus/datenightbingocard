@@ -64,7 +64,7 @@ export function StartCardSheet({ open, onOpenChange, year }: StartCardSheetProps
       // Whoever starts the card is its first person. On success the app moves on to the card.
       await useCard.getState().createCard({ personA, personB, year, persona: 'a' });
     } catch (failure) {
-      setError(failure instanceof DataError ? failure.message : "Couldn't start the card. Try again in a moment.");
+      setError(failure instanceof DataError ? failure.message : "Couldn’t start the card. Try again in a moment.");
     } finally {
       setWorking(false);
     }

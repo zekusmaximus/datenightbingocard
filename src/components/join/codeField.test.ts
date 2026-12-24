@@ -74,6 +74,6 @@ describe('codeProblem', () => {
   });
 
   it('says what a code looks like when it is not whole', () => {
-    expect(codeProblem('u7c3 j849')).toBe("A couple code has four groups of four. Check it against your partner's phone.");
+    expect(codeProblem('u7c3 j849')).toBe("A couple code has four groups of four. Check it against your partner’s phone.");
   });
 });

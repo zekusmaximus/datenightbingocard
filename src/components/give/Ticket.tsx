@@ -86,7 +86,7 @@ export function Ticket({ board, link, variant = 'paper', className }: TicketProp
             ))}
           </span>
         </p>
-        <p className="t-caption mt-3 italic text-ink-soft">Scan it with the phone's camera.</p>
+        <p className="t-caption mt-3 italic text-ink-soft">Scan it with the phone’s camera.</p>
       </div>
     </article>
   );

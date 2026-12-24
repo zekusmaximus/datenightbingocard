@@ -283,7 +283,7 @@ export default function DealScreen() {
         await refresh({ quiet: true });
         const looked = useCard.getState().boards.find((b) => b.id === source.id);
         if (looked && nextCard(looked, null, persona) !== 'elsewhere') {
-          notify.error(`Couldn't make the ${source.year + 1} card. Nothing was changed.`);
+          notify.error(`Couldn’t make the ${source.year + 1} card. Nothing was changed.`);
         }
       } else notify.error(error);
     }

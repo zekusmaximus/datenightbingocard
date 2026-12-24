@@ -20,7 +20,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing, 
         const { page } = await t.as(who, { at: `/${DECEMBER}`, wait: false });
         await lastYear(page);
         await sleep(600);
-        expect(!(await words(page)).includes('2027'), `${who}'s phone speaks of 2027 in December`);
+        expect(!(await words(page)).includes('2027'), `${who}’s phone speaks of 2027 in December`);
         await (await more(page, /Make the 2027 card/)).waitFor();
         await page.goto(`${ORIGIN}/${JANUARY}`);
         await lastYear(page);
@@ -60,7 +60,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing, 
     await ashley.getByRole('button', { name: 'Make the card' }).click();
     const notice = ashley.locator('[data-sonner-toast]');
     await notice.waitFor();
-    expect((await notice.innerText()).trim() === "Couldn't make the 2027 card. Nothing was changed.", `it says "${await notice.innerText()}"`);
+    expect((await notice.innerText()).trim() === "Couldn’t make the 2027 card. Nothing was changed.", `it says "${await notice.innerText()}"`);
 
     // Once it is given, there is nothing left to hide.
     const [{ id }] = await t.rest('jeff', 'GET', `boards?previous_board_id=eq.${t.sb.boardId}&select=id`);

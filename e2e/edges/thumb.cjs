@@ -131,7 +131,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
     });
     const download = page.waitForEvent('download', { timeout: 40000 });
     await page.getByRole('button', { name: 'Download the memory book' }).click({ timeout: 15000 });
-    await page.getByText(/One photo couldn't be fetched and is not in this book/).waitFor({ timeout: 40000 });
+    await page.getByText(/One photo couldn’t be fetched and is not in this book/).waitFor({ timeout: 40000 });
     expect(/memory-book\.pdf$/.test((await download).suggestedFilename()), 'no book was saved');
   });
 };

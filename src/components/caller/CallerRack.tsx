@@ -68,7 +68,7 @@ function UpNext({
     if (!file) return;
     // Straight from the tap, with nothing in between: an iPhone insists.
     saveFiles([new File([file], calendarFileName(day), { type: 'text/calendar' })]).catch(() =>
-      notify.error("Couldn't make the calendar file. Try again."),
+      notify.error("Couldn’t make the calendar file. Try again."),
     );
   };
 

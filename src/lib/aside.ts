@@ -60,11 +60,25 @@ export function takeAside(list: readonly Aside[], id: string): Aside[] {
 
 const QUOTE_MAX = 90;
 
-/** The words themselves, for a notice: what matters most first, on one line, cut to length. */
-export function quoteOf(patch: SquarePatch): string {
+function onOneLine(patch: SquarePatch): string {
   const memory = [patch.date_notes, patch.line_a, patch.line_b].filter((text) => !isBlank(text)).join('\n');
-  const text = (hasWords(patch) ? wordsOf(patch) : memory).replace(/\s*\n\s*/g, '. ').replace(/([.!?])\. /g, '$1 ').trim();
-  return text.length > QUOTE_MAX ? `${text.slice(0, QUOTE_MAX - 1).trimEnd()}…` : text;
+  return (hasWords(patch) ? wordsOf(patch) : memory).replace(/\s*\n\s*/g, '. ').replace(/([.!?])\. /g, '$1 ').trim();
+}
+
+/**
+ * The words themselves, for a notice: what matters most first, on one line, cut to length.
+ * Of a long text that was changed from `before`, the part where it changed: its beginning
+ * would read the same as the other person's.
+ */
+export function quoteOf(patch: SquarePatch, before?: SquarePatch): string {
+  const text = onOneLine(patch);
+  if (text.length <= QUOTE_MAX) return text;
+  const old = before ? onOneLine(Object.fromEntries(Object.keys(patch).map((key) => [key, before[key as keyof SquarePatch]]))) : '';
+  let same = 0;
+  while (same < text.length && text[same] === old[same]) same += 1;
+  const from = same < text.length ? text.lastIndexOf(' ', same) + 1 : 0;
+  const rest = from > 0 ? `…${text.slice(from)}` : text;
+  return rest.length > QUOTE_MAX ? `${rest.slice(0, QUOTE_MAX - 1).trimEnd()}…` : rest;
 }
 
 export interface AsideNotice {
@@ -89,7 +103,7 @@ export interface AsideFacts {
 
 /** What to say about words that were put aside, and what can be done about them. */
 export function asideNotice(aside: Pick<Aside, 'kind' | 'patch' | 'about'>, facts: AsideFacts): AsideNotice {
-  const quote = `“${quoteOf(aside.patch)}”`;
+  const quote = `“${quoteOf(aside.patch, aside.about)}”`;
   const who = facts.otherName || 'The other phone';
   if (aside.kind === 'homeless') {
     return { message: `The card is full, so ${quote} has no square yet.`, description: 'It goes on the first square that comes free.', end: 'Let it go', passing: true };
@@ -98,7 +112,7 @@ export function asideNotice(aside: Pick<Aside, 'kind' | 'patch' | 'about'>, fact
     return { message: `The ${facts.year} card is kept now and takes no new ideas. You wrote: ${quote}`, act: 'Copy it', end: 'Let it go' };
   }
   if (facts.sealed) return { message: `${who} has since sealed that square.`, description: `Yours was: ${quote}`, end: 'Let it go' };
-  const theirs = facts.otherName ? `${facts.otherName}'s` : "The other phone's";
+  const theirs = facts.otherName ? `${facts.otherName}’s` : "The other phone’s";
   // By the name it had for both of them. The squares have no numbers a person could look for.
   const idea = quoteOf({ title: aside.about?.title });
   const message = `You both changed ${idea ? `“${idea}”` : 'the same square'}. ${theirs} words are on the card.`;

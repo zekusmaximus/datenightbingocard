@@ -35,5 +35,5 @@ export function readInvitationText(text: string): Invitation | null {
 /** Why the field cannot be used as it stands, and what to do about it. */
 export function codeProblem(text: string): string {
   if (text.trim() === '') return 'Type the code first, or paste the link your partner sent.';
-  return "A couple code has four groups of four. Check it against your partner's phone.";
+  return "A couple code has four groups of four. Check it against your partner’s phone.";
 }

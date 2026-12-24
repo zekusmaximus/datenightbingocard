@@ -53,7 +53,7 @@ export function EnvelopeForm({ boardId, rung, shared, written, taken, theirs, wa
   return (
     <form onSubmit={seal} className="mt-4">
       <label htmlFor={fieldId} className="field-label">
-        What's inside?
+        What’s inside?
       </label>
       <textarea
         id={fieldId}

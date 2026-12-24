@@ -73,7 +73,7 @@ export function OfflineBanner() {
         {lines.map((line) => (
           <div key={line.key} className="flex min-h-[2.375rem] items-center justify-between gap-3 py-1.5">
             <p className="t-caption min-w-0">
-              {line.canSend && stuck ? "Couldn't send them yet. Check your signal and try again." : line.text}
+              {line.canSend && stuck ? "Couldn’t send them yet. Check your signal and try again." : line.text}
             </p>
             {line.canSend && (
               // Negative margins keep the strip slim while the button stays a full-size target.

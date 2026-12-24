@@ -47,7 +47,7 @@ export function moreRows({
   const rows: MoreRow[] = [{ key: 'keepers', title: 'The keepers', caption: 'The dates that happened.', to: '/keepers' }];
 
   if (skinFor(board) === 'hall') {
-    rows.push({ key: 'envelopes', title: 'Envelopes', caption: "What you're playing for.", to: '/envelopes' });
+    rows.push({ key: 'envelopes', title: 'Envelopes', caption: "What you’re playing for.", to: '/envelopes' });
   }
 
   // The newest first.
@@ -59,7 +59,7 @@ export function moreRows({
     rows.push({
       key: 'give',
       title: recipient ? `Give it to ${recipient}` : 'Give it',
-      caption: "It's still only on this phone.",
+      caption: "It’s still only on this phone.",
       to: '/give',
     });
     // Until then every other phone is on the card before it, and one that has lost its way
@@ -77,7 +77,7 @@ export function moreRows({
   }
 
   if (canMakeNextCard(board, boards, at)) {
-    rows.push({ key: 'deal', title: `Make the ${board.year + 1} card`, caption: "Start on next year's ideas.", to: '/deal' });
+    rows.push({ key: 'deal', title: `Make the ${board.year + 1} card`, caption: "Start on next year’s ideas.", to: '/deal' });
   }
 
   rows.push({ key: 'settings', title: 'Settings', caption: 'Names, sounds and a copy to keep.', to: '/settings' });

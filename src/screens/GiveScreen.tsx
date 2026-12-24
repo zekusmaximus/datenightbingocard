@@ -84,7 +84,7 @@ function Preparing({ board, recipient, note, onGive }: PreparingProps) {
         />
         <div className="flex items-start justify-between gap-4">
           <p id="your-line-hint" className="field-hint">
-            One line in your own words. {other} reads it on the back of last year's card, just before the new one appears.
+            One line in your own words. {other} reads it on the back of last year’s card, just before the new one appears.
           </p>
           {line.text.length > LINE_COUNTER_FROM && (
             <p className="field-hint tabular flex-none">
@@ -131,8 +131,8 @@ function Preparing({ board, recipient, note, onGive }: PreparingProps) {
         </h2>
         <p className="t-body mt-2">
           {lastYear
-            ? `From then on the card is on ${other}'s phone too, and the ${lastYear.year} card is kept as it is.`
-            : `From then on the card is on ${other}'s phone too.`}
+            ? `From then on the card is on ${other}’s phone too, and the ${lastYear.year} card is kept as it is.`
+            : `From then on the card is on ${other}’s phone too.`}
         </p>
         <button type="button" className="btn btn-printed btn-block mt-4" onClick={onGive}>
           Give it
@@ -176,7 +176,7 @@ function Invitation({ board, persona, justGiven }: InvitationProps) {
 
   const copy = async () => {
     if (await copyText(link)) notify.done('Link copied');
-    else notify.error("Couldn't copy the link. The code on the ticket works too: read it out or type it in.");
+    else notify.error("Couldn’t copy the link. The code on the ticket works too: read it out or type it in.");
   };
 
   const send = async () => {

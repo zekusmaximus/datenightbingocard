@@ -89,14 +89,14 @@ export function toDataError(error: unknown, fallback: string): DataError {
     return new DataError('offline', 'No connection. Check your signal and try again.', error);
   }
   if (isNetworkFailure(e)) {
-    return new DataError('offline', "Couldn't reach the card. Check your signal and try again.", error);
+    return new DataError('offline', "Couldn’t reach the card. Check your signal and try again.", error);
   }
   if (/invalid couple code/i.test(message)) {
-    return new DataError('invalid-code', "That code didn't match a card. Check the four groups against your partner's phone.", error);
+    return new DataError('invalid-code', "That code didn’t match a card. Check the four groups against your partner’s phone.", error);
   }
   if (/this card is kept|has been opened: its line/i.test(message)) {
     // A kept card took the edit as far as the database and was refused there.
-    return new DataError('forbidden', "That part of the card is kept as it was and can't be changed anymore.", error);
+    return new DataError('forbidden', "That part of the card is kept as it was and can’t be changed anymore.", error);
   }
   if (/too many cards/i.test(message)) {
     return new DataError('forbidden', 'This phone has started several cards already. Join the one you want with its code instead.', error);
@@ -105,14 +105,14 @@ export function toDataError(error: unknown, fallback: string): DataError {
     return new DataError('unknown', 'Tell this phone whose it is first, then make the card.', error);
   }
   if (/already being prepared/i.test(message)) {
-    return new DataError('being-prepared', "Next year's card is being prepared. It will appear here once it has been handed over.", error);
+    return new DataError('being-prepared', "Next year’s card is being prepared. It will appear here once it has been handed over.", error);
   }
   // PostgREST: function or column not found in the schema cache.
   if (e.code === 'PGRST202' || e.code === 'PGRST204' || e.code === '42703' || e.code === '42883') {
     return new DataError('schema-outdated', 'The database is missing the 2027 update. Apply the latest migration, then reload.', error);
   }
   if (e.code === '42501' || /not authorized|permission denied|row-level security/i.test(message)) {
-    return new DataError('forbidden', "This phone isn't on that card.", error);
+    return new DataError('forbidden', "This phone isn’t on that card.", error);
   }
   return new DataError('unknown', fallback, error);
 }

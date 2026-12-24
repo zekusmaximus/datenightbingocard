@@ -41,7 +41,7 @@ export function savingStatus(count: number): string {
 /** What to say about photos that did not get through and are waiting to go. */
 export function waitingNotice(count: number): string {
   if (count <= 0) return '';
-  if (count === 1) return "One photo hasn't been sent yet. It will be sent as soon as possible.";
+  if (count === 1) return "One photo hasn’t been sent yet. It will be sent as soon as possible.";
   const many = numberWord(count);
-  return `${many.charAt(0).toUpperCase()}${many.slice(1)} photos haven't been sent yet. They will be sent as soon as possible.`;
+  return `${many.charAt(0).toUpperCase()}${many.slice(1)} photos haven’t been sent yet. They will be sent as soon as possible.`;
 }

@@ -22,7 +22,7 @@ async function copyAndLetGo(aside: Aside): Promise<void> {
     useCard.getState().answerAside(aside.id, false);
     notify.done('Copied.');
   } else {
-    notify.error("Couldn't copy it. Try again.");
+    notify.error("Couldn’t copy it. Try again.");
   }
 }
 

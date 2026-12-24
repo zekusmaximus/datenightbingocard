@@ -100,7 +100,7 @@ export function fromLine(board: Names, giver: Persona | null): string {
 export function statusLine(view: EnvelopeView, envelope: Pick<Envelope, 'prize'>, giver: string): string | null {
   switch (view.kind) {
     case 'write':
-      return view.won ? "Won. Write what's inside and it opens." : null;
+      return view.won ? "Won. Write what’s inside and it opens." : null;
     case 'blank':
       // Never a word about whether the other person has written it.
       return view.won ? (giver ? `Won. ${giver} opens this one.` : 'Won.') : null;

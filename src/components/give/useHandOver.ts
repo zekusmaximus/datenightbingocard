@@ -18,10 +18,10 @@ const LOOK_MS = 8000;
 /** How often it is asked after that. */
 const ASK_AGAIN_MS = 5000;
 
-const UNSENT = "Some changes haven't been sent yet. Press again to give it anyway.";
-const UNKNOWN = "No answer came back, so it isn't known yet if the card was given.";
+const UNSENT = "Some changes haven’t been sent yet. Press again to give it anyway.";
+const UNKNOWN = "No answer came back, so it isn’t known yet if the card was given.";
 const STILL_ASKING = 'This phone keeps checking. Pressing again is safe.';
-const NOT_GIVEN = "It didn't go through. Press again to give it.";
+const NOT_GIVEN = "It didn’t go through. Press again to give it.";
 
 /** The answer, or false when it has not come in time. */
 function within(ms: number, answer: Promise<boolean>): Promise<boolean> {
@@ -58,8 +58,8 @@ interface Trouble {
 
 /** The same, for a person who has left the page: there is nothing there to press again. */
 const AWAY: Record<Trouble['kind'], string> = {
-  unsent: "The card wasn't given. Some changes haven't been sent yet.",
-  failed: "The card wasn't given. It didn't go through.",
+  unsent: "The card wasn’t given. Some changes haven’t been sent yet.",
+  failed: "The card wasn’t given. It didn’t go through.",
   unknown: UNKNOWN,
 };
 

@@ -119,7 +119,7 @@ describe('the words', () => {
     const squares = card([12, 3]);
     const mine = envelopes(gifted, [prize('line')], squares, 'b');
     expect(status(mine, 'line', 'b')).toBe('Sealed.');
-    expect(status(mine, 'first', 'b')).toBe("Won. Write what's inside and it opens.");
+    expect(status(mine, 'first', 'b')).toBe("Won. Write what’s inside and it opens.");
 
     const theirs = envelopes(gifted, [prize('line')], squares, 'a');
     expect(status(theirs, 'first', 'a')).toBe('Won. Jeff opens this one.');

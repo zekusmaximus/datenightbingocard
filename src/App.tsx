@@ -132,7 +132,7 @@ function ScreenError() {
 
   // Until a present has been opened, the start page leads straight to its opening again.
   const back = pathname !== '/' && pathname + search !== '/opening';
-  return <CantReach body={`This page didn't open. ${CHECK_SIGNAL}`} onTry={() => void tryAgain()} trying={trying} back={back} />;
+  return <CantReach body={`This page didn’t open. ${CHECK_SIGNAL}`} onTry={() => void tryAgain()} trying={trying} back={back} />;
 }
 
 /** Catches a screen that cannot be shown. Another address is another screen, and gets its own chance. */

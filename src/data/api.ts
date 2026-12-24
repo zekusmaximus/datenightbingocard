@@ -23,7 +23,7 @@ export async function currentUserId(): Promise<string | null> {
   const { data, error } = await supabase.auth.getSession();
   if (data.session) return (signedIn = data.session.user.id);
   if (error) {
-    const e = toDataError(error, "Couldn't check whether this phone is signed in.");
+    const e = toDataError(error, "Couldn’t check whether this phone is signed in.");
     if (e.kind === 'offline') throw e;
     // The server no longer accepts this sign-in; the client has already let go of it.
   }
@@ -46,7 +46,7 @@ export async function signInThisPhone(): Promise<string> {
   const existing = await currentUserId();
   if (existing) return existing;
   const { data, error } = await supabase.auth.signInAnonymously();
-  if (error || !data.user) throw toDataError(error, "Couldn't sign this phone in. Try again in a moment.");
+  if (error || !data.user) throw toDataError(error, "Couldn’t sign this phone in. Try again in a moment.");
   return (signedIn = data.user.id);
 }
 
@@ -72,7 +72,7 @@ export async function fetchCards(): Promise<CardData> {
   let schemaReady = true;
   const sync = await supabase.rpc('sync_my_cards');
   if (sync.error) {
-    const e = toDataError(sync.error, "Couldn't load your card.");
+    const e = toDataError(sync.error, "Couldn’t load your card.");
     if (e.kind === 'schema-outdated') schemaReady = false;
     else throw e;
   }
@@ -85,11 +85,11 @@ export async function fetchCards(): Promise<CardData> {
     supabase.from('prizes').select('*'),
   ]);
   for (const result of [boards, squares, photos, members]) {
-    if (result.error) throw toDataError(result.error, "Couldn't load your card.");
+    if (result.error) throw toDataError(result.error, "Couldn’t load your card.");
   }
   // The envelopes table arrives with the 2027 migration; without it the card still loads.
   if (prizes.error) {
-    const e = toDataError(prizes.error, "Couldn't load your card.");
+    const e = toDataError(prizes.error, "Couldn’t load your card.");
     if (e.kind === 'offline') throw e;
     schemaReady = false;
   }
@@ -109,7 +109,7 @@ export async function signPhotoUrls(paths: string[]): Promise<Record<string, str
   const unique = [...new Set(paths.filter(Boolean))];
   if (unique.length === 0) return {};
   const { data, error } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(unique, SIGNED_URL_SECONDS);
-  if (error) throw toDataError(error, "Couldn't load your photos.");
+  if (error) throw toDataError(error, "Couldn’t load your photos.");
   const urls: Record<string, string> = {};
   for (const item of data ?? []) {
     if (item.path && item.signedUrl && !item.error) urls[item.path] = item.signedUrl;
@@ -133,7 +133,7 @@ export async function createCard(input: NewCardInput): Promise<string> {
     p_year: input.year,
     p_free_space: true,
   });
-  if (error || !data) throw toDataError(error, "Couldn't start the card. Try again in a moment.");
+  if (error || !data) throw toDataError(error, "Couldn’t start the card. Try again in a moment.");
   return data;
 }
 
@@ -142,7 +142,7 @@ export async function fetchSquares(ids: string[]): Promise<Square[]> {
   if (ids.length === 0) return [];
   await asThisPhone();
   const { data, error } = await supabase.from('squares').select('*').in('id', ids);
-  if (error) throw toDataError(error, "Couldn't reach the card.");
+  if (error) throw toDataError(error, "Couldn’t reach the card.");
   return (data ?? []) as unknown as Square[];
 }
 
@@ -150,7 +150,7 @@ export async function fetchSquares(ids: string[]): Promise<Square[]> {
 export async function fetchCardSquares(boardId: string): Promise<Square[]> {
   await asThisPhone();
   const { data, error } = await supabase.from('squares').select('*').eq('board_id', boardId).order('position', { ascending: true });
-  if (error) throw toDataError(error, "Couldn't reach the card.");
+  if (error) throw toDataError(error, "Couldn’t reach the card.");
   return (data ?? []) as unknown as Square[];
 }
 
@@ -158,7 +158,7 @@ export async function fetchCardSquares(boardId: string): Promise<Square[]> {
 export async function joinCard(code: string): Promise<string> {
   await signInThisPhone();
   const { data, error } = await supabase.rpc('join_board_by_code', { p_couple_code: code, p_all_years: true });
-  if (error || !data) throw toDataError(error, "Couldn't join the card. Try again in a moment.");
+  if (error || !data) throw toDataError(error, "Couldn’t join the card. Try again in a moment.");
   return data;
 }
 
@@ -169,7 +169,7 @@ export async function startNextYear(boardId: string, carry: CarryItem[], asGift:
     p_carry: carry as unknown as never,
     p_as_gift: asGift,
   });
-  if (error || !data) throw toDataError(error, "Couldn't start next year's card. Try again in a moment.");
+  if (error || !data) throw toDataError(error, "Couldn’t start next year’s card. Try again in a moment.");
   return data;
 }
 
@@ -180,7 +180,7 @@ export async function startNextYear(boardId: string, carry: CarryItem[], asGift:
 export async function claimPreparedCard(previousBoardId: string): Promise<string> {
   await asThisPhone();
   const { data, error } = await supabase.rpc('claim_prepared_card', { p_board_id: previousBoardId });
-  if (error || !data) throw toDataError(error, "Couldn't bring the card over. Open it on the phone you started it on.");
+  if (error || !data) throw toDataError(error, "Couldn’t bring the card over. Open it on the phone you started it on.");
   return data;
 }
 
@@ -188,34 +188,34 @@ export async function claimPreparedCard(previousBoardId: string): Promise<string
 export async function giveCard(boardId: string): Promise<string> {
   await asThisPhone();
   const { data, error } = await supabase.rpc('give_board', { p_board_id: boardId });
-  if (error || !data) throw toDataError(error, "Couldn't hand the card over. Try again in a moment.");
+  if (error || !data) throw toDataError(error, "Couldn’t hand the card over. Try again in a moment.");
   return data;
 }
 
 export async function markCardOpened(boardId: string): Promise<void> {
   await asThisPhone();
   const { error } = await supabase.rpc('mark_board_opened', { p_board_id: boardId });
-  if (error) throw toDataError(error, "Couldn't save that the card was opened.");
+  if (error) throw toDataError(error, "Couldn’t save that the card was opened.");
 }
 
 /** Null takes back what was said: the phone asks again. */
 export async function setMyPersona(boardId: string, persona: Persona | null): Promise<void> {
   await asThisPhone();
   const { error } = await supabase.rpc('set_my_persona', { p_board_id: boardId, p_persona: persona });
-  if (error) throw toDataError(error, "Couldn't save whose phone this is.");
+  if (error) throw toDataError(error, "Couldn’t save whose phone this is.");
 }
 
 export async function regenerateCode(boardId: string): Promise<string> {
   await asThisPhone();
   const { data, error } = await supabase.rpc('regenerate_couple_code', { p_board_id: boardId });
-  if (error || !data) throw toDataError(error, "Couldn't make a new code. Try again in a moment.");
+  if (error || !data) throw toDataError(error, "Couldn’t make a new code. Try again in a moment.");
   return data;
 }
 
 export async function updateBoard(boardId: string, patch: BoardPatch): Promise<Board> {
   await asThisPhone();
   const { data, error } = await supabase.from('boards').update(patch).eq('id', boardId).select('*').single();
-  if (error || !data) throw toDataError(error, "Couldn't save that. Check your connection and try again.");
+  if (error || !data) throw toDataError(error, "Couldn’t save that. Check your connection and try again.");
   return data as unknown as Board;
 }
 
@@ -230,7 +230,7 @@ export async function updateBoard(boardId: string, patch: BoardPatch): Promise<B
 export async function updateSquare(squareId: string, patch: SquarePatch, seen: string): Promise<Square | null> {
   await asThisPhone();
   const { data, error } = await supabase.from('squares').update(patch).eq('id', squareId).eq('updated_at', seen).select('*');
-  if (error) throw toDataError(error, "Couldn't save that. Check your connection and try again.");
+  if (error) throw toDataError(error, "Couldn’t save that. Check your connection and try again.");
   return ((data ?? [])[0] ?? null) as unknown as Square | null;
 }
 
@@ -249,7 +249,7 @@ export async function fillBlankSquare(squareId: string, idea: SquarePatch, me: P
     // Foil over a square without a title covers something all the same.
     .or(['is_surprise.eq.false', 'revealed_at.not.is.null', ...(me ? [`author.eq.${me}`] : [])].join(','))
     .select('*');
-  if (error) throw toDataError(error, "Couldn't save that. Check your connection and try again.");
+  if (error) throw toDataError(error, "Couldn’t save that. Check your connection and try again.");
   return ((data ?? [])[0] ?? null) as unknown as Square | null;
 }
 
@@ -268,7 +268,7 @@ export async function claimBlankSquare(squareId: string, me: Persona, writing: b
     .eq('is_surprise', false);
   const claim = writing ? blank.or(`author.is.null,author.eq.${me},updated_at.lt.${staleBefore.toISOString()}`) : blank.eq('author', me);
   const { data, error } = await claim.select('*');
-  if (error) throw toDataError(error, "Couldn't reach the card.");
+  if (error) throw toDataError(error, "Couldn’t reach the card.");
   return ((data ?? [])[0] ?? null) as unknown as Square | null;
 }
 
@@ -282,7 +282,7 @@ export async function savePrize(boardId: string, rung: PrizeRung, patch: PrizePa
     .upsert({ board_id: boardId, rung, ...patch }, { onConflict: 'board_id,rung' })
     .select('*')
     .single();
-  if (error || !data) throw toDataError(error, "Couldn't save the envelope. Check your connection and try again.");
+  if (error || !data) throw toDataError(error, "Couldn’t save the envelope. Check your connection and try again.");
   return data as unknown as Prize;
 }
 
@@ -291,7 +291,7 @@ export async function savePrize(boardId: string, rung: PrizeRung, patch: PrizePa
  * nothing changed, if another one got there first: nobody's sentence is replaced unseen.
  */
 export async function sealPrize(boardId: string, rung: PrizeRung, patch: PrizePatch, over: string | null): Promise<Prize | null> {
-  const failed = "Couldn't save the envelope. Check your connection and try again.";
+  const failed = "Couldn’t save the envelope. Check your connection and try again.";
   await asThisPhone();
   const row = supabase.from('prizes').update(patch).eq('board_id', boardId).eq('rung', rung);
   const { data, error } = await (over === null ? row.is('text', null) : row.eq('text', over)).select('*');
@@ -331,9 +331,9 @@ async function storeFile(path: string, file: Blob): Promise<void> {
   const { message = '', status, statusCode } = error as StorageFailure;
   if (statusCode === '409' || status === 409 || /already exists/i.test(message)) return;
   if (statusCode === '413' || status === 413 || statusCode === '415' || status === 415) {
-    throw new DataError('photo-refused', "That photo couldn't be stored. Try another one.", error);
+    throw new DataError('photo-refused', "That photo couldn’t be stored. Try another one.", error);
   }
-  throw toDataError(error, "The photo didn't upload.");
+  throw toDataError(error, "The photo didn’t upload.");
 }
 
 /**
@@ -370,12 +370,12 @@ export async function uploadPhoto(input: PhotoUpload): Promise<Photo> {
     // The record is there already: an earlier try arrived, and only its answer was lost.
     const stored = await supabase.from('photos').select('*').eq('id', input.id).single();
     if (stored.data) return stored.data as unknown as Photo;
-    throw toDataError(stored.error, "The photo didn't upload.");
+    throw toDataError(stored.error, "The photo didn’t upload.");
   }
   const failure =
     error?.code === '23503' || error?.code === '23514'
-      ? new DataError('photo-refused', "That photo couldn't be put on the card.", error)
-      : toDataError(error, "The photo didn't upload.");
+      ? new DataError('photo-refused', "That photo couldn’t be put on the card.", error)
+      : toDataError(error, "The photo didn’t upload.");
   // Take the files back only when the record was refused for good. Otherwise it is tried
   // again, or it may even exist: files without a record are only unused space, but a
   // record without files is a blank print that counts as one of the three, and on a kept
@@ -391,7 +391,7 @@ export async function deletePhoto(photo: Photo): Promise<void> {
   // Record first: a record without a file shows as a broken picture, a file without a
   // record is only unused space.
   const { error } = await supabase.from('photos').delete().eq('id', photo.id);
-  if (error) throw toDataError(error, "Couldn't remove the photo. Try again.");
+  if (error) throw toDataError(error, "Couldn’t remove the photo. Try again.");
   const paths = photo.thumb_path ? [photo.storage_path, photo.thumb_path] : [photo.storage_path];
   await supabase.storage.from(PHOTO_BUCKET).remove(paths);
   // Removals are not announced to other phones (see the migration, "Live sync"), so
@@ -408,12 +408,12 @@ export async function deletePhoto(photo: Photo): Promise<void> {
 export async function resetCard(boardId: string): Promise<void> {
   await asThisPhone();
   const { data: photos, error: photoError } = await supabase.from('photos').select('*').eq('board_id', boardId);
-  if (photoError) throw toDataError(photoError, "Couldn't reset the card. Nothing was changed.");
+  if (photoError) throw toDataError(photoError, "Couldn’t reset the card. Nothing was changed.");
   const rows = (photos ?? []) as unknown as Photo[];
   if (rows.length > 0) {
     const paths = rows.flatMap((p) => (p.thumb_path ? [p.storage_path, p.thumb_path] : [p.storage_path]));
     const { error: deleteError } = await supabase.from('photos').delete().eq('board_id', boardId);
-    if (deleteError) throw toDataError(deleteError, "Couldn't reset the card. Nothing was changed.");
+    if (deleteError) throw toDataError(deleteError, "Couldn’t reset the card. Nothing was changed.");
     await supabase.storage.from(PHOTO_BUCKET).remove(paths);
   }
 
@@ -433,19 +433,19 @@ export async function resetCard(boardId: string): Promise<void> {
     carried_from: null,
   };
   const clearBoard = await supabase.from('boards').update({ up_next_square_id: null, up_next_at: null }).eq('id', boardId);
-  if (clearBoard.error) throw toDataError(clearBoard.error, "Couldn't reset the card.");
+  if (clearBoard.error) throw toDataError(clearBoard.error, "Couldn’t reset the card.");
   const ideas = await supabase
     .from('squares')
     .update({ ...blank, title: null, status: 'empty' })
     .eq('board_id', boardId)
     .eq('is_free', false);
-  if (ideas.error) throw toDataError(ideas.error, "Couldn't reset the card.");
+  if (ideas.error) throw toDataError(ideas.error, "Couldn’t reset the card.");
   const free = await supabase
     .from('squares')
     .update({ ...blank, title: 'Free space', status: 'filled' })
     .eq('board_id', boardId)
     .eq('is_free', true);
-  if (free.error) throw toDataError(free.error, "Couldn't reset the card.");
+  if (free.error) throw toDataError(free.error, "Couldn’t reset the card.");
 }
 
 /** Everything about the couple's cards as plain data, for a backup file. */

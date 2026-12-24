@@ -213,7 +213,7 @@ export function NewYearAct({ board, squares, cast, middleLine, envelopeLine, bea
       buzz([20, 30, 70]);
       fx.burst({ x: point.x, y: point.y }, { count: 24, power: 1.2 });
       onDaub();
-      onSay("That's the first one.");
+      onSay("That’s the first one.");
       afterDaub.current = setTimeout(() => live.current.settled(), 900);
     } catch (error) {
       onFail(error);

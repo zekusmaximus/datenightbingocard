@@ -92,7 +92,7 @@ export function stepDab(current: number | null, key: string): number | null {
 
 // ------------------------------------------------------------------ one line each
 
-export const LINE_PROMPTS = ["The part you'll remember", 'What went wrong, the good kind', "What you'd do again"] as const;
+export const LINE_PROMPTS = ["The part you’ll remember", 'What went wrong, the good kind', "What you’d do again"] as const;
 
 /**
  * The prompt a line field shows. It rotates by square, and the second field of the

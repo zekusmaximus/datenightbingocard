@@ -108,7 +108,7 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
       return silent ? route.abort('connectionreset') : route.continue();
     });
     await press(page);
-    await sheet(page).getByText(/isn't known yet if the card was given/).waitFor({ timeout: 15000 });
+    await sheet(page).getByText(/isn’t known yet if the card was given/).waitFor({ timeout: 15000 });
     expect(await sheet(page).getByRole('button', { name: 'Give it', exact: true }).isEnabled(), 'it cannot be pressed again');
     silent = false;
     await ticket(page).waitFor({ timeout: 15000 });
@@ -122,7 +122,7 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
     await closeSheet(page);
     await page.getByRole('link', { name: 'Get it ready' }).click();
     await press(page);
-    await sheet(page).getByText(/Some changes haven't been sent yet/).waitFor({ timeout: 15000 });
+    await sheet(page).getByText(/Some changes haven’t been sent yet/).waitFor({ timeout: 15000 });
     expect(!(await given(t)), 'it was given without the last change');
     await press(page);
     await ticket(page).waitFor({ timeout: 15000 });
@@ -166,7 +166,7 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
     await page.goBack();
     await tile(page, 12).waitFor();
     letGo();
-    await page.locator('[data-sonner-toast]').getByText("The card wasn't given. It didn't go through.").waitFor();
+    await page.locator('[data-sonner-toast]').getByText("The card wasn’t given. It didn’t go through.").waitFor();
     expect(!(await given(t)), 'it was given all the same');
   });
 

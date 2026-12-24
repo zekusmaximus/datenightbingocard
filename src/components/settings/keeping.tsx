@@ -80,7 +80,7 @@ export function KeepCopySection() {
         const file = await everythingFile();
         return { what: 'everything', files: [file], said: `Saved ${file.name}.` };
       },
-      "Couldn't make the copy. Check your connection and try again.",
+      "Couldn’t make the copy. Check your connection and try again.",
     );
 
   const photos = () =>
@@ -104,7 +104,7 @@ export function KeepCopySection() {
         }
         return { what: 'photos', files, said };
       },
-      "Couldn't fetch the photos. Check your connection and try again.",
+      "Couldn’t fetch the photos. Check your connection and try again.",
     );
 
   return (
@@ -140,14 +140,14 @@ export function NewCodeSection({ board }: { board: Board }) {
     try {
       setCode(await useCard.getState().regenerateCode(board.id));
     } catch (error) {
-      notify.error(error, "Couldn't make a new code. Check your connection and try again.");
+      notify.error(error, "Couldn’t make a new code. Check your connection and try again.");
     }
   };
 
   return (
     <Section title="A new code">
       <p className="t-body">
-        If the link got out, make a new code. The old link stops working on every year's card. Phones already on the card stay on it.
+        If the link got out, make a new code. The old link stops working on every year’s card. Phones already on the card stay on it.
       </p>
       <button type="button" className="btn btn-outline" onClick={() => setAsking(true)}>
         Make a new code
@@ -167,7 +167,7 @@ export function NewCodeSection({ board }: { board: Board }) {
         open={asking}
         onOpenChange={setAsking}
         title="Make a new code?"
-        body="The old link and the old code stop working on every year's card. Phones already on the card stay on it."
+        body="The old link and the old code stop working on every year’s card. Phones already on the card stay on it."
         confirmLabel="Make it"
         typeToConfirm="NEW CODE"
         onConfirm={make}
@@ -179,7 +179,7 @@ export function NewCodeSection({ board }: { board: Board }) {
 export function StartOverSection({ board, hasEarlierCard }: { board: Board; hasEarlierCard: boolean }) {
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
-  const what = `Clears every idea, date, line and photo on the ${board.year} card.${hasEarlierCard ? " Last year's card is not touched." : ''}`;
+  const what = `Clears every idea, date, line and photo on the ${board.year} card.${hasEarlierCard ? " Last year’s card is not touched." : ''}`;
 
   const clear = async () => {
     try {
@@ -188,7 +188,7 @@ export function StartOverSection({ board, hasEarlierCard }: { board: Board; hasE
       notify.done(`The ${board.year} card is clear.`);
       navigate('/');
     } catch (error) {
-      notify.error(error, "Couldn't clear the card. Check your connection and try again.");
+      notify.error(error, "Couldn’t clear the card. Check your connection and try again.");
     }
   };
 
@@ -224,7 +224,7 @@ export function LeaveSection({ board }: { board: Board }) {
       // So that joining again lands on the card, not back here.
       navigate('/', { replace: true });
     } catch (error) {
-      notify.error(error, "Couldn't take this phone off the card. Try again.");
+      notify.error(error, "Couldn’t take this phone off the card. Try again.");
     }
   };
 

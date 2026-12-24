@@ -31,7 +31,7 @@ function LineQuote({ text, name, onEdit }: { text: string; name: string; onEdit?
       <figcaption className="flex min-h-[28px] items-center justify-between gap-3">
         <span className="t-small-label text-muted-foreground">{name}</span>
         {onEdit && (
-          <button type="button" className="btn btn-plain -mr-1 text-[1rem]" onClick={onEdit} aria-label={`Edit ${name}'s line`}>
+          <button type="button" className="btn btn-plain -mr-1 text-[1rem]" onClick={onEdit} aria-label={`Edit ${name}’s line`}>
             Edit
           </button>
         )}
@@ -137,7 +137,7 @@ export function LinesEditor({ board, square, editable = true }: LinesEditorProps
   const field = (who: Persona, slot: 0 | 1, autoFocus = false) => (
     <LineField
       key={who}
-      label={`${personaName(board, who)}'s line`}
+      label={`${personaName(board, who)}’s line`}
       value={lineOf(square, who)}
       placeholder={linePrompt(square.id, slot)}
       autoFocus={autoFocus}
@@ -173,7 +173,7 @@ export function LinesEditor({ board, square, editable = true }: LinesEditorProps
         <LineQuote text={theirs} name={otherName} onEdit={() => setWritingTheirs(true)} />
       ) : (
         <button type="button" className="btn btn-plain -ml-1 self-start text-[1rem]" onClick={() => setWritingTheirs(true)}>
-          Write {otherName}'s line too
+          Write {otherName}’s line too
         </button>
       )}
     </section>

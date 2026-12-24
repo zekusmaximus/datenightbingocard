@@ -81,7 +81,6 @@
     --pink: 331 100% 62%; /* #FF3D9A dauber pink */
     --pink-deep: 335 83% 57%; /* #EC3581 where ink crosses ink */
     --foil: 218 16% 76%; /* #B9C0CC */
-    --ball: 0 0% 100%;
     --danger: 347 78% 43%; /* #C2183C */
 
     /* shadcn/ui roles, mapped onto the sheet */
@@ -127,7 +126,6 @@
 
     /* Motion */
     --ease-press: cubic-bezier(0.2, 0, 0, 1);
-    --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
     --ease-bloom: cubic-bezier(0.16, 1, 0.3, 1);
 
     /* Layout */
@@ -226,9 +224,6 @@
   .t-hall {
     font-family: var(--font-hall);
     font-optical-sizing: auto;
-  }
-  .t-voice {
-    font-family: var(--font-voice);
   }
   /* Their names, greetings: Besley italic. */
   .t-names {
@@ -450,8 +445,7 @@
     line-height: 1;
     letter-spacing: 0.01em;
   }
-  .chip[aria-pressed="true"],
-  .chip-on {
+  .chip[aria-pressed="true"] {
     background: hsl(var(--hall));
     color: #fff;
   }
@@ -563,12 +557,6 @@
     background: hsl(var(--ink));
     color: #fff;
   }
-  .on-pink {
-    --surface-accent: hsl(var(--ink));
-    --surface-focus: hsl(var(--ink));
-    background: hsl(var(--pink));
-    color: hsl(var(--ink));
-  }
 
   /* The app column: phone-width, centered on larger screens. */
   .app-column {
@@ -588,17 +576,8 @@
   .safe-top {
     padding-top: var(--safe-top);
   }
-  .safe-bottom {
-    padding-bottom: var(--safe-bottom);
-  }
   .ink-multiply {
     mix-blend-mode: multiply;
-  }
-  .no-scrollbar {
-    scrollbar-width: none;
-  }
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
   }
   .tabular {
     font-variant-numeric: tabular-nums;

@@ -115,6 +115,6 @@ export async function makeBook(
       missing: paths.filter((path) => !images[path]).length,
     };
   } catch (error) {
-    throw new DataError('unknown', "Couldn't make the book. Check your connection and try again.", error);
+    throw new DataError('unknown', "Couldn’t make the book. Check your connection and try again.", error);
   }
 }

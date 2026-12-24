@@ -33,8 +33,8 @@ describe('storage', () => {
 
 describe('names', () => {
   it('makes a possessive', () => {
-    expect(possessive('Ashley')).toBe("Ashley's");
-    expect(possessive(' Jeff ')).toBe("Jeff's");
+    expect(possessive('Ashley')).toBe('Ashley’s');
+    expect(possessive(' Jeff ')).toBe('Jeff’s');
   });
 
   it('names the export after the day', () => {
@@ -118,8 +118,8 @@ describe('savedPhotosText', () => {
   it('says how many were saved', () => {
     expect(savedPhotosText(1, 0)).toBe('Saved 1 photo.');
     expect(savedPhotosText(12, 0)).toBe('Saved 12 photos.');
-    expect(savedPhotosText(10, 2)).toBe("Saved 10 photos. 2 couldn't be fetched. Check your connection and try again.");
-    expect(savedPhotosText(0, 4)).toBe("Couldn't fetch the photos. Check your connection and try again.");
+    expect(savedPhotosText(10, 2)).toBe("Saved 10 photos. 2 couldn’t be fetched. Check your connection and try again.");
+    expect(savedPhotosText(0, 4)).toBe("Couldn’t fetch the photos. Check your connection and try again.");
     expect(savedPhotosText(0, 0)).toBe('There are no photos to save yet.');
   });
 });

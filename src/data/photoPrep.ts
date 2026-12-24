@@ -23,7 +23,7 @@ function loadImage(file: Blob): Promise<HTMLImageElement> {
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new DataError('photo-refused', "That photo couldn't be read. Try another one, or a JPEG or PNG copy of it."));
+      reject(new DataError('photo-refused', "That photo couldn’t be read. Try another one, or a JPEG or PNG copy of it."));
     };
     img.src = url;
   });
@@ -39,7 +39,7 @@ function draw(source: CanvasImageSource, width: number, height: number): HTMLCan
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new DataError('photo-refused', "This browser couldn't prepare the photo.");
+  if (!ctx) throw new DataError('photo-refused', "This browser couldn’t prepare the photo.");
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   // JPEG has no transparency: put see-through PNGs on white rather than black.
@@ -52,7 +52,7 @@ function draw(source: CanvasImageSource, width: number, height: number): HTMLCan
 function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new DataError('photo-refused', "This browser couldn't prepare the photo."))),
+      (blob) => (blob ? resolve(blob) : reject(new DataError('photo-refused', "This browser couldn’t prepare the photo."))),
       'image/jpeg',
       quality,
     );
@@ -66,7 +66,7 @@ export async function preparePhoto(file: Blob): Promise<PreparedPhoto> {
   const img = await loadImage(file);
   const natural = { width: img.naturalWidth, height: img.naturalHeight };
   if (!natural.width || !natural.height) {
-    throw new DataError('photo-refused', "That photo couldn't be read. Try another one.");
+    throw new DataError('photo-refused', "That photo couldn’t be read. Try another one.");
   }
 
   const fullSize = fit(natural.width, natural.height, FULL_EDGE);

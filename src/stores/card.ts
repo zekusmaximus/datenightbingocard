@@ -284,7 +284,7 @@ const besideAside = (asideId: string): string => `aside:${asideId}`;
 const photoQueue = new PhotoQueue<Photo>({
   upload: (photo) => api.uploadPhoto(photo),
   onStored: (photo, { url }) => void showStored(photo, url),
-  onRefused: (error) => notify.error(error, "That photo couldn't be stored. Try another one."),
+  onRefused: (error) => notify.error(error, "That photo couldn’t be stored. Try another one."),
   onChange: (waitingPhotos) => {
     useCard.setState({ waitingPhotos });
     sayUnsent();
@@ -870,7 +870,7 @@ export const useCard = create<CardState>()(
             await flush();
             return;
           }
-          const failure = toDataError(error, "Couldn't save that. Check your connection and try again.");
+          const failure = toDataError(error, "Couldn’t save that. Check your connection and try again.");
           if (!isFinal(failure)) {
             // Not now is not no: the edit stays on screen and in the outbox, and goes out
             // as soon as the server can be reached.
@@ -1104,13 +1104,13 @@ export const useCard = create<CardState>()(
             // Still to be done, going by what is in the square by then.
             if (again instanceof ChangedSince) return;
             if (!isFinal(again)) throw again;
-            news.refused = toDataError(again, "A change you made earlier couldn't be saved.");
+            news.refused = toDataError(again, "A change you made earlier couldn’t be saved.");
           }
         } else if (isKeptRefusal(error)) {
           const words = wordsAmong(change, fields);
           if (words) setAsides(putAside(get().asides, { kind: 'refused', boardId: row.board_id, squareId: id, patch: words }, crypto.randomUUID()));
         } else {
-          news.refused = toDataError(error, "A change you made earlier couldn't be saved.");
+          news.refused = toDataError(error, "A change you made earlier couldn’t be saved.");
         }
         setOutbox(rest ? dropEntry(outbox, id) : dropFields(outbox, id, fields));
         applySquares([row]);
@@ -1220,7 +1220,7 @@ export const useCard = create<CardState>()(
           say(`${sealed || isBlank(s.title) ? 'That square' : name(s)} was not cleared. ${otherOn(s)} has ${what} since.`);
         }
         for (const s of news.noted) {
-          say(`The ${boardOf(s)?.year ?? 'old'} card is kept now, so what you wrote went into that date's notes.`);
+          say(`The ${boardOf(s)?.year ?? 'old'} card is kept now, so what you wrote went into that date’s notes.`);
         }
         if (sentences.length > 0) set((s) => ({ news: [...s.news, ...sentences] }));
       }
@@ -1343,7 +1343,7 @@ export const useCard = create<CardState>()(
                   joinedId = await api.joinCard(code);
                   return true;
                 } catch (error) {
-                  const e = toDataError(error, "Couldn't join the card.");
+                  const e = toDataError(error, "Couldn’t join the card.");
                   if (e.kind === 'offline' || e.kind === 'signed-out' || e.kind === 'unknown') throw e;
                   if (invited && code === invitation?.code) notice = e.message;
                   return false;
@@ -1418,7 +1418,7 @@ export const useCard = create<CardState>()(
               void photoQueue.send(true);
             } catch (error) {
               if (error instanceof OffTheCard) return;
-              const e = toDataError(error, "Couldn't load your card.");
+              const e = toDataError(error, "Couldn’t load your card.");
               // Show the last saved copy if there is one; it is better than an empty screen.
               if (get().boards.length > 0) {
                 set({ phase: 'ready', offline: true, notice: null, errorMessage: null });
@@ -1439,7 +1439,7 @@ export const useCard = create<CardState>()(
           if (starting) {
             return starting.then(() => {
               if (!options?.quiet && get().offline) {
-                throw new DataError('offline', "Couldn't reach the card. Check your signal and try again.");
+                throw new DataError('offline', "Couldn’t reach the card. Check your signal and try again.");
               }
             });
           }
@@ -1474,7 +1474,7 @@ export const useCard = create<CardState>()(
               } while (refreshAgain);
             } catch (error) {
               if (error instanceof OffTheCard) return;
-              const e = toDataError(error, "Couldn't refresh the card.");
+              const e = toDataError(error, "Couldn’t refresh the card.");
               if (e.kind === 'offline') set({ offline: true });
               if (!options?.quiet) throw e;
             } finally {
@@ -1584,7 +1584,7 @@ export const useCard = create<CardState>()(
             set((s) => ({
               members: s.members.map((m) => (m.user_id === s.userId ? { ...m, persona: personaOn(previous, m.user_id, m.board_id) } : m)),
             }));
-            throw toDataError(error, "Couldn't save whose phone this is.");
+            throw toDataError(error, "Couldn’t save whose phone this is.");
           }
         },
 
@@ -1624,7 +1624,7 @@ export const useCard = create<CardState>()(
               }
               return { boards: replaceById(s.boards, reverted) };
             });
-            throw toDataError(error, "Couldn't save that. Check your connection and try again.");
+            throw toDataError(error, "Couldn’t save that. Check your connection and try again.");
           } finally {
             set((s) => ({ saving: Math.max(0, s.saving - 1) }));
           }
@@ -1747,7 +1747,7 @@ export const useCard = create<CardState>()(
             set((s) => ({
               prizes: existing ? putPrize(s.prizes, existing) : s.prizes.filter((p) => !samePrize(p, boardId, rung)),
             }));
-            throw toDataError(error, "Couldn't save the envelope. Check your connection and try again.");
+            throw toDataError(error, "Couldn’t save the envelope. Check your connection and try again.");
           } finally {
             set((s) => ({ saving: Math.max(0, s.saving - 1) }));
           }
@@ -1769,7 +1769,7 @@ export const useCard = create<CardState>()(
         addPhoto: async (squareId, file, id = crypto.randomUUID()) => {
           const { full, thumb, width, height } = await preparePhoto(file);
           const pressed = get().squares.find((s) => s.id === squareId);
-          if (!pressed) throw new DataError('unknown', "That square isn't on this card anymore.");
+          if (!pressed) throw new DataError('unknown', "That square isn’t on this card anymore.");
           // Its date may have moved to another square while the picture was being made smaller.
           const square = whereNow(pressed);
           const { photos, waitingPhotos } = get();
@@ -1779,7 +1779,7 @@ export const useCard = create<CardState>()(
           }
           const onTheWay = waitingPhotos.filter((p) => p.boardId === square.board_id).reduce((sum, p) => sum + p.bytes, 0);
           if (storageUsed(photos, square.board_id) + onTheWay + full.size + thumb.size > STORAGE_LIMIT_BYTES) {
-            throw new DataError('photo-refused', "This card's photo storage is full (250 MB). Remove a few photos to add more.");
+            throw new DataError('photo-refused', "This card’s photo storage is full (250 MB). Remove a few photos to add more.");
           }
           await photoQueue.add({ id, boardId: square.board_id, squareId: square.id, full, thumb, width, height, addedAt: Date.now() });
         },
@@ -1796,7 +1796,7 @@ export const useCard = create<CardState>()(
             set((s) => ({ photos: without(s.photos) }));
           } catch (error) {
             set((s) => ({ photos: s.photos.some((p) => p.id === photo.id) ? s.photos : [...s.photos, photo] }));
-            throw toDataError(error, "Couldn't remove the photo. Try again.");
+            throw toDataError(error, "Couldn’t remove the photo. Try again.");
           }
         },
 
@@ -1813,7 +1813,7 @@ export const useCard = create<CardState>()(
           // Once next year's card has been started, this one is what its opening looks back
           // on. (The other person may not know there is a next one yet: say nothing of it.)
           if (!board || board.archived_at !== null || board.next_started_at !== null) {
-            throw new DataError('forbidden', "This card can't be started over anymore.");
+            throw new DataError('forbidden', "This card can’t be started over anymore.");
           }
           await api.resetCard(boardId);
           confirmed += 1;

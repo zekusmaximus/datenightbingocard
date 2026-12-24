@@ -92,7 +92,7 @@ export function InstallCoach() {
               Keep this card on your Home Screen
             </h2>
             <p className="t-caption mt-1">
-              {kind === 'ios' && "In Safari's menu tap Share, then Add to Home Screen. "}
+              {kind === 'ios' && "In Safari’s menu tap Share, then Add to Home Screen. "}
               The card stays signed in there.
             </p>
           </div>

@@ -48,13 +48,13 @@ function Keepers({ board, years, activeId, onYear }: { board: Board; years: Boar
       const book = ready ?? (await makeBook(board, squares, photos, persona, useCard.getState().photoUrls));
       if (!here.current) return;
       if (!ready && book.missing > 0) {
-        const which = book.missing === 1 ? "One photo couldn't be fetched and is" : `${book.missing} photos couldn't be fetched and are`;
+        const which = book.missing === 1 ? "One photo couldn’t be fetched and is" : `${book.missing} photos couldn’t be fetched and are`;
         notify.info(`${which} not in this book. Check your connection and make it again.`);
       }
       const result = await saveFiles([book.file]);
       if (here.current) setReady(result === 'tap-again' ? book : null);
     } catch (error) {
-      notify.error(error, "Couldn't make the book. Try again.");
+      notify.error(error, "Couldn’t make the book. Try again.");
     } finally {
       if (here.current) setMaking(false);
     }

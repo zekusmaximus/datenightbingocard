@@ -88,7 +88,7 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
       } catch (error) {
         // Three photos can be turned down for one reason: say it once.
         const words = error instanceof DataError ? error.message : '';
-        if (!said.has(words)) notify.error(error, "That photo couldn't be added. Try another one.");
+        if (!said.has(words)) notify.error(error, "That photo couldn’t be added. Try another one.");
         said.add(words);
       }
       setPicks((list) => list.filter((pick) => pick.id !== id));
