@@ -1,7 +1,7 @@
 // No signal, a bad signal, and two phones at once: nothing written is lost.
 const path = require('node:path');
 
-module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editIdea, holdOn, daubRing, ORIGIN, API, KEY, ROOT, ENGINE }) => {
+module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSheet, editIdea, holdOn, daubRing, ORIGIN, API, KEY, ROOT, ENGINE }) => {
   check('words written without signal give way to newer ones, and are not lost', 'played', async (t) => {
     const { page, context } = await t.as('jeff');
     const edit = async (position, words) => {
@@ -9,7 +9,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
       await editIdea(page, words);
       await closeSheet(page);
     };
-    await context.setOffline(true);
+    await goOffline(page);
     await edit(2, 'Cook, from Jeff');
     await edit(17, 'Ice skating, then cocoa');
     await t.change('ashley', 2, { title: 'Cook, from Ashley' });
@@ -91,7 +91,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
       await t.change('jeff', position, { title: null, teaser: null, description: null, tags: [], status: 'empty', author: null, is_surprise: false, revealed_at: null, carried_from: null });
     }
     const { page, context } = await t.as('jeff');
-    await context.setOffline(true);
+    await goOffline(page);
     await tile(page, 20).click();
     await sheet(page).getByLabel('The date').fill('Lantern festival');
     await closeSheet(page);
@@ -240,7 +240,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     await t.rest('jeff', 'PATCH', `squares?id=eq.${id}`, { title: null, teaser: null, description: null, tags: [], status: 'empty' });
     const { page, context } = await t.as('ashley');
     await sleep(1000);
-    await context.setOffline(true);
+    await goOffline(page);
     // The last day of December, no signal: a date written in and daubed at once.
     await page.locator('[data-kept-position="3"]').click();
     await sheet(page).getByLabel('The date').fill('Ice cream at midnight');

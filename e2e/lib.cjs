@@ -94,4 +94,13 @@ async function settle(page, ms = 600) {
   await sleep(ms);
 }
 
-module.exports = { chromium, launch, ENGINE, devices, serve, phone, readSeed, settle, sleep, clearAway, ROOT, STATE, PHONE };
+/**
+ * Cuts the phone off. If a request was on its way, a strip that says so comes in at the top
+ * and pushes the page down: a tap at that very moment would land beside its button.
+ */
+async function goOffline(page) {
+  await page.context().setOffline(true);
+  await page.getByText('No connection').first().waitFor({ timeout: 2500 }).catch(() => {});
+}
+
+module.exports = { chromium, launch, ENGINE, devices, serve, phone, readSeed, settle, sleep, goOffline, clearAway, ROOT, STATE, PHONE };

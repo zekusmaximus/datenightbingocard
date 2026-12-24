@@ -14,7 +14,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { launch, ENGINE, phone, sleep, clearAway, STATE, ROOT } = require('./lib.cjs');
+const { launch, ENGINE, phone, sleep, goOffline, clearAway, STATE, ROOT } = require('./lib.cjs');
 
 const args = process.argv.slice(2);
 const get = (name, fallback) => {
@@ -353,7 +353,7 @@ const prefsFor = (persona, extra = {}) => ({
     });
 
     await step('words written without a connection are kept and sent when it returns', ap, async () => {
-      await ashley.context.setOffline(true);
+      await goOffline(ap);
       await ap.locator(`[data-position="${line[0]}"]`).click();
       const field = ap.getByLabel(/Ashley's line/).first();
       await field.waitFor({ timeout: 8000 });

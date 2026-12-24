@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { launch, ENGINE, phone, sleep, clearAway, STATE, ROOT } = require('./lib.cjs');
+const { launch, ENGINE, phone, sleep, goOffline, clearAway, STATE, ROOT } = require('./lib.cjs');
 
 const get = (name, fallback) => {
   const hit = process.argv.slice(2).find((a) => a.startsWith(`--${name}=`));
@@ -204,7 +204,7 @@ const SECRETS = ['Hot air balloon', 'restaurant from our first date', 'Night tra
 // ------------------------------------------------------------------ run
 
 /** What the files in e2e/edges/ are handed. */
-const kit = { check, expect, until, sleep, tile, sheet, closeSheet, editIdea, holdOn, daubRing, watchOpening, SECRETS, ORIGIN, API, KEY, ROOT, ENGINE };
+const kit = { check, expect, until, sleep, goOffline, tile, sheet, closeSheet, editIdea, holdOn, daubRing, watchOpening, SECRETS, ORIGIN, API, KEY, ROOT, ENGINE };
 for (const file of fs.readdirSync(path.join(__dirname, 'edges')).filter((f) => f.endsWith('.cjs')).sort()) {
   topic = path.basename(file, '.cjs');
   require(path.join(__dirname, 'edges', file))(kit);

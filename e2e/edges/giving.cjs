@@ -1,6 +1,6 @@
 // The evening the card is given, on a thumb that is too quick and a signal that is not
 // there: it is never given by accident, never twice, and never without a word of it.
-module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, ORIGIN }) => {
+module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSheet, ORIGIN }) => {
   const giveIt = (page) => page.getByRole('button', { name: 'Give it', exact: true });
   const ticket = (page) => page.getByText('Given. Now hand Ashley the ticket.');
   const notices = (page) => page.locator('[data-sonner-toast]').count();
@@ -173,7 +173,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, ORIGIN
   check('a line typed without a signal outlives the app, and goes to the card by itself', 'prepared', async (t) => {
     const { page, context } = await t.as('jeff', { at: '/give' });
     await page.getByLabel('Your line').waitFor();
-    await context.setOffline(true);
+    await goOffline(page);
     await page.getByLabel('Your line').fill('For every square we never got to.');
     await page.getByText('Kept on this phone.').waitFor();
     expect(await page.getByText('Your line: not saved yet').isVisible(), 'the page says that the line is written');
