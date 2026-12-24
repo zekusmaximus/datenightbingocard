@@ -131,7 +131,7 @@ function toolsFor(browser, sb, slug) {
       Promise.all(
         contexts.map(async ({ context }) => {
           // A request a check has held back may still be out when the check is over.
-          await context.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+          for (const held of [context, ...context.pages()]) await held.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
           await context.close().catch(() => {});
         }),
       ),

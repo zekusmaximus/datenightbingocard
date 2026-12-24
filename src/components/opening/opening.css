@@ -232,9 +232,10 @@
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
-/* Belt and braces for browsers that show a turned face's children: the front also switches
-   off as the card passes edge-on, which the turn's easing puts at 220ms. The back switches
-   on a little sooner, while it still faces away, so that it is painted when it is due. */
+/* Belt and braces for browsers that show a turned face's children: the back is off until
+   the card turns, and the front switches off as it passes edge-on, which the turn's easing
+   puts at 220ms. The back comes on at once, while it still faces away: any later and it may
+   not be painted in time, and there is no card to see for a few frames. */
 .op-face-front {
   position: relative;
   transition: opacity 1ms linear 220ms;
@@ -247,7 +248,6 @@
   height: calc(100% * var(--op-back-grow));
   opacity: 0;
   transform: translate(-50%, -50%) rotateY(180deg) scale(calc(1 / var(--op-back-grow)));
-  transition: opacity 1ms linear 120ms;
 }
 .op-flipper.is-turned .op-face-front { opacity: 0; }
 .op-flipper.is-turned .op-face-back { opacity: 1; }

@@ -57,10 +57,11 @@ const FLOOD_MS = 700;
 const YEAR_HOLD_MS = 1200;
 const SHRINK_MS = 700;
 const BALL_SIZE = 96;
-// How the middle square is daubed. The words change only while nobody is pressing.
-const HOW = 'Press and hold it. One thumb each, if you like.';
+// How the middle square is daubed, a row to a sentence. The words change only while nobody
+// is pressing.
+const HOW = 'Press and hold it.\nOne thumb each, if you like.';
 /** After a while without a touch. */
-const HOW_ALONE = 'Press and hold it. One thumb works too.';
+const HOW_ALONE = 'Press and hold it.\nOne thumb works too.';
 const ALONE_MS = 6000;
 /** Soon after somebody let go before the ring was full. */
 const HOW_LONGER = 'Keep holding until it fills.';
@@ -277,7 +278,7 @@ export function NewYearAct({ board, squares, cast, middleLine, envelopeLine, bea
                   {middleLine}
                 </p>
                 {!reduced && (
-                  <p key={how} className="op-in-fade mt-2 text-[1.375rem] leading-[1.32]">
+                  <p key={how} className="op-in-fade mt-2 whitespace-pre-line text-[min(1.375rem,6.4vw)] leading-[1.32]">
                     {how}
                   </p>
                 )}

@@ -51,9 +51,9 @@ const line = () => useCard.getState().boards[0]?.dedication ?? null;
 const sentence = () => useCard.getState().prizes[0]?.text ?? null;
 
 /** The cards have been fetched again, as they are now or as somebody else has left them. */
-const fetchCards = async (found: Partial<ReturnType<typeof useCard.getState>> = {}, askedAt = Date.now() + 1) => {
+const fetchCards = async (found: Partial<ReturnType<typeof useCard.getState>> = {}) => {
   await vi.advanceTimersByTimeAsync(10);
-  useCard.setState({ ...found, syncedAt: askedAt });
+  useCard.setState({ ...found, syncedAt: Date.now() });
   await settled();
 };
 
@@ -146,15 +146,32 @@ describe('the line', () => {
     expect(line()).toBe('From the phone.');
   });
 
-  it('waits for cards that were asked for after it was tried: older ones may lack what was written elsewhere', async () => {
-    const before = Date.now();
-    await vi.advanceTimersByTimeAsync(1000);
+  it('is held against the card as it is now, not against cards that were on their way already', async () => {
     patchBoard.mockRejectedValueOnce(offline);
     keepDraft(LINE, 'From the phone.', null);
     await sendDraft(LINE);
-    await fetchCards({}, before);
-    expect(patchBoard).toHaveBeenCalledOnce();
-    await fetchCards({ boards: [board({ dedication: 'From the laptop.' })] });
+    vi.mocked(lookAgain).mockImplementationOnce(async () => {
+      useCard.setState({ boards: [board({ dedication: 'From the laptop.' })] });
+      return true;
+    });
+    // These rows were read before the laptop wrote.
+    await fetchCards({ boards: [board()] });
+    expect(line()).toBe('From the laptop.');
+  });
+
+  it('asks the card first when this phone has not heard from it for a while', async () => {
+    useCard.setState({ syncedAt: Date.now() });
+    keepDraft(LINE, 'For next', null);
+    await sendDraft(LINE);
+    expect(lookAgain).not.toHaveBeenCalled();
+    vi.setSystemTime(Date.now() + 60_000);
+    vi.mocked(lookAgain).mockImplementation(async () => {
+      useCard.setState({ boards: [board({ dedication: 'From the laptop.' })], syncedAt: Date.now() });
+      return true;
+    });
+    keepDraft(LINE, 'For next year.', 'For next');
+    await sendDraft(LINE);
+    vi.mocked(lookAgain).mockImplementation(async () => true);
     expect(line()).toBe('From the laptop.');
   });
 

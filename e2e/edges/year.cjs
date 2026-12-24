@@ -97,17 +97,17 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing, 
     await both(jeff.page).getByRole('textbox').fill('A weekend by the sea.');
     await both(ashley.page).getByRole('textbox').fill('A dog.');
     await both(ashley.page).getByRole('button', { name: 'Seal it' }).click();
-    await until('hers to be sealed', async () => (await inside()) === 'A dog.');
+    await until("Ashley's to be sealed", async () => (await inside()) === 'A dog.');
     await fetchNow(jeff.page);
     await both(jeff.page).getByText('Ashley has just sealed this one.').waitFor({ timeout: 15000 });
-    expect((await both(jeff.page).getByRole('textbox').inputValue()) === 'A weekend by the sea.', 'his words are gone');
+    expect((await both(jeff.page).getByRole('textbox').inputValue()) === 'A weekend by the sea.', 'what Jeff has typed is gone');
     expect(!(await words(jeff.page)).includes('A dog'), 'it says what theirs says');
     expect((await inside()) === 'A dog.', 'theirs was replaced without a word');
     await both(jeff.page).getByRole('button', { name: 'Seal mine instead' }).click();
     await until(
-      'his to be sealed',
+      "Jeff's to be sealed",
       async () => {
-        expect(!(await words(jeff.page)).includes('A dog'), 'it says what theirs says while his is on its way');
+        expect(!(await words(jeff.page)).includes('A dog'), 'it says what theirs says while this one is on its way');
         return (await inside()) === 'A weekend by the sea.';
       },
       20000,

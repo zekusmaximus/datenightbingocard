@@ -109,10 +109,13 @@ export function KeepCopySection() {
 
   return (
     <Section title="Keep a copy">
-      <div className="flex flex-wrap gap-3">
-        <button type="button" className="btn btn-outline" disabled={busy !== null} onClick={() => void everything()}>
-          {waiting?.what === 'everything' ? 'Save the copy' : 'Download everything'}
-        </button>
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-4">
+        <div>
+          <button type="button" className="btn btn-outline" disabled={busy !== null} onClick={() => void everything()}>
+            {waiting?.what === 'everything' ? 'Save the copy' : 'Download everything'}
+          </button>
+          {holdsSealed && <p className="t-caption mt-2 text-ink-soft">The file also holds what is still sealed.</p>}
+        </div>
         {photoCount > 0 && (
           <button type="button" className="btn btn-outline" disabled={busy !== null} onClick={() => void photos()}>
             {waiting?.what === 'photos' ? 'Save the photos' : 'Download the photos'}
@@ -121,7 +124,6 @@ export function KeepCopySection() {
       </div>
       <div>
         <div role="status">{note && <p className="t-caption mb-1">{note}</p>}</div>
-        {holdsSealed && <p className="t-caption mb-1 text-ink-soft">The file also holds what is still sealed.</p>}
         <p className="t-caption text-ink-soft">
           Worth doing once a year.{photoCount > 1 && !isIos() ? ' Your browser may ask before it saves more than one file.' : ''}
         </p>

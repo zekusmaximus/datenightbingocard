@@ -38,7 +38,7 @@ module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SEC
     expect(!SECRETS.some((secret) => text.includes(secret)), 'a surprise can be read on the borrowed phone');
     await t.shot(page, 'borrowed');
     await page.getByRole('button', { name: 'Give it back' }).click();
-    await until('his own words to be back', async () => (await tile(page, 3).innerText()).includes('Hot air balloon'));
+    await until('the words written here to be back', async () => (await tile(page, 3).innerText()).includes('Hot air balloon'));
   });
 
   check('the giver trying their own link gets out without opening the gift', 'given', async (t) => {

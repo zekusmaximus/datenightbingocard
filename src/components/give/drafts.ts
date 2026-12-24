@@ -37,14 +37,14 @@ export interface Draft extends DraftFor {
   due: boolean;
   /** It did not get through, or is left over from the last time the app ran. */
   waiting: boolean;
-  /** When it was last tried in vain. Cards asked for before that say nothing of what has happened since. */
-  tried?: number;
 }
 
 type Drafts = Record<string, Draft>;
 
 /** How long the typing has to rest before a line is sent. */
 const SEND_AFTER_MS = 500;
+/** What this phone knows of the card is taken as it is for this long after it was fetched. */
+const TRUSTED_FOR_MS = 10_000;
 const DRAFTS_KEY = 'datebingo.drafts';
 
 // ------------------------------------------------------------------ the rules
@@ -88,7 +88,7 @@ export function parseDrafts(raw: string | null): Drafts {
   try {
     const saved = Object.entries(JSON.parse(raw ?? '{}') as Drafts);
     const whole = saved.filter(([, d]) => typeof d?.boardId === 'string' && typeof d.text === 'string' && Array.isArray(d.over));
-    return Object.fromEntries(whole.map(([key, { tried: _before, ...d }]) => [key, { ...d, due: d.due === true, waiting: true }]));
+    return Object.fromEntries(whole.map(([key, d]) => [key, { ...d, due: d.due === true, waiting: true }]));
   } catch {
     return {};
   }
@@ -117,9 +117,9 @@ function change(key: string, patch: Partial<Draft>): void {
   if (draft) setDrafts({ ...useDrafts.getState().drafts, [key]: { ...draft, ...patch } });
 }
 
-/** No way through just now: it goes once the cards have been asked for again. */
+/** No way through just now: it goes once the cards have been fetched again. */
 function wait(key: string): void {
-  change(key, { waiting: true, tried: Date.now() });
+  change(key, { waiting: true });
 }
 
 function drop(key: string): void {
@@ -150,6 +150,8 @@ export function keepDraft(what: DraftFor, text: string, begun: string | null): v
   const draft: Draft = { over: [begun], ...old, ...what, text, due: line, waiting: line && (old?.waiting ?? false) };
   setDrafts({ ...useDrafts.getState().drafts, [key]: draft });
   if (!line) return;
+  // Asked at the first key, so that the answer is there by the time the typing rests.
+  if (!old && outOfDate()) void lookAgain();
   forgetTimer(key);
   timers.set(
     key,
@@ -169,7 +171,7 @@ export function dropDrafts(boardId: string): void {
 // ------------------------------------------------------------------ sending
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
-/** The last thing asked of each draft: one at a time and in order, so nothing lands the wrong way round. */
+/** The drafts being sent. One thing at a time for each, and in order, so nothing lands the wrong way round. */
 const jobs = new Map<string, Promise<void>>();
 
 function forgetTimer(key: string): void {
@@ -193,14 +195,19 @@ function put({ boardId, rung }: DraftFor, words: string | null): Promise<void> {
   return savePrize(boardId, rung, { giver, text: words, sealed_at: now().toISOString() });
 }
 
-async function attempt(key: string, fresh: boolean): Promise<void> {
+/** This phone has not heard from the card for a while: it may say something else by now. */
+function outOfDate(): boolean {
+  return Date.now() - (useCard.getState().syncedAt ?? 0) > TRUSTED_FOR_MS;
+}
+
+async function attempt(key: string): Promise<void> {
   const asked = find(key);
   if (!asked?.due) return;
   // Not on the card at the moment: there is nowhere to send it.
   if (useCard.getState().phase !== 'ready') return wait(key);
-  // Something that has been lying here, or a sentence the other phone may be sealing at
-  // the same moment, is held against what the card says now, not what it said then.
-  if (!fresh && (asked.waiting || asked.rung) && !(await lookAgain())) return wait(key);
+  // Words that have been lying here, and a sentence the other phone may be sealing at this
+  // very moment, are held against what the card says now, not what it said then.
+  if ((asked.waiting || asked.rung || outOfDate()) && !(await lookAgain())) return wait(key);
 
   const draft = find(key);
   if (!draft?.due) return;
@@ -227,12 +234,16 @@ async function attempt(key: string, fresh: boolean): Promise<void> {
 }
 
 /** Sends a draft now if it is due. True when nothing is left to send. */
-export async function sendDraft(what: DraftFor, fresh = false): Promise<boolean> {
+export async function sendDraft(what: DraftFor): Promise<boolean> {
   const key = draftKey(what);
   forgetTimer(key);
-  const job = (jobs.get(key) ?? Promise.resolve()).then(() => attempt(key, fresh));
+  const job = (jobs.get(key) ?? Promise.resolve()).then(() => attempt(key));
   jobs.set(key, job);
-  await job;
+  try {
+    await job;
+  } finally {
+    if (jobs.get(key) === job) jobs.delete(key);
+  }
   return !find(key);
 }
 
@@ -256,7 +267,7 @@ export async function sendDrafts(boardId: string): Promise<boolean> {
 
 /**
  * Keeps the drafts moving for as long as the app is open: what waits is sent whenever
- * the cards have just been fetched (at the start, back online, back in the foreground),
+ * the cards could just be fetched (at the start, back online, back in the foreground),
  * and what can never be sent is forgotten.
  */
 export function startDrafts(): () => void {
@@ -275,9 +286,8 @@ export function startDrafts(): () => void {
     for (const [key, draft] of Object.entries(drafts)) if (outlived(draft, boards, prizes)) drop(key);
     if (syncedAt === null || syncedAt === fetchedAt) return;
     fetchedAt = syncedAt;
-    for (const draft of Object.values(useDrafts.getState().drafts)) {
-      if (draft.waiting && syncedAt >= (draft.tried ?? 0)) void sendDraft(draft, true);
-    }
+    // (One that is being sent has just had the cards fetched itself.)
+    for (const [key, draft] of Object.entries(useDrafts.getState().drafts)) if (draft.waiting && !jobs.has(key)) void sendDraft(draft);
   };
 
   /** Going out of sight may be the last this page does: do not wait for the typing to rest. */

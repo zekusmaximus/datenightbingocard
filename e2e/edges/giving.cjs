@@ -18,32 +18,49 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, ORIGIN
   // Checks that hold a request back run without the service worker: in WebKit a request
   // cannot be held back once the worker is in between.
   const plain = { at: '/give', serviceWorkers: 'block' };
+  /** Answers requests in the card's place. A page that is closed under one is no error. */
+  const between = (page, url, answer) => page.route(url, (route) => answer(route).catch(() => undefined));
 
   check('a double tap on "Give it" gives nothing, and Enter a moment later gives it', 'prepared', async (t) => {
-    const { page } = await t.as('jeff', { at: '/give' });
+    const { page } = await t.as('jeff', plain);
     await giveIt(page).waitFor();
+    // Nothing gets as far as the card yet, so that a second tap that came too late to be
+    // one half of a double tap can be tried again.
+    let asked = 0;
+    await page.route('**/rpc/give_board*', (route) => {
+      asked += 1;
+      return route.abort('connectionreset');
+    });
     // What was pressed and when, by the page's own clock.
     await page.evaluate(() => {
       window.presses = [];
       addEventListener('click', (e) => window.presses.push({ at: performance.now(), on: e.target.closest('[role=dialog]') ? 'sheet' : 'page' }), true);
     });
     for (const gap of [300, 700, 850]) {
-      await until(`two taps ${gap} ms apart`, async () => {
-        await giveIt(page).scrollIntoViewIfNeeded();
-        const box = await giveIt(page).boundingBox();
-        const at = [box.x + box.width * 0.72, box.y + box.height / 2];
-        await page.touchscreen.tap(...at);
-        await sleep(gap - 40);
-        await page.touchscreen.tap(...at);
-        await sleep(500);
-        expect(!(await given(t)), `given by two taps ${gap} ms apart`);
-        await sheet(page).getByRole('button', { name: 'Cancel' }).click();
-        await sheet(page).waitFor({ state: 'detached' });
-        // On a busy machine the second tap comes late, and then it was no double tap.
-        const presses = await page.evaluate(() => window.presses.splice(0));
-        return presses.length === 3 && presses[1].on === 'sheet' && presses[1].at - presses[0].at < 950;
-      }, 20000);
+      await until(
+        `two taps ${gap} ms apart`,
+        async () => {
+          await giveIt(page).scrollIntoViewIfNeeded();
+          const box = await giveIt(page).boundingBox();
+          const at = [box.x + box.width * 0.72, box.y + box.height / 2];
+          asked = 0;
+          await page.touchscreen.tap(...at);
+          await sleep(gap - 40);
+          await page.touchscreen.tap(...at);
+          await sleep(500);
+          const [first, second] = await page.evaluate(() => window.presses.splice(0));
+          const quick = second?.on === 'sheet' && second.at - first.at < 950;
+          expect(!quick || asked === 0, `given by two taps ${gap} ms apart`);
+          await sheet(page).getByRole('button', { name: 'Cancel' }).click();
+          await sheet(page).waitFor({ state: 'detached' });
+          await page.evaluate(() => window.presses.splice(0));
+          return quick;
+        },
+        30000,
+      );
     }
+    await page.unroute('**/rpc/give_board*');
+    expect(!(await given(t)), 'it is given already');
     await giveIt(page).click();
     await sleep(1100);
     await sheet(page).getByRole('button', { name: 'Give it', exact: true }).focus();
@@ -56,9 +73,10 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, ORIGIN
     const { page } = await t.as('jeff', plain);
     let letGo;
     const held = new Promise((resolve) => (letGo = resolve));
-    await page.route('**/rpc/give_board*', async (route) => {
-      await route.fetch();
+    // (Held before it reaches the card: the phone would hear of it by another way.)
+    await between(page, '**/rpc/give_board*', async (route) => {
       await held;
+      await route.fetch();
       await route.abort('connectionreset');
     });
     await press(page);
@@ -82,10 +100,10 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, ORIGIN
   check('when nobody can say if it was given, the page says that, and finds out', 'prepared', async (t) => {
     const { page } = await t.as('jeff', plain);
     let silent = false;
-    await page.route('**/rest/v1/**', async (route) => {
+    await between(page, '**/rest/v1/**', async (route) => {
       if (route.request().url().includes('give_board')) {
-        await route.fetch();
         silent = true;
+        await route.fetch();
       }
       return silent ? route.abort('connectionreset') : route.continue();
     });
@@ -128,13 +146,27 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, ORIGIN
   });
 
   check('a line changed in another browser is not replaced by the one still on this phone', 'prepared', async (t) => {
-    const { page, context } = await t.as('jeff', { at: '/give' });
+    const { page } = await t.as('jeff', plain);
     await page.getByLabel('Your line').waitFor();
-    await context.setOffline(true);
+    // The phone cannot save, and waits for cards that were read before the laptop wrote.
+    let reading = false;
+    let deliver;
+    const delivered = new Promise((resolve) => (deliver = resolve));
+    let saves = false;
+    await between(page, '**/rest/v1/boards?**', async (route) => {
+      if (route.request().method() === 'PATCH') return saves ? route.continue() : route.abort('connectionreset');
+      const response = await route.fetch();
+      reading = true;
+      await delivered;
+      return route.fulfill({ response });
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await until('the cards to be on their way', () => reading);
     await page.getByLabel('Your line').fill('From the phone.');
-    await page.getByText('Kept on this phone.').waitFor();
+    await sleep(1000);
     await t.rest('jeff', 'PATCH', `boards?id=eq.${t.sb.nextId}`, { dedication: 'From the laptop.' });
-    await context.setOffline(false);
+    saves = true;
+    deliver();
     await page.getByText('This one was typed here.').waitFor({ timeout: 15000 });
     expect((await page.getByLabel('Your line').inputValue()) === 'From the laptop.', 'the field does not show what the card says');
     expect((await t.board()).dedication === 'From the laptop.', 'the newer line was replaced');

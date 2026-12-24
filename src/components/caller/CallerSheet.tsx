@@ -146,7 +146,14 @@ export function CallerSheet({ board, squares, open, onOpenChange, onOpenSquare }
       random: Math.random,
     });
     if (outcome.kind !== 'called') return;
-    setHeldHeight(underCage.current?.offsetHeight ?? 0);
+    const under = underCage.current;
+    const scroller = under?.parentElement;
+    if (under && scroller) {
+      // Long words on a small screen reach below its edge. That much is not held on to, and
+      // the next turn is seen from the top.
+      setHeldHeight(under.offsetHeight - (scroller.scrollHeight - scroller.clientHeight));
+      scroller.scrollTop = 0;
+    }
     setCall({ squareId: outcome.square.id, offLabel: outcome.offLabel });
     // The label has nothing left to give: stop asking for it.
     if (outcome.offLabel === 'empty') setMood(null);
@@ -219,7 +226,8 @@ export function CallerSheet({ board, squares, open, onOpenChange, onOpenSquare }
         )}
       </div>
 
-      <div ref={underCage} className="caller-under" style={{ minHeight: heldHeight }}>
+      {/* Cut off while the sheet still grows: a computer would show a scroll bar for a blink. */}
+      <div ref={underCage} className={cn('caller-under', phase === 'turning' && 'overflow-hidden')} style={{ minHeight: heldHeight }}>
         {phase === 'idle' && (
           <div>
             <button type="button" className="btn btn-printed btn-block mt-3 min-h-[64px] text-[1.75rem]" onClick={start}>
@@ -250,7 +258,9 @@ export function CallerSheet({ board, squares, open, onOpenChange, onOpenSquare }
         )}
 
         {phase !== 'idle' && called && (
-          <div className={cn('flex flex-col', phase === 'called' ? 'animate-fade-in' : 'invisible')}>
+          // Made anew for each phase: a button that was pressed and only went unseen would take
+          // the keyboard's place with it, out of the sheet.
+          <div key={phase} className={cn('flex flex-col', phase === 'called' ? 'animate-fade-in' : 'invisible')}>
             <div ref={resultBox} tabIndex={-1} className="mt-1 text-balance text-center outline-none">
               {call?.offLabel && <p className="t-caption mb-2 italic text-ink-soft">{OFF_LABEL[call.offLabel]}</p>}
               <h3 className="t-title break-words">{title}</h3>

@@ -240,4 +240,26 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
     const landed = [short.cage.at(-1), ...short.ball];
     expect(short.ball.length > 0 && moved(landed) <= 1, `without labels the ball lands ${moved(landed)}px away`);
   });
+
+  check('after a call with long words the next one starts in full view', 'played', async (t) => {
+    await t.rest('ashley', 'PATCH', `squares?board_id=eq.${t.sb.nextId}&status=eq.filled&is_surprise=eq.false`, {
+      title: 'Take the night train to the coast and walk to the lighthouse before breakfast',
+      teaser: 'Pack a thermos, two books, a blanket, and nothing that needs charging',
+    });
+    const { page } = await t.as('ashley', { viewport: { width: 375, height: 553 } });
+    await page.evaluate(() => void (Math.random = () => 0));
+    await page.getByRole('button', { name: /^Call (a date|another)$/ }).click();
+    await page.getByRole('button', { name: 'Call one' }).click();
+    // The words reach below the edge of a small screen: whoever calls again has scrolled down.
+    await page.getByRole('button', { name: 'Not tonight' }).scrollIntoViewIfNeeded();
+    await page.getByRole('button', { name: 'Call again' }).press('Enter');
+    const turning = page.locator('.caller-cage[data-turning]');
+    await turning.waitFor();
+    const { hidden, inSheet } = await turning.evaluate((cage) => {
+      const [box, room] = [cage, cage.closest('.overflow-y-auto')].map((el) => el.getBoundingClientRect());
+      return { hidden: Math.round(Math.max(room.top - box.top, box.bottom - room.bottom)), inSheet: document.activeElement.closest('[role="dialog"]') !== null };
+    });
+    expect(hidden <= 0, `${hidden}px of the cage are out of sight`);
+    expect(inSheet, 'the keyboard is no longer in the sheet');
+  });
 };

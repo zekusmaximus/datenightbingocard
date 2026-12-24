@@ -132,7 +132,7 @@ export function EnvelopeRow({ board, envelope, persona, glint = false }: Envelop
       )}
 
       {view.kind === 'kept' && !writing && (
-        <button type="button" className="btn btn-plain mt-1" onClick={() => setRewriting(true)}>
+        <button type="button" className="btn btn-plain -ml-1 mt-1" onClick={() => setRewriting(true)}>
           Rewrite it
         </button>
       )}
