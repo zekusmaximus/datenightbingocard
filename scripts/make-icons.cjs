@@ -69,7 +69,7 @@ function ogHtml() {
   const gap = 4;
   const total = squares.length * size + (squares.length - 1) * gap;
   const left = (1200 - total) / 2;
-  const top = 300;
+  const top = 257;
   const cells = squares
     .map((title, i) => {
       const x = left + i * (size + gap);
@@ -81,7 +81,7 @@ function ogHtml() {
     })
     .join('');
   const letters = ['B', 'I', 'N', 'G', 'O']
-    .map((l, i) => `<text x="${left + i * (size + gap) + size / 2}" y="262" text-anchor="middle" font-family="Big Shoulders" font-weight="900" font-size="150" fill="#fff" style="font-variation-settings:'opsz' 72">${l}</text>`)
+    .map((l, i) => `<text x="${left + i * (size + gap) + size / 2}" y="219" text-anchor="middle" font-family="Big Shoulders" font-weight="900" font-size="150" fill="#fff" style="font-variation-settings:'opsz' 72">${l}</text>`)
     .join('');
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     @font-face { font-family: "Big Shoulders"; font-weight: 100 900; src: url("${fontUrl('@fontsource-variable/big-shoulders/files/big-shoulders-latin-standard-normal.woff2')}") format("woff2-variations"); }
@@ -92,8 +92,8 @@ function ogHtml() {
       <rect width="1200" height="630" fill="${HALL}"/>
       ${letters}
       ${cells}
-      <text x="${left}" y="560" font-family="Besley" font-style="italic" font-weight="500" font-size="64" fill="#fff">Date Bingo</text>
-      <text x="${left + total}" y="556" text-anchor="end" font-family="Big Shoulders" font-weight="600" font-size="34" fill="#fff" opacity="0.92">a year of dates for two</text>
+      <text x="${left}" y="517" font-family="Besley" font-style="italic" font-weight="500" font-size="64" fill="#fff">Date Bingo</text>
+      <text x="${left + total}" y="513" text-anchor="end" font-family="Big Shoulders" font-weight="600" font-size="34" fill="#fff" opacity="0.92">a year of dates for two</text>
     </svg>
   </body></html>`;
 }
@@ -171,7 +171,9 @@ function ico(images) {
   save('og.png', await shoot(ogHtml(), 1200, 630));
 
   // A 48px render, only to check the icon still reads when it is small.
-  fs.writeFileSync(path.join(ROOT, 'e2e', '.state', 'icon-48-preview.png'), await shoot(page(standard, 48), 48, 48));
+  const look = path.join(ROOT, 'e2e', '.state');
+  fs.mkdirSync(look, { recursive: true });
+  fs.writeFileSync(path.join(look, 'icon-48-preview.png'), await shoot(page(standard, 48), 48, 48));
 
   await browser.close();
   console.log(written.join('\n'));

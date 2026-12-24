@@ -39,8 +39,12 @@ const SANS = fontStack('Nunito', { regular: 400, bold: 600 }, [
   { regular: nunitoExt400, italic: nunitoExt400Italic, bold: nunitoExt600 },
   { regular: nunitoViet400, italic: nunitoViet400Italic, bold: nunitoViet600 },
 ]);
-// Their words are never broken with a hyphen they did not write.
-Font.registerHyphenationCallback((word) => [word]);
+// Their words are never broken with a hyphen they did not write. Only what no line could
+// hold, like a pasted link, is cut into pieces: the empty ones between them print no hyphen.
+const LONGEST_WHOLE_WORD = 24;
+Font.registerHyphenationCallback((word) =>
+  word.length <= LONGEST_WHOLE_WORD ? [word] : (word.match(/.{1,6}/gsu) ?? [word]).flatMap((piece) => [piece, '']).slice(0, -1),
+);
 
 const CREAM = '#FDF8F6';
 const BURGUNDY = '#8B2942';
@@ -88,7 +92,7 @@ const styles = StyleSheet.create({
   },
   cellHappened: { backgroundColor: BLUSH },
   cellMark: { position: 'absolute', top: (CELL - 62) / 2, left: (CELL - 62) / 2 },
-  cellTitle: { fontSize: 7.6, lineHeight: 1.28, textAlign: 'center', color: INK, maxLines: 6, textOverflow: 'ellipsis' },
+  cellTitle: { fontSize: 10, lineHeight: 1.25, textAlign: 'center', color: INK, maxLines: 6, textOverflow: 'ellipsis' },
   cellTitleHappened: { fontWeight: 600 },
 
   when: { fontFamily: SANS, fontWeight: 600, fontSize: 10.5, color: SOFT },
@@ -134,7 +138,8 @@ function Cover({ content }: { content: BookContent }) {
         <Text style={styles.coverTitle}>{content.title}</Text>
         <View style={styles.shortRule} />
         <Text style={styles.coverNames}>{content.names}</Text>
-        <Text style={styles.coverYear}>{content.year}</Text>
+        {/* A title usually says it already. */}
+        {!content.title.includes(String(content.year)) && <Text style={styles.coverYear}>{content.year}</Text>}
       </View>
       <Text style={styles.coverFoot}>The memory book</Text>
     </Page>

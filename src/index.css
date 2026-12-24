@@ -257,11 +257,13 @@
     font-family: var(--font-voice);
     font-size: 1.03125rem; /* 16.5 */
     line-height: 1.52;
+    text-wrap-style: pretty;
   }
   .t-caption {
     font-family: var(--font-voice);
     font-size: 0.90625rem; /* 14.5 */
     line-height: 1.38;
+    text-wrap-style: pretty;
   }
   /* The hall's voice: Big Shoulders. */
   .t-title {
@@ -270,12 +272,14 @@
     font-size: 2.25rem; /* 36 */
     line-height: 1;
     letter-spacing: 0.005em;
+    text-wrap-style: balance;
   }
   .t-heading {
     font-family: var(--font-hall);
     font-weight: 800;
     font-size: 1.5625rem; /* 25 */
     line-height: 1.04;
+    text-wrap-style: balance;
   }
   .t-label {
     font-family: var(--font-hall);
@@ -358,6 +362,8 @@
   }
   /* Plain: a bare verb. */
   .btn-plain {
+    /* No frame, not even the unseen one: it would set the word 2px off its column. */
+    border-width: 0;
     min-height: 2.75rem;
     padding: 0.25rem 0.25rem;
     background: transparent;
@@ -374,7 +380,7 @@
     width: 100%;
   }
   .btn-small {
-    min-height: 2.5rem;
+    min-height: 2.75rem;
     padding: 0.25rem 0.875rem;
     font-size: 1.0625rem;
   }

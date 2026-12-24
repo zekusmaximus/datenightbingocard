@@ -103,7 +103,7 @@ export function InstallCoach() {
               Not now
             </button>
           )}
-          <button type="button" className="btn btn-printed btn-small min-h-11" onClick={kind === 'ios' ? dismiss : () => void install()}>
+          <button type="button" className="btn btn-printed btn-small" onClick={kind === 'ios' ? dismiss : () => void install()}>
             {kind === 'ios' ? 'Got it' : 'Install'}
           </button>
         </div>

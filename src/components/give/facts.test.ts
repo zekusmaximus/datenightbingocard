@@ -137,7 +137,7 @@ describe('before you give it', () => {
     const aside = (sealed: number) => givingFacts({ ...base, squares: card(12, sealed) })[2].facts[1].aside;
     expect(aside(3)).toBeUndefined();
     expect(aside(4)).toBeUndefined();
-    expect(aside(5)).toBe('Three or four is plenty: foil is loudest when there is little of it.');
+    expect(aside(5)).toBe('Three or four is plenty. The fewer there are, the more each one counts.');
   });
 
   it('counts last year\'s keepers and how many have a photo', () => {

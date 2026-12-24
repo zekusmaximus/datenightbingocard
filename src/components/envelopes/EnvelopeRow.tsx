@@ -143,7 +143,7 @@ export function EnvelopeRow({ board, envelope, persona, glint = false }: Envelop
         ) : (
           <div className="mt-2 flex items-center justify-between gap-3">
             <p className="t-label text-hall">Did it?</p>
-            <button type="button" className="btn btn-outline btn-small min-h-[44px]" onClick={() => void markDone()}>
+            <button type="button" className="btn btn-outline btn-small" onClick={() => void markDone()}>
               We did this
             </button>
           </div>

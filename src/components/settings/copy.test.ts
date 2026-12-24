@@ -7,7 +7,7 @@ const MB = 1024 * 1024;
 describe('stepStatus', () => {
   it('says one thing at a time', () => {
     expect(stepStatus({ offline: false, unsent: 0 })).toBe('Up to date.');
-    expect(stepStatus({ offline: true, unsent: 0 })).toBe('No connection. Showing the last copy.');
+    expect(stepStatus({ offline: true, unsent: 0 })).toBe('No connection. Showing the saved copy.');
     expect(stepStatus({ offline: false, unsent: 1 })).toBe('1 change waiting to be sent.');
     expect(stepStatus({ offline: false, unsent: 3 })).toBe('3 changes waiting to be sent.');
     expect(stepStatus({ offline: true, unsent: 2 })).toBe('No connection. 2 changes waiting to be sent.');

@@ -82,7 +82,7 @@ export function givingFacts({ line, squares, prizes, previous, previousSquares, 
             id: 'sealed',
             mark: sealed.length,
             text: sealed.length === 1 ? 'sealed as a surprise' : 'sealed as surprises',
-            ...(sealed.length > 4 ? { aside: 'Three or four is plenty: foil is loudest when there is little of it.' } : {}),
+            ...(sealed.length > 4 ? { aside: 'Three or four is plenty. The fewer there are, the more each one counts.' } : {}),
           },
       blank.length === 0
         ? { id: 'blank', mark: 'blot', text: 'Every square is written' }

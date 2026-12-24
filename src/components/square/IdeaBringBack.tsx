@@ -16,7 +16,7 @@ export function IdeaBringBack({ open, onOpenChange, year, ideas, onPick }: IdeaB
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      title={`Bring one back from ${year}`}
+      title={`Back from ${year}`}
       description={`Ideas from your ${year} card that are still good. Pick one to fill this square.`}
     >
       <p className="t-caption text-ink-soft">Still good, all of them. Pick one and it fills this square.</p>

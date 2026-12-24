@@ -171,12 +171,12 @@ export function StepSection() {
   const status = stepStatus({ offline, unsent });
 
   return (
-    <Section title="In sync">
+    <Section title="Sync">
       <div className="flex items-center justify-between gap-3">
         <p className="t-body min-w-0" role="status">
           {checking ? 'Checking.' : checked && upToDate ? `${status} Checked just now.` : status}
         </p>
-        <button type="button" className="btn btn-plain flex-none" disabled={checking} onClick={() => void check()}>
+        <button type="button" className="btn btn-plain -mr-1 flex-none" disabled={checking} onClick={() => void check()}>
           Check now
         </button>
       </div>

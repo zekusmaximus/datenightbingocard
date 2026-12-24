@@ -9,7 +9,7 @@ const MB = 1024 * 1024;
 export function stepStatus({ offline, unsent }: { offline: boolean; unsent: number }): string {
   const waiting = unsent === 1 ? '1 change waiting to be sent.' : `${unsent} changes waiting to be sent.`;
   if (unsent > 0) return offline ? `No connection. ${waiting}` : waiting;
-  return offline ? 'No connection. Showing the last copy.' : 'Up to date.';
+  return offline ? 'No connection. Showing the saved copy.' : 'Up to date.';
 }
 
 /** "0.4 MB of 250 MB used." A storage fact, not a score. */

@@ -27,7 +27,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
             // A full thumb's height. The margins let it reach into the notice's padding, so the
             // notice stays a slim bar.
             actionButton: "!-my-2 !-mr-2 !h-11 !rounded-none !bg-hall !px-4 !text-[18px] !text-white !font-hall !font-bold",
-            cancelButton: "!rounded-none !bg-news-2 !text-ink !font-hall",
+            cancelButton: "!rounded-none !bg-transparent !text-hall !font-hall !font-bold",
           },
         }}
         {...props}

@@ -444,6 +444,7 @@
   line-height: 1.33;
   letter-spacing: -0.005em;
   white-space: pre-line;
+  text-wrap-style: pretty;
   overflow-wrap: anywhere;
 }
 .op-back-text[data-run-on] .op-dedication { white-space: normal; }
@@ -469,14 +470,15 @@
   box-shadow: 0 1px 2px rgba(40, 28, 24, 0.14), 0 10px 22px -8px rgba(40, 28, 24, 0.34);
   transform: rotate(var(--op-tilt, 2deg));
 }
-.op-snapshot img {
+.op-photo,
+.op-photo img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  background: var(--op-line);
 }
-.op-last:not(.skin-2026) .op-snapshot img { background: hsl(var(--news-3)); }
+.op-photo { background: var(--op-line); }
+.op-last:not(.skin-2026) .op-photo { background: hsl(var(--news-3)); }
+.op-photo img { object-fit: cover; }
 
 /* ---------- Things the show itself says: skip, sound, go on ---------- */
 

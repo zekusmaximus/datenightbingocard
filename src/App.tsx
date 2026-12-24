@@ -49,7 +49,7 @@ function Splash({ message = 'Finding your card' }: { message?: string }) {
       </Ball>
       <p className="t-label">
         {message}
-        {slow && <span className="t-caption mt-2 block animate-fade-in">The signal is weak. Still trying.</span>}
+        {slow && <span className="t-caption mt-2 block animate-fade-in font-normal">The signal is weak. Still trying.</span>}
       </p>
     </div>
   );

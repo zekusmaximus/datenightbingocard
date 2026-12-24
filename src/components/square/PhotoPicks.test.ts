@@ -60,7 +60,7 @@ describe('savingStatus', () => {
 describe('waitingNotice', () => {
   it('says that photos wait, and that nobody has to do anything', () => {
     expect(waitingNotice(0)).toBe('');
-    expect(waitingNotice(1)).toBe("One photo hasn't been sent yet. It goes by itself as soon as it can.");
-    expect(waitingNotice(3)).toBe("Three photos haven't been sent yet. They go by themselves as soon as they can.");
+    expect(waitingNotice(1)).toBe("One photo hasn't been sent yet. It will be sent as soon as possible.");
+    expect(waitingNotice(3)).toBe("Three photos haven't been sent yet. They will be sent as soon as possible.");
   });
 });

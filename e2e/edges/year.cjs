@@ -99,7 +99,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing, 
     await both(ashley.page).getByRole('button', { name: 'Seal it' }).click();
     await until("Ashley's to be sealed", async () => (await inside()) === 'A dog.');
     await fetchNow(jeff.page);
-    await both(jeff.page).getByText('Ashley has just sealed this one.').waitFor({ timeout: 15000 });
+    await both(jeff.page).getByText('Ashley just sealed this one.').waitFor({ timeout: 15000 });
     expect((await both(jeff.page).getByRole('textbox').inputValue()) === 'A weekend by the sea.', 'what Jeff has typed is gone');
     expect(!(await words(jeff.page)).includes('A dog'), 'it says what theirs says');
     expect((await inside()) === 'A dog.', 'theirs was replaced without a word');

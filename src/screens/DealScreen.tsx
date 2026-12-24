@@ -43,7 +43,7 @@ function IdeaRow({ square, checked, fresh, onToggle }: IdeaRowProps) {
       <label className="relative flex min-h-[48px] cursor-pointer items-start gap-3 py-2">
         <input type="checkbox" className="peer visually-hidden" checked={checked} onChange={() => onToggle(square.id)} />
         <TickMark on={checked} fresh={fresh} className={`mt-0.5 ${FOCUS_RING}`} />
-        <span className="min-w-0 flex-1 pt-0.5">
+        <span className="min-w-0 flex-1 pt-[7px]">
           <span className="t-label block break-words">{square.title}</span>
           {teaser && <span className="t-caption mt-0.5 block break-words italic text-ink-soft">{teaser}</span>}
         </span>
@@ -162,7 +162,7 @@ function DealForm({ source, persona, making, onMake }: DealFormProps) {
                 They come along to {next}. The rest stay on the {source.year} card, still good, and can be brought over later.
               </p>
               <div className="mt-1 flex gap-5">
-                <button type="button" className="btn btn-plain" onClick={checkAll} disabled={chosen.length === ideas.length}>
+                <button type="button" className="btn btn-plain -ml-1" onClick={checkAll} disabled={chosen.length === ideas.length}>
                   Check all
                 </button>
                 <button type="button" className="btn btn-plain" onClick={uncheckAll} disabled={chosen.length === 0}>

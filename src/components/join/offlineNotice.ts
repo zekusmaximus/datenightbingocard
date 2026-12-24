@@ -28,7 +28,7 @@ export function offlineNotices({ offline, unsent, schemaReady }: StepState): Not
     // With edits waiting, they are the news: one line, so the strip stays slim.
     lines.push({ key: 'unsent', text: offline ? `No connection. ${waitingText(unsent)}` : waitingText(unsent), canSend: true });
   } else if (offline) {
-    lines.push({ key: 'offline', text: 'No connection. This is the last copy of your card.', canSend: false });
+    lines.push({ key: 'offline', text: 'No connection. This is your saved copy.', canSend: false });
   }
   if (!schemaReady) {
     lines.push({

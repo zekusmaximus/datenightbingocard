@@ -15,9 +15,9 @@ describe('offlineNotices', () => {
     expect(offlineNotices(fine)).toEqual([]);
   });
 
-  it('says the card is the last copy when there is no connection', () => {
+  it('says the card is a saved copy when there is no connection', () => {
     expect(offlineNotices({ ...fine, offline: true })).toEqual([
-      { key: 'offline', text: 'No connection. This is the last copy of your card.', canSend: false },
+      { key: 'offline', text: 'No connection. This is your saved copy.', canSend: false },
     ]);
   });
 

@@ -72,8 +72,8 @@ function Cage({ turning }: { turning: boolean }) {
 }
 
 const OFF_LABEL: Record<OffLabel, string> = {
-  empty: "Nothing with that label is open, so here is one that isn't.",
-  spent: 'That was the only open one with that label, so here is another.',
+  empty: 'Nothing left with that label. Here is one without it.',
+  spent: 'That was the last one with that label. Here is one without it.',
 };
 
 export function CallerSheet({ board, squares, open, onOpenChange, onOpenSquare }: CallerSheetProps) {
