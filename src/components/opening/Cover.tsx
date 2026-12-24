@@ -1,8 +1,11 @@
-// The cover: last year's paper, nearly empty. Two lines and one button.
+// The cover: last year's paper, nearly empty. Two lines and one button, and on an iPhone
+// a word about its sound.
 import type { CSSProperties } from 'react';
 
 interface CoverProps {
   lines: readonly [string, string];
+  /** An iPhone on silent plays nothing and does not say so: mention it while they can still change it. */
+  soundNote: boolean;
   /** The type has arrived: the lines can be set. */
   typeReady: boolean;
   /** Everything the show needs is in hand: the button can be pressed. */
@@ -12,7 +15,7 @@ interface CoverProps {
 
 const delay = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` });
 
-export function Cover({ lines, typeReady, ready, onOpen }: CoverProps) {
+export function Cover({ lines, soundNote, typeReady, ready, onOpen }: CoverProps) {
   return (
     <div
       className="absolute inset-0 flex flex-col px-7"
@@ -29,18 +32,25 @@ export function Cover({ lines, typeReady, ready, onOpen }: CoverProps) {
       )}
       <div className="flex-[4]" />
       {typeReady && (
-        <button
-          type="button"
-          className="op-open op-in-fade"
-          style={delay(1400)}
-          disabled={!ready}
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpen();
-          }}
-        >
-          Open it
-        </button>
+        <div className="relative">
+          {soundNote && (
+            <p className="op-note op-in-fade" style={delay(1900)}>
+              <span>There’s sound.</span> <span>Take the phone off silent to hear it.</span>
+            </p>
+          )}
+          <button
+            type="button"
+            className="op-open op-in-fade"
+            style={delay(1400)}
+            disabled={!ready}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen();
+            }}
+          >
+            Open it
+          </button>
+        </div>
       )}
     </div>
   );

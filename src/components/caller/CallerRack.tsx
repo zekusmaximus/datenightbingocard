@@ -1,5 +1,5 @@
 // The caller, under the foot of the card: what is up next, or "Call a date". It is the
-// card's one way out into real life (a called date can be pencilled in and put in a
+// card's one way out into real life (a called date can be penciled in and put in a
 // calendar) and it never brings anything up by itself: no "called on", no "how long ago".
 import { useMemo, useState } from 'react';
 import { DayPicker } from '@/components/DayPicker';
@@ -9,6 +9,7 @@ import { callNumber } from '@/lib/callNumbers';
 import { isBeingPrepared, isSealedFor } from '@/lib/cards';
 import { now } from '@/lib/clock';
 import { formatShortDay, isValidDay, today, weekdayName } from '@/lib/dates';
+import { isIos } from '@/lib/device';
 import { notify } from '@/lib/notify';
 import { saveFiles } from '@/lib/saveFile';
 import { useCard, useMyPersona } from '@/stores/card';
@@ -43,14 +44,18 @@ function UpNext({
   const shown = sealed ? (author ? `a sealed one from ${author}` : 'a sealed one') : title;
   const letter = callNumber(board.id, square.position).letter;
 
-  // A day that has gone by is treated as never pencilled in: it is not shown anywhere.
+  // A day that has gone by is treated as never penciled in: it is not shown anywhere.
   const first = today();
   const planned = (square.planned_for ?? '').slice(0, 10);
   const day = isValidDay(planned) && planned >= first ? planned : null;
 
   const setDay = (value: string) => {
-    // A cleared picker rubs the pencil out. Half-typed and past days are ignored.
-    if (value !== '' && (!isValidDay(value) || value < first)) return;
+    // A cleared picker rubs the pencil out.
+    if (value !== '' && !isValidDay(value)) return;
+    if (value !== '' && value < first) {
+      notify.info('Pick today or a later day.');
+      return;
+    }
     useCard
       .getState()
       .patchSquare(square.id, { planned_for: value === '' ? null : value })
@@ -81,7 +86,7 @@ function UpNext({
         </h2>
         {day && (
           <p className="t-body italic">
-            Pencilled in for {weekdayName(day)}, {formatShortDay(day)}.
+            Penciled in for {weekdayName(day)}, {formatShortDay(day)}.
           </p>
         )}
         <div className="-ml-1 mt-1 flex flex-wrap gap-x-5">
@@ -90,7 +95,7 @@ function UpNext({
           </DayPicker>
           {day && (
             <button type="button" className="btn btn-plain" onClick={addToCalendar}>
-              Add to calendar
+              {isIos() ? 'Share the date' : 'Add to calendar'}
             </button>
           )}
           <button type="button" className="btn btn-plain" onClick={onCallAnother}>

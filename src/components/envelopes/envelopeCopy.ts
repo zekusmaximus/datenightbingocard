@@ -8,15 +8,6 @@ import { personaName, type Board, type Persona, type PrizeRung } from '@/types';
 
 export const SENTENCE_MAX = 280;
 
-/** The pattern, short enough to finish a sentence: "Sealed until a bingo." */
-const PATTERN: Record<PrizeRung, string> = {
-  first: 'the first date',
-  three: 'three in a row',
-  line: 'a bingo',
-  two: 'two lines',
-  full: 'a full house',
-};
-
 const PLACEHOLDER: Record<PrizeRung, string> = {
   first: 'Breakfast in bed, my treat.',
   three: 'I plan the next one, start to finish.',
@@ -32,10 +23,6 @@ const PLACEHOLDER_SHARED: Record<PrizeRung, string> = {
   two: 'Dinner at the place we keep talking about.',
   full: 'A weekend away, just us.',
 };
-
-export function patternName(rung: PrizeRung): string {
-  return PATTERN[rung];
-}
 
 export function placeholderFor(rung: PrizeRung, shared: boolean): string {
   return (shared ? PLACEHOLDER_SHARED : PLACEHOLDER)[rung];
@@ -53,6 +40,8 @@ export type EnvelopeKind =
   | 'blank'
   /** Sealed, and this phone wrote it (or it is shared): the sentence shows. */
   | 'kept'
+  /** Sealed on another phone while this one was still writing it: foil, until one of the two is chosen. */
+  | 'taken'
   /** Sealed by the other person: foil. */
   | 'hidden'
   /** The pattern is on the card and there is a sentence inside: hold to open. */
@@ -75,13 +64,15 @@ export function mayWrite(envelope: Pick<Envelope, 'giver'>, persona: Persona | n
   return persona !== null && (envelope.giver === null || envelope.giver === persona);
 }
 
-export function envelopeView(envelope: Envelope, persona: Persona | null): EnvelopeView {
+/** `taken`: this phone is writing a sentence for it, and there is another one inside by now. */
+export function envelopeView(envelope: Envelope, persona: Persona | null, taken = false): EnvelopeView {
   const written = envelope.prize?.text?.trim() || null;
   if (envelope.state === 'opened') return { kind: 'opened', won: true, text: written, foil: false, flapUp: true };
 
   // A phone that has not said whose it is reads nothing that is still sealed, shared or not.
   const reads = persona !== null && envelope.readable;
   const won = envelope.state === 'won' || envelope.state === 'won-empty';
+  if (taken) return { kind: 'taken', won, text: null, foil: true, flapUp: false };
 
   if (envelope.state === 'empty' || envelope.state === 'won-empty') {
     return mayWrite(envelope, persona)
@@ -102,23 +93,21 @@ export function fromLine(board: Names, giver: Persona | null): string {
   return name ? `from ${name}` : 'from both of you';
 }
 
-/** What a foil envelope says on its face: "From Jeff. Sealed until a bingo." */
-export function hiddenLine(board: Names, envelope: Pick<Envelope, 'giver' | 'rung'>): string {
-  const from = fromLine(board, envelope.giver);
-  return `${from.charAt(0).toUpperCase()}${from.slice(1)}. Sealed until ${PATTERN[envelope.rung]}.`;
-}
-
-/** The line under an envelope that says where it stands. Null when there is nothing to say. */
-export function statusLine(view: EnvelopeView, envelope: Pick<Envelope, 'rung' | 'prize'>): string | null {
+/**
+ * The line under an envelope that says where it stands. Null when there is nothing to
+ * say. `giver` is the name of the one who writes it, empty when that is both of them.
+ */
+export function statusLine(view: EnvelopeView, envelope: Pick<Envelope, 'prize'>, giver: string): string | null {
   switch (view.kind) {
     case 'write':
       return view.won ? "Won. Write what's inside and it opens." : null;
     case 'blank':
       // Never a word about whether the other person has written it.
-      return view.won ? 'Won.' : null;
+      return view.won ? (giver ? `Won. ${giver} opens this one.` : 'Won.') : null;
     case 'kept':
-      return `Sealed. Opens with ${PATTERN[envelope.rung]}.`;
+      return 'Sealed.';
     case 'hidden':
+    case 'taken':
       return null;
     case 'ready':
       return 'Won. Hold to open.';
@@ -127,6 +116,14 @@ export function statusLine(view: EnvelopeView, envelope: Pick<Envelope, 'rung' |
       return day ? `Opened ${formatDay(day)}.` : 'Opened.';
     }
   }
+}
+
+/**
+ * Said over a sentence still being written, once there is another one in the envelope.
+ * `by` is the person who has just sealed it, when it cannot have been anybody else.
+ */
+export function takenLine(by: string | null): string {
+  return by ? `${by} has just sealed this one.` : 'This one has been sealed on another phone.';
 }
 
 /** The local calendar day an envelope was opened. */

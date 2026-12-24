@@ -129,20 +129,29 @@
   outline-color: hsl(var(--ink));
 }
 
-/* A square's title: Nunito, up to four lines. */
+/*
+ * A square's title: Nunito, up to four lines. Words are kept whole, as on this year's card
+ * (.tile-title in index.css), but Nunito is a wide type: a long word (--longest-word, in em,
+ * from KeptTile.tsx) first gets part of the square's padding, and then the whole title is
+ * set smaller. A square is a fifth of the sheet, less 21px for all that is not writing.
+ */
 .kept-tile-title {
+  --size: clamp(10px, 2.9vw, 12px);
+  --room: calc(min(20vw, 92px) - 21px);
+  --extra: clamp(0px, (var(--longest-word, 1) * var(--size) - var(--room)) / 2, 4px);
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
   line-clamp: 4;
   overflow: hidden;
-  max-width: 100%;
+  max-width: calc(100% + 2 * var(--extra));
+  margin-inline: calc(-1 * var(--extra));
   font-family: var(--font-body);
   font-weight: 600;
-  font-size: clamp(10px, 2.9vw, 12px);
+  font-size: clamp(8.5px, (var(--room) + 2 * var(--extra)) / var(--longest-word, 1), var(--size));
   line-height: 1.17;
-  overflow-wrap: anywhere;
-  hyphens: auto;
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 @media (max-width: 359px) {
   .kept-tile-title {

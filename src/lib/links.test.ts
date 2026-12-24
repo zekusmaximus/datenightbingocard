@@ -64,6 +64,8 @@ describe('invitation links', () => {
     expect(stripInvitation(`https://example.app/#j=${CODE}&p=a`)).toBe('/');
     expect(stripInvitation(`https://example.app/?j=${CODE}&clock=2026-12-31T23:59:00`)).toBe('/?clock=2026-12-31T23%3A59%3A00');
     expect(stripInvitation('https://example.app/keepers?x=1#top')).toBe('/keepers?x=1#top');
+    // The update from last year's app adds a word of its own.
+    expect(stripInvitation(`https://example.app/?updated=1#j=${CODE}&p=a`)).toBe('/');
   });
 });
 
@@ -117,6 +119,18 @@ describe('an invitation in waiting', () => {
     expect(pendingInvitation()).toEqual({ code: CODE, persona: 'a', from: 'link' });
     expect(pendingInvitation()).toEqual({ code: CODE, persona: 'a', from: 'link' });
     clearPendingInvitation();
+    expect(pendingInvitation()).toBeNull();
+  });
+
+  it("takes the update's own word out of the address, with or without an invitation", () => {
+    const invited = tabAt(`https://example.app/?updated=1#j=${CODE}&p=a`);
+    takeInvitationFromAddress();
+    expect(invited()).toBe('/');
+    expect(pendingInvitation()).toEqual({ code: CODE, persona: 'a', from: 'link' });
+    clearPendingInvitation();
+    const plain = tabAt('https://example.app/keepers?updated=1#top');
+    takeInvitationFromAddress();
+    expect(plain()).toBe('/keepers#top');
     expect(pendingInvitation()).toBeNull();
   });
 

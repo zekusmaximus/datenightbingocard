@@ -7,6 +7,7 @@
 // Nothing here looks like a card. An empty grid on a phone that should have joined one
 // is how a couple ends up writing ideas on two different cards.
 import { useState } from 'react';
+import { ClockStrip } from '@/components/ClockStrip';
 import { Ball } from '@/components/ink/Ball';
 import { JoinForm } from '@/components/join/JoinForm';
 import { StartCardSheet } from '@/components/join/StartCardSheet';
@@ -25,6 +26,7 @@ export default function WelcomeScreen() {
 
   return (
     <div className="on-night min-h-dvh">
+      <ClockStrip className="bg-ink" />
       <main
         className="app-column flex min-h-dvh flex-col px-6"
         style={{ paddingTop: 'calc(var(--safe-top) + 2.75rem)', paddingBottom: 'calc(var(--safe-bottom) + 0.5rem)' }}

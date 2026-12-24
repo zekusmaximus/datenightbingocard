@@ -1,4 +1,4 @@
-// The one line of the opening that looks at the clock.
+// The line under the year. It goes by the clock, so that it is true when it is read.
 import { now } from '@/lib/clock';
 import { newYearInstant } from '@/lib/dates';
 
@@ -8,10 +8,10 @@ export function newYearHasCome(year: number, at: Date = now()): boolean {
 }
 
 /**
- * The line under the year. "Happy New Year" is only said once it is true; on New
- * Year's Eve before midnight the year "starts here" instead.
+ * "Happy New Year" is only said once it is; on New Year's Eve before midnight, the year
+ * that fills the screen above this line "starts here" instead.
  */
 export function yearGreeting(year: number, name: string, at: Date = now()): string {
   const to = name.trim() ? `, ${name.trim()}` : '';
-  return newYearHasCome(year, at) ? `Happy New Year${to}.` : `${year} starts here${to}.`;
+  return newYearHasCome(year, at) ? `Happy New Year${to}.` : `It starts here${to}.`;
 }

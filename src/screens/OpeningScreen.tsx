@@ -14,16 +14,19 @@
 //
 // Their talking is the content, so the show never moves on by itself: a tap anywhere
 // (or the button at the foot) goes to the next beat, and "Skip" leaves at any point.
-// It reads the clock for one line only, so it is the same show at any hour.
+// It is the same show at any hour: only its words go by the clock ("tonight" or "today",
+// and "Happy New Year" once it is).
 //
 // Three ways in:
 //   /opening              the real thing. It saves in two places only: when the first
 //                         daub lands, and on "Skip" once the show has begun. "Skip" on
 //                         the cover only sends this phone to the card.
 //   /opening?rehearse=1   the giver watching it first. Saves nothing; goes back after.
-//   /opening?replay=1     watching it again later. Saves nothing; ends on the card.
+//   /opening?replay=1     watching it again later. Ends on the card. It saves the first
+//                         daub if that is still to be made, because the show was skipped.
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { leaveCardHere } from '@/components/card/arrival';
 import { fx } from '@/components/fx/fx';
 import { buildScript, type Beat, type Script } from '@/components/opening/beats';
 import { useThemeColour, useWakeLock } from '@/components/opening/hooks';
@@ -34,6 +37,9 @@ import { ShowChrome, type Tone } from '@/components/opening/ShowChrome';
 import { useShowAssets } from '@/components/opening/useShowAssets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { previousBoard, squaresOf } from '@/lib/cards';
+import { now } from '@/lib/clock';
+import { toDay, today } from '@/lib/dates';
+import { isIos } from '@/lib/device';
 import { notify } from '@/lib/notify';
 import { skinFor, type Skin } from '@/lib/skin';
 import { play, unlockAudio } from '@/lib/sound';
@@ -95,7 +101,7 @@ function isNewYear(beat: Beat): beat is { kind: 'ball' } | { kind: 'daub' } | { 
   return beat.kind === 'ball' || beat.kind === 'daub' || beat.kind === 'envelope';
 }
 
-function Show({ board, mode }: { board: Board; mode: Mode }) {
+function Show({ board, mode, me }: { board: Board; mode: Mode; me: Persona | null }) {
   const navigate = useNavigate();
   const reduced = useReducedMotion();
   const boards = useCard((s) => s.boards);
@@ -115,12 +121,13 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
 
   // The script follows the data until the show starts, then stops listening: a photo
   // added on the other phone halfway through must not reshuffle the beats.
-  const live = useMemo<ShowData>(() => {
+  const gather = useCallback((): ShowData => {
     const previous = previousBoard(boards, board);
     const previousSquares = squaresOf(allSquares, previous?.id);
     const photos = previous ? allPhotos.filter((p) => p.board_id === previous.id) : [];
-    return { previous, previousSquares, script: buildScript({ board, previous, previousSquares, photos, prizes }) };
+    return { previous, previousSquares, script: buildScript({ board, previous, previousSquares, photos, prizes, at: now() }) };
   }, [board, boards, allSquares, allPhotos, prizes]);
+  const live = useMemo(gather, [gather]);
   const [frozen, setFrozen] = useState<ShowData | null>(null);
   const { script, previous, previousSquares } = frozen ?? live;
   const skin: Skin = previous ? skinFor(previous) : 'hall';
@@ -134,9 +141,13 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
   const [covered, setCovered] = useState(false);
   const [ground, setGround] = useState<Ground>('night');
   const [said, setSaid] = useState('');
+  /** The press that is about to become a tap began when the beat could be left. */
+  const pressCounts = useRef(false);
   const landedAt = useRef(performance.now());
   const settleTimer = useRef<ReturnType<typeof setTimeout>>();
   const daubed = useRef(false);
+  /** This is the first night itself: the card can offer tonight's photo for the free space. */
+  const firstNight = useRef(mode === 'real');
   const gone = useRef(false);
   const goRef = useRef<HTMLButtonElement>(null);
 
@@ -164,8 +175,8 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
         else navigate('/give', { replace: true });
         return;
       }
-      // "?first=1" is how the card knows to offer tonight's photo for the free space.
-      navigate(mode === 'real' && to === 'first-night' ? '/?first=1' : '/', { replace: true });
+      leaveCardHere();
+      navigate(to === 'first-night' && firstNight.current ? '/?first=1' : '/', { replace: true });
     },
     [mode, navigate],
   );
@@ -208,11 +219,12 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
 
   const open = useCallback(() => {
     unlockAudio();
-    setFrozen(live);
+    // Gathered afresh, because the cover may have been waiting here since the afternoon.
+    setFrozen(gather());
     goTo(1);
     // The button that was pressed is about to go; the one at the foot takes over.
     requestAnimationFrame(() => goRef.current?.focus({ preventScroll: true }));
-  }, [goTo, live]);
+  }, [gather, goTo]);
 
   const onCover = beat.kind === 'cover';
   const skip = useCallback(() => {
@@ -223,9 +235,12 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
       leave('card');
       return;
     }
+    if (mode === 'real' && !daubed.current && !gone.current) {
+      notify.offer('The opening stays in Settings.', 'Watch it', () => navigate('/opening?replay=1'));
+    }
     saveOpened();
     leave(daubed.current ? 'first-night' : 'card');
-  }, [board.id, leave, mode, onCover, saveOpened]);
+  }, [board.id, leave, mode, navigate, onCover, saveOpened]);
 
   /** "Not Ashley?": the giver has it in their hands, and gets out without opening it. */
   const notMe = useCallback(() => {
@@ -250,16 +265,21 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
   const onDaub = useCallback(() => {
     daubed.current = true;
     goRef.current?.focus({ preventScroll: true });
-    if (mode !== 'real') return;
+    // Whoever the card was made for can still make the first daub while watching again. A
+    // giver who watches it leaves nothing behind.
+    const theirs = board.given_by === null || me === otherPersona(board.given_by);
+    if (mode === 'rehearse' || (mode === 'replay' && !theirs)) return;
     saveOpened();
     const free = useCard.getState().squares.find((s) => s.board_id === board.id && s.is_free);
-    if (free && free.status !== 'completed') {
-      useCard
-        .getState()
-        .daub(free.id)
-        .catch((error: unknown) => notify.error(error));
-    }
-  }, [board.id, mode, saveOpened]);
+    if (!free || free.status === 'completed') return;
+    // The free space is the day the card was opened, however much later this is.
+    const day = mode === 'replay' && board.opened_at ? toDay(new Date(board.opened_at)) : today();
+    firstNight.current = day === today();
+    useCard
+      .getState()
+      .daub(free.id, day)
+      .catch((error: unknown) => notify.error(error));
+  }, [board.given_by, board.id, board.opened_at, me, mode, saveOpened]);
 
   const toggleSound = useCallback(() => {
     const on = !usePrefs.getState().sound;
@@ -276,7 +296,14 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
     <div
       className="fixed inset-0 select-none overflow-hidden [isolation:isolate]"
       style={{ touchAction: 'manipulation', WebkitTouchCallout: 'none' }}
-      onClick={onCover ? undefined : advance}
+      onPointerDown={() => {
+        pressCounts.current = ready;
+      }}
+      onClick={() => {
+        // A thumb still resting on the middle square after the ink has landed lifts sooner
+        // or later, and that is not a tap to go on.
+        if (!onCover && pressCounts.current) advance();
+      }}
     >
       <p className="visually-hidden" aria-live="polite" aria-atomic="true">
         {said}
@@ -292,8 +319,9 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
             beat={beat}
             typeReady={assets.typeReady}
             canOpen={assets.ready}
+            soundNote={sound && mode !== 'replay' && isIos()}
             photoUrls={photoUrls}
-            ratios={assets.ratios}
+            pictures={assets.pictures}
             reduced={reduced}
             onOpen={open}
             onSettled={settle}
@@ -306,6 +334,7 @@ function Show({ board, mode }: { board: Board; mode: Mode }) {
             board={board}
             squares={squares}
             cast={script.cast}
+            middleLine={script.lines.middle}
             envelopeLine={script.lines.envelope}
             beat={beat.kind}
             reduced={reduced}
@@ -340,5 +369,5 @@ export default function OpeningScreen() {
 
   // The opening belongs to a hall card; anything else goes home.
   if (!board || !mode || skinFor(board) !== 'hall') return <Navigate to="/" replace />;
-  return <Show key={board.id} board={board} mode={mode} />;
+  return <Show key={board.id} board={board} mode={mode} me={me} />;
 }

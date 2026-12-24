@@ -104,6 +104,10 @@ interface CardState {
   prizes: Prize[];
   /** Signed links by storage path. */
   photoUrls: Record<string, string>;
+  /**
+   * When the rows on this phone were asked for. Not when they came: whatever was changed
+   * in between may be missing from them.
+   */
   syncedAt: number | null;
   /** Photos chosen on this phone that the server does not have yet, in the order they go. */
   waitingPhotos: WaitingPhoto[];
@@ -553,9 +557,11 @@ export const useCard = create<CardState>()(
         let data: api.CardData;
         let photoUrls: Record<string, string>;
         let asked: number;
+        let askedAt: number;
         let round = 0;
         do {
           asked = confirmed;
+          askedAt = Date.now();
           data = await api.fetchCards();
           photoUrls = await signPhotos(data.photos, get().photoUrls, options.freshLinks === true && round === 0);
           // Taken off the card while these rows were on their way: they are not shown again.
@@ -617,7 +623,7 @@ export const useCard = create<CardState>()(
             : {}),
           schemaReady: data.schemaReady,
           offline: false,
-          syncedAt: Date.now(),
+          syncedAt: askedAt,
         });
         return { before };
       }

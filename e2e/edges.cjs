@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { launch, ENGINE, phone, sleep, STATE, ROOT } = require('./lib.cjs');
+const { launch, ENGINE, phone, sleep, clearAway, STATE, ROOT } = require('./lib.cjs');
 
 const get = (name, fallback) => {
   const hit = process.argv.slice(2).find((a) => a.startsWith(`--${name}=`));
@@ -242,6 +242,7 @@ for (const file of fs.readdirSync(path.join(__dirname, 'edges')).filter((f) => f
         console.log(`FAIL  ${name}\n      ${String(error?.message ?? error).split('\n').slice(0, 4).join('\n      ')}`);
       } finally {
         await t?.close();
+        if (t) await clearAway(t.sb);
       }
     }
   };

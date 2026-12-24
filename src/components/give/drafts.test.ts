@@ -1,0 +1,282 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DataError } from '@/data/errors';
+import { leftCodes } from '@/lib/links';
+import { notify } from '@/lib/notify';
+import { useCard } from '@/stores/card';
+import type { Board, Prize } from '@/types';
+import {
+  draftKey,
+  dropDraft,
+  dropDrafts,
+  insistOnDraft,
+  keepDraft,
+  outlived,
+  parseDrafts,
+  sealDraft,
+  sendDraft,
+  sendDrafts,
+  standing,
+  startDrafts,
+  wordsOf,
+} from './drafts';
+import { lookAgain } from './lookAgain';
+
+// The real store talks to the database. This one holds the card and nothing else.
+vi.mock('@/stores/card', async () => {
+  const { create } = await import('zustand');
+  return { useCard: create(() => ({})) };
+});
+vi.mock('@/lib/notify', () => ({ notify: { error: vi.fn() } }));
+vi.mock('@/lib/links', () => ({ leftCodes: vi.fn(() => null) }));
+vi.mock('./lookAgain', () => ({ lookAgain: vi.fn(async () => true) }));
+
+const LINE = { boardId: 'b27' };
+const ENVELOPE = { boardId: 'b27', rung: 'full' as const };
+const offline = new DataError('offline', 'Check your signal and try again.');
+
+const board = (patch: Partial<Board> = {}) => ({ id: 'b27', given_by: 'b', dedication: null, opened_at: null, ...patch }) as Board;
+const envelope = (text: string | null, patch: Partial<Prize> = {}) =>
+  ({ board_id: 'b27', rung: 'full', giver: null, text, opened_at: null, ...patch }) as Prize;
+
+/** Lets everything that is under way finish. */
+const settled = () => vi.advanceTimersByTimeAsync(0);
+
+const patchBoard = vi.fn(async (_id: string, patch: Partial<Board>) => {
+  useCard.setState({ boards: [board(patch)] });
+});
+const savePrize = vi.fn(async (_id: string, _rung: string, patch: Partial<Prize>) => {
+  useCard.setState({ prizes: [envelope(null, patch)] });
+});
+const line = () => useCard.getState().boards[0]?.dedication ?? null;
+const sentence = () => useCard.getState().prizes[0]?.text ?? null;
+
+/** The cards have been fetched again, as they are now or as somebody else has left them. */
+const fetchCards = async (found: Partial<ReturnType<typeof useCard.getState>> = {}, askedAt = Date.now() + 1) => {
+  await vi.advanceTimersByTimeAsync(10);
+  useCard.setState({ ...found, syncedAt: askedAt });
+  await settled();
+};
+
+let stop: () => void;
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+  useCard.setState({ phase: 'ready', boards: [board()], prizes: [], syncedAt: 0, patchBoard, savePrize } as never);
+  stop = startDrafts();
+});
+afterEach(() => {
+  stop();
+  dropDrafts('b27');
+  vi.clearAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('how a draft stands against the card', () => {
+  const draft = { text: ' For next year. ', over: ['Old.'] };
+
+  it('is its own as long as nobody else has written there', () => {
+    expect(standing(draft, 'Old.')).toBe('mine');
+    expect(standing(draft, 'For next year.')).toBe('landed');
+    expect(standing(draft, 'From the laptop.')).toBe('overtaken');
+    expect(standing(draft, null)).toBe('overtaken');
+    expect(standing({ text: '', over: [null, 'Old.'] }, 'Old.')).toBe('mine');
+    // A choice is made against certain words, not against whatever comes after them.
+    expect(standing({ ...draft, instead: 'From the laptop.' }, 'From the laptop.')).toBe('chosen');
+    expect(standing({ ...draft, instead: 'From the laptop.' }, 'Changed once more.')).toBe('overtaken');
+  });
+
+  it('compares what the card would hold, not the keys that were pressed', () => {
+    expect(wordsOf({ text: '  Two\nlines ' })).toBe('Two\nlines');
+    expect(wordsOf({ rung: 'full', text: '  Two\nlines ' })).toBe('Two lines');
+    expect(wordsOf({ rung: 'full', text: ' \n ' })).toBeNull();
+  });
+
+  it('is over once it can never be sent', () => {
+    expect(outlived(LINE, [board()], [])).toBe(false);
+    expect(outlived(LINE, [], [])).toBe(true);
+    expect(outlived(LINE, [board({ opened_at: '2027-01-01T05:00:00Z' })], [])).toBe(true);
+    // An envelope is written long after the card was opened, until it is opened itself.
+    expect(outlived(ENVELOPE, [board({ opened_at: '2027-01-01T05:00:00Z' })], [envelope('A weekend.')])).toBe(false);
+    expect(outlived(ENVELOPE, [board()], [envelope('A weekend.', { opened_at: '2027-02-01T05:00:00Z' })])).toBe(true);
+  });
+
+  it('comes back as something that has been waiting, and survives a broken note', () => {
+    const saved = JSON.stringify({ b27: { boardId: 'b27', text: 'For next year.', over: [null], due: true, waiting: false }, bad: { text: 3 } });
+    expect(parseDrafts(saved)).toEqual({ b27: { boardId: 'b27', text: 'For next year.', over: [null], due: true, waiting: true } });
+    expect(parseDrafts(null)).toEqual({});
+    expect(parseDrafts('{')).toEqual({});
+    expect(draftKey(LINE)).not.toBe(draftKey(ENVELOPE));
+  });
+});
+
+describe('the line', () => {
+  it('is sent once the typing rests, and is not kept any longer', async () => {
+    keepDraft(LINE, 'For', null);
+    keepDraft(LINE, 'For next year.', null);
+    expect(patchBoard).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(patchBoard).toHaveBeenCalledOnce();
+    expect(line()).toBe('For next year.');
+    expect(await sendDrafts('b27')).toBe(true);
+    expect(patchBoard).toHaveBeenCalledOnce();
+  });
+
+  it('is kept without a signal, and goes out by itself when the cards can be fetched again', async () => {
+    patchBoard.mockRejectedValueOnce(offline);
+    keepDraft(LINE, 'For next year.', null);
+    expect(await sendDraft(LINE)).toBe(false);
+    expect(line()).toBeNull();
+    expect(notify.error).not.toHaveBeenCalled();
+    await fetchCards();
+    expect(line()).toBe('For next year.');
+    expect(await sendDrafts('b27')).toBe(true);
+  });
+
+  it('never replaces a line that was written in another browser meanwhile', async () => {
+    patchBoard.mockRejectedValueOnce(offline);
+    keepDraft(LINE, 'From the phone.', null);
+    await sendDraft(LINE);
+    await fetchCards({ boards: [board({ dedication: 'From the laptop.' })] });
+    expect(line()).toBe('From the laptop.');
+    expect(await sendDrafts('b27')).toBe(false);
+    // Unless the person says so.
+    expect(await insistOnDraft(LINE)).toBe(true);
+    expect(line()).toBe('From the phone.');
+  });
+
+  it('waits for cards that were asked for after it was tried: older ones may lack what was written elsewhere', async () => {
+    const before = Date.now();
+    await vi.advanceTimersByTimeAsync(1000);
+    patchBoard.mockRejectedValueOnce(offline);
+    keepDraft(LINE, 'From the phone.', null);
+    await sendDraft(LINE);
+    await fetchCards({}, before);
+    expect(patchBoard).toHaveBeenCalledOnce();
+    await fetchCards({ boards: [board({ dedication: 'From the laptop.' })] });
+    expect(line()).toBe('From the laptop.');
+  });
+
+  it('that was only emptied gives way to one written in another browser', async () => {
+    useCard.setState({ boards: [board({ dedication: 'Old.' })] });
+    patchBoard.mockRejectedValueOnce(offline);
+    keepDraft(LINE, '', 'Old.');
+    await sendDraft(LINE);
+    await fetchCards({ boards: [board({ dedication: 'From the laptop.' })] });
+    expect(line()).toBe('From the laptop.');
+    expect(await sendDrafts('b27')).toBe(true);
+  });
+
+  it('typed on while the first part is on its way follows it', async () => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    patchBoard.mockImplementationOnce(async (_id, patch) => {
+      useCard.setState({ boards: [board(patch)] });
+      await answered;
+    });
+    keepDraft(LINE, 'For', null);
+    const first = sendDraft(LINE);
+    await vi.waitFor(() => expect(line()).toBe('For'));
+    keepDraft(LINE, 'For next year.', null);
+    answer();
+    expect(await first).toBe(false);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(line()).toBe('For next year.');
+    expect(await sendDrafts('b27')).toBe(true);
+  });
+
+  it('that the card will not take any more is said once and let go', async () => {
+    patchBoard.mockRejectedValueOnce(new DataError('forbidden', 'That part of the card is kept as it was.', { message: 'This card has been opened: its line stays' }));
+    keepDraft(LINE, 'Too late.', null);
+    expect(await sendDraft(LINE)).toBe(true);
+    expect(notify.error).toHaveBeenCalledOnce();
+  });
+
+  it('is sent when the page goes out of sight, without waiting for the typing to rest', async () => {
+    keepDraft(LINE, 'For next year.', null);
+    window.dispatchEvent(new Event('pagehide'));
+    await settled();
+    expect(line()).toBe('For next year.');
+  });
+});
+
+describe('an envelope', () => {
+  it('is not sealed before anybody says so, and is no draft while there is nothing new in it', async () => {
+    keepDraft(ENVELOPE, 'A weekend away.', null);
+    await vi.advanceTimersByTimeAsync(5000);
+    await fetchCards();
+    expect(savePrize).not.toHaveBeenCalled();
+    expect(await sealDraft(ENVELOPE)).toBe(true);
+    expect(sentence()).toBe('A weekend away.');
+
+    keepDraft(ENVELOPE, 'A weekend away', 'A weekend away.');
+    expect(await sendDraft(ENVELOPE)).toBe(false);
+    keepDraft(ENVELOPE, ' A weekend  away. ', 'A weekend away.');
+    expect(await sendDraft(ENVELOPE)).toBe(true);
+  });
+
+  it('is sealed later when there was no signal', async () => {
+    vi.mocked(lookAgain).mockResolvedValueOnce(false);
+    keepDraft(ENVELOPE, 'A weekend away.', null);
+    expect(await sealDraft(ENVELOPE)).toBe(false);
+    expect(savePrize).not.toHaveBeenCalled();
+    await fetchCards();
+    expect(sentence()).toBe('A weekend away.');
+  });
+
+  it('never covers one the other phone has sealed, even when this phone had not heard of it', async () => {
+    keepDraft(ENVELOPE, 'A weekend away.', null);
+    vi.mocked(lookAgain).mockImplementationOnce(async () => {
+      useCard.setState({ prizes: [envelope('A dog.')] });
+      return true;
+    });
+    expect(await sealDraft(ENVELOPE)).toBe(false);
+    expect(sentence()).toBe('A dog.');
+    expect(await insistOnDraft(ENVELOPE)).toBe(true);
+    expect(sentence()).toBe('A weekend away.');
+  });
+
+  it('that was chosen over theirs without a signal goes in later, but not over a third one', async () => {
+    keepDraft(ENVELOPE, 'A weekend away.', null);
+    await fetchCards({ prizes: [envelope('A dog.')] });
+    vi.mocked(lookAgain).mockResolvedValueOnce(false);
+    expect(await insistOnDraft(ENVELOPE)).toBe(false);
+    await fetchCards({ prizes: [envelope('Two dogs.')] });
+    expect(sentence()).toBe('Two dogs.');
+    await fetchCards({ prizes: [envelope('A dog.')] });
+    expect(sentence()).toBe('A weekend away.');
+  });
+
+  it('can be left as the other person sealed it', async () => {
+    keepDraft(ENVELOPE, 'A weekend away.', null);
+    await fetchCards({ prizes: [envelope('A dog.')] });
+    dropDraft(ENVELOPE);
+    await fetchCards();
+    expect(sentence()).toBe('A dog.');
+    expect(await sendDraft(ENVELOPE)).toBe(true);
+  });
+});
+
+describe('off the card', () => {
+  it('nothing is left on a phone that was taken off it', async () => {
+    vi.mocked(leftCodes).mockReturnValue(['u7c3-j849-jedy-m2dd']);
+    keepDraft(LINE, 'For next year.', null);
+    keepDraft(ENVELOPE, 'A weekend away.', null);
+    useCard.setState({ phase: 'welcome', boards: [], prizes: [] });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(patchBoard).not.toHaveBeenCalled();
+    expect(await sendDraft(LINE)).toBe(true);
+    expect(await sendDraft(ENVELOPE)).toBe(true);
+  });
+
+  it('a phone that lost its sign-in keeps the words, and sends them once it is back', async () => {
+    vi.mocked(leftCodes).mockReturnValue(null);
+    keepDraft(LINE, 'For next year.', null);
+    useCard.setState({ phase: 'welcome', boards: [], prizes: [] });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(patchBoard).not.toHaveBeenCalled();
+    await fetchCards({ phase: 'ready', boards: [board()] });
+    expect(line()).toBe('For next year.');
+  });
+});

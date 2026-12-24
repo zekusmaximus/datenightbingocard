@@ -4,6 +4,7 @@
 // exists; until then there is only a quiet way to write it from this phone too, so
 // nobody is ever looking at a blank that reads as something owed.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { isIos } from '@/lib/device';
 import { useMyPersona } from '@/stores/card';
 import { otherPersona, personaName, type Board, type Persona, type Square } from '@/types';
 import { LINE_MAX, cleanText, nearlyFull, singleLine } from './IdeaWords';
@@ -69,7 +70,8 @@ function LineField({ label, value, placeholder, autoFocus = false, onType, onLea
   }, [draft]);
 
   useEffect(() => {
-    if (autoFocus) box.current?.focus({ preventScroll: true });
+    // An iPhone may move: that is how it brings the field above its keyboard.
+    if (autoFocus) box.current?.focus({ preventScroll: !isIos() });
   }, [autoFocus]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {

@@ -7,13 +7,14 @@
 //   done       the title under a blot of dauber ink
 //   done+photo the photo seen through the blot
 //   free space halftone ground, a blot and the year: the night the card was opened
-import { memo } from 'react';
+import { memo, type CSSProperties } from 'react';
 import { Blot, PhotoBlot } from '@/components/ink/Blot';
 import { Foil } from '@/components/ink/Foil';
 import { callNumber } from '@/lib/callNumbers';
 import { yearDigits } from '@/lib/cardCopy';
 import { isSealedByMe, isSealedFor } from '@/lib/cards';
 import { formatDay } from '@/lib/dates';
+import { longestWord } from '@/lib/longestWord';
 import { cn } from '@/lib/utils';
 import type { Persona, Square } from '@/types';
 
@@ -102,7 +103,11 @@ function TileImpl(props: TileProps) {
         <>
           <span aria-hidden="true" className="absolute inset-[8px] rounded-full border-2 border-dotted border-hall opacity-55" />
           {beingWritten && authorName ? (
-            <span aria-hidden="true" className="tile-writing relative animate-fade-in">
+            <span
+              aria-hidden="true"
+              className="tile-writing relative animate-fade-in"
+              style={{ '--longest-word': longestWord(`${authorName} is writing`) } as CSSProperties}
+            >
               {authorName} is writing
             </span>
           ) : (
@@ -116,7 +121,11 @@ function TileImpl(props: TileProps) {
       )}
 
       {!blank && !sealed && !square.is_free && (
-        <span aria-hidden="true" className={cn('tile-title relative z-[1] text-ink', long && 'tile-title-long')}>
+        <span
+          aria-hidden="true"
+          className={cn('tile-title relative z-[1] text-ink', long && 'tile-title-long')}
+          style={{ '--longest-word': longestWord(title) } as CSSProperties}
+        >
           {title}
         </span>
       )}

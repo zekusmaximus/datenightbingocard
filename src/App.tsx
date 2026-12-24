@@ -1,10 +1,11 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { Component, Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AsideNotices } from '@/components/AsideNotices';
 import { InstallCoach } from '@/components/InstallCoach';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { WhoIsHolding } from '@/components/WhoIsHolding';
 import { Effects } from '@/components/fx/Effects';
+import { startDrafts } from '@/components/give/drafts';
 import { Ball } from '@/components/ink/Ball';
 import { InkDefs } from '@/components/ink/Blot';
 import { Toaster } from '@/components/ui/sonner';
@@ -55,6 +56,27 @@ function Splash({ message = 'Finding your card' }: { message?: string }) {
   );
 }
 
+const CHECK_SIGNAL = 'Check your signal and try again.';
+
+/** Full screen and hall blue, for when there is no card to show. */
+function CantReach({ body, onTry, trying, back = false }: { body: string; onTry: () => void; trying: boolean; back?: boolean }) {
+  return (
+    <div className="on-blue flex min-h-dvh flex-col items-center justify-center gap-5 p-8 text-center" role="alert">
+      <h1 className="t-title">Can’t reach the card</h1>
+      <p className="t-body max-w-[30ch]">{body}</p>
+      <button type="button" className="btn btn-paper" disabled={trying} onClick={onTry}>
+        {trying ? 'Trying' : 'Try again'}
+      </button>
+      {back && (
+        <Link to="/" className="btn btn-plain">
+          Back
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** The card itself could not be loaded, and this phone has no copy of it. */
 function LoadError() {
   const message = useCard((s) => s.errorMessage);
   const [trying, setTrying] = useState(false);
@@ -65,15 +87,68 @@ function LoadError() {
       .start()
       .finally(() => setTrying(false));
   };
-  return (
-    <div className="on-blue flex min-h-dvh flex-col items-center justify-center gap-5 p-8 text-center">
-      <h1 className="t-title">Can't reach the card</h1>
-      <p className="t-body max-w-[30ch]">{message ?? 'Check your connection, then try again.'}</p>
-      <button type="button" className="btn btn-paper" disabled={trying} onClick={tryAgain}>
-        {trying ? 'Trying' : 'Try again'}
-      </button>
-    </div>
-  );
+  // The heading has said the first half of it already.
+  const body = !message || message.endsWith(CHECK_SIGNAL) ? CHECK_SIGNAL : message;
+  return <CantReach body={body} onTry={tryAgain} trying={trying} />;
+}
+
+/** A connection can look fine and pass nothing. After this long the button can be pressed again. */
+const FETCH_LIMIT_MS = 15_000;
+
+/**
+ * The page and every file it has asked for so far, once more. Safari takes a file whose
+ * download was cut off for broken, across reloads too, until it has been fetched anew.
+ */
+async function fetchAgain(): Promise<void> {
+  const files = [...document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"], link[rel="preload"], link[rel="stylesheet"]')];
+  const answers = [fetch('/', { cache: 'no-store' }), ...files.map(({ href }) => fetch(href))];
+  // To the last byte: an answer that breaks off halfway is what may have happened before.
+  await Promise.all(answers.map(async (answer) => (await answer).blob()));
+}
+
+/** A screen whose code could not be fetched, or that broke while it was being drawn. */
+function ScreenError() {
+  const { pathname } = useLocation();
+  const [trying, setTrying] = useState(false);
+
+  // Only loading the page again helps. Not before everything can be had: without a signal
+  // the page that is left would be gone too, with nothing to press.
+  const tryAgain = useCallback(async () => {
+    setTrying(true);
+    try {
+      await Promise.race([fetchAgain(), new Promise((_, giveUp) => setTimeout(giveUp, FETCH_LIMIT_MS))]);
+      window.location.reload();
+    } catch {
+      setTrying(false);
+    }
+  }, []);
+
+  // Out of signal when it happened: once it is back, that was probably all.
+  useEffect(() => {
+    if (navigator.onLine) return;
+    const online = () => void tryAgain();
+    window.addEventListener('online', online, { once: true });
+    return () => window.removeEventListener('online', online);
+  }, [tryAgain]);
+
+  return <CantReach body={`This page didn’t open. ${CHECK_SIGNAL}`} onTry={() => void tryAgain()} trying={trying} back={pathname !== '/'} />;
+}
+
+/** Catches a screen that cannot be shown. Another address is another screen, and gets its own chance. */
+class ScreenBoundary extends Component<{ at: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidUpdate(before: { at: string }) {
+    if (this.state.failed && before.at !== this.props.at) this.setState({ failed: false });
+  }
+
+  render() {
+    return this.state.failed ? <ScreenError /> : this.props.children;
+  }
 }
 
 function ConfigMissing() {
@@ -139,24 +214,8 @@ function OldIdeaLink() {
   return <Navigate to={square.board_id === active?.id ? `/?sq=${square.id}` : `/kept/${square.board_id}?sq=${square.id}`} replace />;
 }
 
-function Gate() {
+function Screens() {
   const phase = useCard((s) => s.phase);
-
-  useEffect(() => {
-    void useCard.getState().start();
-    // An invitation opened in a tab where the app is already running changes the address
-    // and nothing else: no page loads, so nobody would read it.
-    const onHashChange = () => {
-      takeInvitationFromAddress();
-      if (pendingInvitation()) void useCard.getState().start();
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
-
-  useEffect(() => {
-    if (phase === 'ready') startLiveUpdates();
-  }, [phase]);
 
   if (phase === 'starting') return <Splash />;
   if (phase === 'error') return <LoadError />;
@@ -192,6 +251,36 @@ function Gate() {
       <AsideNotices />
       <Effects />
     </>
+  );
+}
+
+function Gate() {
+  const phase = useCard((s) => s.phase);
+  const { pathname } = useLocation();
+
+  // Before the first cards arrive: that they have is what sends the words still waiting.
+  useEffect(() => startDrafts(), []);
+
+  useEffect(() => {
+    void useCard.getState().start();
+    // An invitation opened in a tab where the app is already running changes the address
+    // and nothing else: no page loads, so nobody would read it.
+    const onHashChange = () => {
+      takeInvitationFromAddress();
+      if (pendingInvitation()) void useCard.getState().start();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (phase === 'ready') startLiveUpdates();
+  }, [phase]);
+
+  return (
+    <ScreenBoundary at={pathname}>
+      <Screens />
+    </ScreenBoundary>
   );
 }
 

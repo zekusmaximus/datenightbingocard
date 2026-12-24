@@ -47,12 +47,16 @@ interface CardStageProps {
   /** Laid out (so it can be measured) but not shown until the flood covers the screen. */
   visible: boolean;
   print: PrintState;
+  /** The other 24 squares step back: the middle one is all that matters. */
+  hushed: boolean;
   reduced: boolean;
   /** Where the middle square is on the screen, whenever that changes. */
   onCentre: (centre: Centre) => void;
   /** What the show puts on the middle square; null leaves the sheet's own square showing. */
   centre: ReactNode;
-  /** Captions under the card. */
+  /** "Tap to go on." comes up under the words, and needs its room. */
+  goes: boolean;
+  /** What the show says under the card, if anything. */
   children: ReactNode;
 }
 
@@ -63,7 +67,7 @@ interface Box {
   height: number;
 }
 
-export function CardStage({ board, squares, visible, print, reduced, onCentre, centre, children }: CardStageProps) {
+export function CardStage({ board, squares, visible, print, hushed, reduced, onCentre, centre, goes, children }: CardStageProps) {
   const boards = useCard((s) => s.boards);
   const persona = useMyPersona(board.id);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -107,14 +111,16 @@ export function CardStage({ board, squares, visible, print, reduced, onCentre, c
     };
   }, []);
 
-  const covers = !reduced && print !== 'printed';
+  // How much of the frame's blue lies over the other squares.
+  const veil = hushed ? 0.62 : print === 'blank' && !reduced ? 1 : 0;
 
   return (
     <div className="on-blue absolute inset-0 isolate overflow-hidden" style={{ visibility: visible ? 'visible' : 'hidden' }}>
       {/* The masthead sits one row lower than on the card screen, under "Skip". */}
       <div className="app-column relative flex h-full flex-col" style={{ paddingTop: 'calc(var(--safe-top) + 2.75rem)' }}>
-        <header className="flex items-end justify-between gap-3 px-4 pb-1.5 pt-3 text-white" aria-hidden="true">
-          <p className="t-names min-w-0 truncate">{coupleNames(board)}</p>
+        <header className="flex items-end justify-between gap-3 px-4 pb-1.5 pt-3 text-white" data-carried="names" aria-hidden="true">
+          {/* The padding keeps the tails of the letters, which `truncate` would cut off. */}
+          <p className="t-names -mb-[0.25em] min-w-0 truncate pb-[0.25em]">{coupleNames(board)}</p>
           <p className="t-small-label flex-none opacity-90">{cardSerial(cardNumber(boards, board), board.year)}</p>
         </header>
 
@@ -149,15 +155,13 @@ export function CardStage({ board, squares, visible, print, reduced, onCentre, c
                         </Foil>
                       </div>
                     )}
-                    {covers && (
-                      <span
-                        className="absolute -inset-px bg-hall"
-                        style={{
-                          opacity: print === 'blank' ? 1 : 0,
-                          transition: `opacity ${SQUARE_FADE_MS}ms ease ${WAVE_START_MS + RANKS[position] * WAVE_STEP_MS}ms`,
-                        }}
-                      />
-                    )}
+                    <span
+                      className="absolute -inset-px bg-hall"
+                      style={{
+                        opacity: veil,
+                        transition: print === 'printing' ? `opacity ${SQUARE_FADE_MS}ms ease ${WAVE_START_MS + RANKS[position] * WAVE_STEP_MS}ms` : 'opacity 300ms ease',
+                      }}
+                    />
                   </div>
                 );
               })}
@@ -165,7 +169,9 @@ export function CardStage({ board, squares, visible, print, reduced, onCentre, c
           )}
         </div>
 
-        <div className={cn('min-h-0 flex-1 px-4 pt-5 text-white')}>{children}</div>
+        <div className="relative min-h-0 flex-1">
+          {children && <div className={cn('op-words op-in-fade', goes && 'op-words-go')}>{children}</div>}
+        </div>
       </div>
     </div>
   );

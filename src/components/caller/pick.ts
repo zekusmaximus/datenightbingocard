@@ -9,12 +9,14 @@ export type Random = () => number;
 
 export const MAX_LABELS = 6;
 
-function normal(label: string): string {
-  return label.trim().toLowerCase();
+/** What a label counts as, however it was typed. The deck once wrote "cosy": a card can hold both. */
+export function plainLabel(label: string): string {
+  const plain = label.trim().toLowerCase();
+  return plain === 'cosy' ? 'cozy' : plain;
 }
 
 function labelsOf(square: Square): string[] {
-  return [...new Set(square.tags.map(normal).filter((t) => t !== ''))];
+  return [...new Set(square.tags.map(plainLabel).filter((t) => t !== ''))];
 }
 
 /** The most daubed squares on any one line through a position. */
@@ -123,7 +125,7 @@ export function callOne(
   // With one idea left there is nothing else to call: it may come back.
   const anything = fresh(open).length > 0 ? fresh(open) : open;
 
-  const wanted = label ? normal(label) : '';
+  const wanted = label ? plainLabel(label) : '';
   if (wanted === '') return { kind: 'called', square: weighted(anything, done, random), offLabel: null };
 
   const carrying = labelled(open, persona).filter((s) => labelsOf(s).includes(wanted));

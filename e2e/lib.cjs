@@ -1,9 +1,10 @@
 // Shared helpers for browser runs against the local Supabase stack.
 const playwright = require('playwright');
 const { chromium, devices } = playwright;
-const { spawn } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { promisify } = require('node:util');
 
 const ROOT = path.resolve(__dirname, '..');
 const STATE = path.join(__dirname, '.state');
@@ -18,6 +19,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ENGINE = (process.argv.find((a) => a.startsWith('--browser=')) ?? '--browser=chromium').slice('--browser='.length);
 if (!['chromium', 'webkit'].includes(ENGINE)) throw new Error(`--browser is chromium or webkit, not ${ENGINE}`);
 const launch = () => playwright[ENGINE].launch();
+
+const DB_URL = process.env.DB_URL || 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+
+/**
+ * Takes a couple whose check is over off the local database again, with every card its two
+ * phones are on. Reading the squares means looking at every row there is, so thousands of
+ * old couples slow each later run down. The replication role is needed because kept cards
+ * refuse to be deleted; it switches the cascades off as well, hence table by table. Without
+ * psql they simply stay.
+ */
+async function clearAway({ jeff, ashley }) {
+  const users = [jeff, ashley].map((who) => who?.session?.user?.id).filter((id) => /^[0-9a-f-]{36}$/.test(id ?? ''));
+  if (users.length === 0) return;
+  const tables = ['photos', 'prizes', 'squares', 'board_members'].map((table) => `delete from public.${table} where board_id in (select id from over_with);`);
+  const sql = `set local session_replication_role = replica;
+    create temp table over_with on commit drop as select distinct board_id as id from public.board_members where user_id in ('${users.join("','")}');
+    ${tables.join('\n')}
+    delete from public.boards where id in (select id from over_with);`;
+  await promisify(execFile)('psql', [DB_URL, '-q', '-1', '-v', 'ON_ERROR_STOP=1', '-c', sql]).catch(() => {});
+}
 
 function readSeed() {
   return JSON.parse(fs.readFileSync(path.join(STATE, 'seed.json'), 'utf8'));
@@ -73,4 +94,4 @@ async function settle(page, ms = 600) {
   await sleep(ms);
 }
 
-module.exports = { chromium, launch, ENGINE, devices, serve, phone, readSeed, settle, sleep, ROOT, STATE, PHONE };
+module.exports = { chromium, launch, ENGINE, devices, serve, phone, readSeed, settle, sleep, clearAway, ROOT, STATE, PHONE };

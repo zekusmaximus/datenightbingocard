@@ -86,7 +86,7 @@ export function calendarFile({ uid, day, title, description, stamp }: CalendarEn
     `DTEND;VALUE=DATE:${compactDay(addDays(day, 1))}`,
     `SUMMARY:${escapeText(summary)}`,
     ...(details ? [`DESCRIPTION:${escapeText(details)}`] : []),
-    // A day pencilled in does not block the calendar out as busy.
+    // A day penciled in does not block the calendar out as busy.
     'TRANSP:TRANSPARENT',
     'END:VEVENT',
     'END:VCALENDAR',

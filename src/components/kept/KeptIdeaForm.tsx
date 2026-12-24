@@ -20,12 +20,16 @@ export function KeptIdeaForm({ square, persona, autoFocus = false }: KeptIdeaFor
 
   const patch = useCallback(
     (fields: SquarePatch) => {
-      useCard
-        .getState()
-        .patchSquare(square.id, fields)
-        .catch((error: unknown) => notify.error(error));
+      const { patchSquare, refresh } = useCard.getState();
+      patchSquare(square.id, fields).catch(async (error: unknown) => {
+        // The next card may have been given while this was being written: from then on this
+        // one is kept, and the phone is on its way to the new one. No complaints there.
+        await refresh({ quiet: true });
+        const kept = useCard.getState().boards.some((b) => b.id === square.board_id && b.archived_at !== null);
+        if (!kept) notify.error(error);
+      });
     },
-    [square.id],
+    [square.id, square.board_id],
   );
 
   const title = useSavedText(square.title, (value) => {

@@ -112,7 +112,7 @@ export function BingoGrid({ board, squares, onOpen, quiet = false }: BingoGridPr
   }, [squares, board.id]);
 
   return (
-    <div className="w-full">
+    <div className="w-full" data-carried="sheet">
       <div className="grid grid-cols-5 px-3" aria-hidden="true">
         {BINGO_LETTERS.map((letter) => (
           <div key={letter} className="bingo-letter">

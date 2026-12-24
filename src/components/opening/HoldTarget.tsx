@@ -15,8 +15,10 @@ interface HoldTargetProps {
   disabled: boolean;
   /** One press is enough: no hold. */
   instant: boolean;
-  /** The first touch of any kind. */
-  onTouch: () => void;
+  /** Somebody is pressing. */
+  onPress: () => void;
+  /** Nobody is pressing any more, and the ring was not full yet. */
+  onLetGo: () => void;
   onComplete: () => void;
 }
 
@@ -24,7 +26,7 @@ const MIN_HIT = 132;
 // A stalled frame (the phone dimmed, the tab was hidden) must not jump the ring forward.
 const LONGEST_FRAME_MS = 64;
 
-export function HoldTarget({ ring, disabled, instant, onTouch, onComplete }: HoldTargetProps) {
+export function HoldTarget({ ring, disabled, instant, onPress, onLetGo, onComplete }: HoldTargetProps) {
   const fillRef = useRef<HTMLSpanElement>(null);
   const fingers = useRef(new Set<number>());
   const fill = useRef(0);
@@ -67,9 +69,8 @@ export function HoldTarget({ ring, disabled, instant, onTouch, onComplete }: Hol
   };
 
   const press = (pointerId: number, target: HTMLButtonElement) => {
-    if (disabled || done.current) return;
-    onTouch();
-    if (instant) return;
+    if (disabled || done.current || instant) return;
+    onPress();
     fingers.current.add(pointerId);
     try {
       // Keeps the hold alive when a thumb slides off the square.
@@ -84,7 +85,8 @@ export function HoldTarget({ ring, disabled, instant, onTouch, onComplete }: Hol
   };
 
   const release = (pointerId: number) => {
-    fingers.current.delete(pointerId);
+    // A finger that has lifted is reported twice when it was captured: only the first counts.
+    if (fingers.current.delete(pointerId) && fingers.current.size === 0) onLetGo();
   };
 
   const hit = Math.max(MIN_HIT, Math.ceil(ring) + 16);

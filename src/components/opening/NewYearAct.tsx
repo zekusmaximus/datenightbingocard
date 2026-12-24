@@ -50,17 +50,25 @@ type Phase =
 
 const NIGHT_MS = 450;
 const BREATH_MS = 250;
-const FALL_MS = 900;
+/** The same as .op-falling in opening.css. */
+const FALL_MS = 1200;
 const FLOOD_MS = 700;
 /** The year is held this long before a tap can move on. */
 const YEAR_HOLD_MS = 1200;
 const SHRINK_MS = 700;
 const BALL_SIZE = 96;
-/** "One thumb works too." appears after this long without a touch. */
-const IDLE_MS = 6000;
+// How the middle square is daubed. The words change only while nobody is pressing.
+const HOW = 'Press and hold it. One thumb each, if you like.';
+/** After a while without a touch. */
+const HOW_ALONE = 'Press and hold it. One thumb works too.';
+const ALONE_MS = 6000;
+/** Soon after somebody let go before the ring was full. */
+const HOW_LONGER = 'Keep holding until it fills.';
+const LONGER_MS = 800;
 // Ticks on the way down, closer together as the ball picks up speed.
-const TICKS_MS = [0, 300, 520, 690, 810];
-// Pink fireworks cannot be seen on a pink flood, so a few white bursts are thrown over it.
+const TICKS_MS = [0, 400, 690, 920, 1080];
+// Everything thrown over the flood is white: pink ink cannot be seen on it, and eats
+// into the numerals.
 const SPARKS: ReadonlyArray<{ at: number; x: number; y: number }> = [
   { at: 380, x: 0.22, y: 0.2 },
   { at: 720, x: 0.78, y: 0.14 },
@@ -73,6 +81,8 @@ interface NewYearActProps {
   board: Board;
   squares: readonly Square[];
   cast: Cast;
+  /** "The middle square is tonight." */
+  middleLine: string;
   envelopeLine: string | null;
   beat: NewYearBeat;
   reduced: boolean;
@@ -88,19 +98,21 @@ interface NewYearActProps {
 
 const isOneOf = (phase: Phase, ...phases: Phase[]) => phases.includes(phase);
 
-export function NewYearAct({ board, squares, cast, envelopeLine, beat, reduced, onCovered, onGround, onSettled, onSay, onDaub, onFail }: NewYearActProps) {
+export function NewYearAct({ board, squares, cast, middleLine, envelopeLine, beat, reduced, onCovered, onGround, onSettled, onSay, onDaub, onFail }: NewYearActProps) {
   const [phase, setPhase] = useState<Phase>('night');
   const [centre, setCentre] = useState<Centre | null>(null);
   const [greeting, setGreeting] = useState('');
   // Whether the line under the year has changed while on screen (midnight passed).
   const [turned, setTurned] = useState(false);
-  const [idle, setIdle] = useState(false);
-  const touched = useRef(false);
+  const [how, setHow] = useState(HOW);
+  const hint = useRef<ReturnType<typeof setTimeout>>();
   const afterDaub = useRef<ReturnType<typeof setTimeout>>();
   const viewport = useViewport();
   const entered = useEntered();
 
   const free = squares.find((s) => s.is_free) ?? null;
+  /** The middle square is waiting for their thumbs. */
+  const asking = phase === 'prompt' && free !== null;
   const digits = yearDigits(board.year);
   // Until the card has been measured (or if it has no middle square to find), the middle of the screen.
   const point = centre ?? { x: viewport.width / 2, y: viewport.height * 0.4, size: 72 };
@@ -125,8 +137,7 @@ export function NewYearAct({ board, squares, cast, envelopeLine, beat, reduced, 
         setGreeting(line);
         setPhase('flood');
         play('midnight');
-        fx.burst({ x: at.x, y: at.y }, { count: 30, power: 1.6 });
-        fx.fireworks({ durationMs: 3500 });
+        fx.burst({ x: at.x, y: at.y }, { count: 30, color: '#FFFFFF', power: 1.6 });
         live.current.say(`${board.year}. ${line}`);
       });
       for (const spark of SPARKS) {
@@ -145,7 +156,7 @@ export function NewYearAct({ board, squares, cast, envelopeLine, beat, reduced, 
       run.at(Math.max(landed + 240, reduced ? 0 : PRINT_MS), () => {
         setPhase('prompt');
         if (live.current.free) {
-          live.current.say(reduced ? 'The middle square is tonight. Daub it.' : 'The middle square is tonight. Press and hold it. One thumb each, if you like.');
+          live.current.say(`${middleLine} ${reduced ? 'Daub it.' : HOW}`);
         } else {
           // A card with no free space has nothing to hold: it is simply theirs now.
           live.current.daub();
@@ -184,12 +195,10 @@ export function NewYearAct({ board, squares, cast, envelopeLine, beat, reduced, 
   }, [phase, board.year, cast.recipient]);
 
   useEffect(() => {
-    if (phase !== 'prompt' || !free || reduced) return;
-    const timer = setTimeout(() => {
-      if (!touched.current) setIdle(true);
-    }, IDLE_MS);
-    return () => clearTimeout(timer);
-  }, [phase, free, reduced]);
+    if (!asking || reduced) return;
+    hint.current = setTimeout(() => setHow(HOW_ALONE), ALONE_MS);
+    return () => clearTimeout(hint.current);
+  }, [asking, reduced]);
 
   useEffect(() => () => clearTimeout(afterDaub.current), []);
 
@@ -217,7 +226,8 @@ export function NewYearAct({ board, squares, cast, envelopeLine, beat, reduced, 
 
   const reach = floodReach(point.x, point.y, viewport.width, viewport.height);
   const circle = (radius: number) => `circle(${radius}px at ${point.x.toFixed(1)}px ${point.y.toFixed(1)}px)`;
-  const clip = flooded ? circle(reach) : phase === 'print' || phase === 'rest' ? circle(ballOnSquare / 2) : circle(0);
+  // The flood swells out of the ball that fell, and draws back into the one on the square.
+  const clip = circle(flooded ? reach : (nightShown ? BALL_SIZE : ballOnSquare) / 2);
 
   return (
     <div className="absolute inset-0">
@@ -226,6 +236,7 @@ export function NewYearAct({ board, squares, cast, envelopeLine, beat, reduced, 
         squares={squares}
         visible={cardShown}
         print={print}
+        hushed={asking}
         reduced={reduced}
         onCentre={setCentre}
         centre={
@@ -244,51 +255,63 @@ export function NewYearAct({ board, squares, cast, envelopeLine, beat, reduced, 
                 ring={Math.round(point.size * 1.5)}
                 disabled={phase !== 'prompt'}
                 instant={reduced}
-                onTouch={() => {
-                  touched.current = true;
+                onPress={() => clearTimeout(hint.current)}
+                onLetGo={() => {
+                  hint.current = setTimeout(() => {
+                    setHow(HOW_LONGER);
+                    onSay(HOW_LONGER);
+                  }, LONGER_MS);
                 }}
                 onComplete={land}
               />
             </div>
           ) : null
         }
+        goes={daubed || !free}
       >
-        {phase === 'prompt' && free && (
-          <div className="op-in-fade" aria-hidden="true">
-            <p className="t-title" style={{ fontSize: 'min(2rem, 8.2vw)' }}>
-              The middle square is tonight.
-            </p>
-            {!reduced && <p className="mt-2 text-[1.375rem] leading-[1.32]">Press and hold it. One thumb each, if you like.</p>}
-            {idle && <p className="op-in-fade t-caption mt-3 italic opacity-90">One thumb works too.</p>}
-          </div>
-        )}
-        {phase === 'prompt' && free && reduced && (
-          <button
-            type="button"
-            className="btn btn-paper op-in-fade mt-4"
-            onClick={(event) => {
-              event.stopPropagation();
-              land();
-            }}
-          >
-            Daub it
-          </button>
-        )}
-        {phase === 'prompt' && !free && (
-          <p className="t-title op-in-fade" aria-hidden="true">
-            Your {board.year} card.
-          </p>
-        )}
-        {phase === 'daubed' && (
-          <p className="t-title op-in-rise" aria-hidden="true">
-            That's the first one.
-          </p>
-        )}
-        {phase === 'envelope' && envelopeLine && (
-          <div className="op-in-far flex items-center gap-4" aria-hidden="true">
-            <Envelope className="w-[6.5rem] flex-none" />
-            <p className="min-w-0 text-[1.375rem] italic leading-[1.3]">{envelopeLine}</p>
-          </div>
+        {(phase === 'prompt' || daubed) && (
+          <>
+            {asking && (
+              <div aria-hidden="true">
+                <p className="t-title" style={{ fontSize: 'min(2rem, 7.7vw)' }}>
+                  {middleLine}
+                </p>
+                {!reduced && (
+                  <p key={how} className="op-in-fade mt-2 text-[1.375rem] leading-[1.32]">
+                    {how}
+                  </p>
+                )}
+              </div>
+            )}
+            {asking && reduced && (
+              <button
+                type="button"
+                className="btn btn-paper mt-4"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  land();
+                }}
+              >
+                Daub it
+              </button>
+            )}
+            {phase === 'prompt' && !free && (
+              <p className="t-title" aria-hidden="true">
+                Your {board.year} card.
+              </p>
+            )}
+            {phase === 'daubed' && (
+              <p className="t-title op-in-rise" aria-hidden="true">
+                That’s the first one.
+              </p>
+            )}
+            {phase === 'envelope' && envelopeLine && (
+              <div className="op-in-far flex items-center gap-4" aria-hidden="true">
+                <Envelope className="w-[min(6.5rem,25vw)] flex-none" />
+                <p className="min-w-0 text-[1.375rem] italic leading-[1.2] [text-wrap:balance]">{envelopeLine}</p>
+              </div>
+            )}
+          </>
         )}
       </CardStage>
 
@@ -300,14 +323,16 @@ export function NewYearAct({ board, squares, cast, envelopeLine, beat, reduced, 
         />
       )}
 
-      {phase === 'fall' && (
+      {/* It stays until the pink has covered it, so that no frame goes without either. */}
+      {isOneOf(phase, 'fall', 'flood') && (
         <div
           aria-hidden="true"
           className={cn('absolute z-20', reduced ? 'op-in-fade' : 'op-falling')}
           style={{
             left: point.x - BALL_SIZE / 2,
             top: point.y - BALL_SIZE / 2,
-            ['--op-drop' as string]: `${-(point.y + BALL_SIZE)}px`,
+            // From just above the top of the screen.
+            ['--op-drop' as string]: `${-(point.y + BALL_SIZE / 2)}px`,
           }}
         >
           <Ball pink size={BALL_SIZE}>
@@ -342,7 +367,7 @@ export function NewYearAct({ board, squares, cast, envelopeLine, beat, reduced, 
               <p className="t-numeral op-in-settle" style={{ fontSize: 'min(45vw, 13rem)', animationDelay: '360ms' }}>
                 {board.year}
               </p>
-              <p key={greeting} className="t-greeting op-in-fade mt-5" style={{ animationDelay: turned ? '0ms' : '640ms' }}>
+              <p key={greeting} className="t-greeting op-in-fade mt-5 [text-wrap:balance]" style={{ animationDelay: turned ? '0ms' : '640ms' }}>
                 {greeting}
               </p>
             </div>

@@ -4,17 +4,24 @@
 //   which    the ideas that have not happened yet, each with a tick box, all ticked
 //   how      a gift for the other person, or made together
 //   make     the chosen ideas are dealt over the new card, around the free space
+//
+// Somebody may have been quicker. Then this says so, unless that card is a surprise.
 import { useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Page } from '@/components/Page';
 import { TickMark } from '@/components/give/TickMark';
 import { WhosePhone } from '@/components/give/WhosePhone';
 import { MAX_CARRIED, dealCarry } from '@/components/give/deal';
+import { BringItOver } from '@/components/kept/BringItOver';
+import { nextCard } from '@/components/kept/kept';
+import { isNextCardSeason } from '@/components/settings/more';
 import { DataError } from '@/data/errors';
 import { numberWord } from '@/lib/cardCopy';
 import { nextBoard, openIdeas } from '@/lib/cards';
+import { now } from '@/lib/clock';
 import { notify } from '@/lib/notify';
 import { useActiveBoard, useBoard, useCard, useMyPersona, useSquares } from '@/stores/card';
+import { usePrefs } from '@/stores/prefs';
 import { otherPersona, personaName, type Board, type CarryItem, type Persona, type Square } from '@/types';
 import '@/components/give/give.css';
 
@@ -194,7 +201,7 @@ function DealForm({ source, persona, making, onMake }: DealFormProps) {
               checked={!asGift}
               fresh={howChosen}
               onChoose={() => chooseHow(false)}
-              title="We're making it together"
+              title="We’re making it together"
               line="It is on both phones straight away."
             />
           </div>
@@ -214,29 +221,38 @@ export default function DealScreen() {
   const boards = useCard((s) => s.boards);
   const persona = useMyPersona(sourceId);
   const [making, setMaking] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
 
-  if (!source) return <Navigate to="/" replace />;
+  // (While it is being made here, the new card turning up is no news.)
+  const next = source && !making ? nextCard(source, nextBoard(boards, source), persona) : 'none';
+  const [hushed] = useState(next === 'hushed');
+
+  // No menu leads here once a surprise has been started. Started while this page is open,
+  // it changes nothing on it: a page that closes by itself would tell.
+  if (!source || hushed) return <Navigate to="/" replace />;
 
   const title = `Make the ${source.year + 1} card`;
+  // A page opened again after the new card came: this phone is about that one by now.
+  const isNew = !making && !isNextCardSeason(source.year, now());
 
-  if (refusal) {
+  if (next === 'elsewhere') {
     return (
-      <Page title={title} backTo="/" className="give-paper">
-        <p className="t-body" role="alert">
-          {refusal}
-        </p>
-        <Link to="/" className="btn btn-printed mt-5">
-          Back to the card
-        </Link>
+      <Page title={title} backTo="/" bare>
+        <BringItOver board={source} onDone={() => navigate('/', { replace: true })} />
       </Page>
     );
   }
-
-  // Next year's card already exists, or someone has started it where this phone cannot
-  // see (it may be a surprise). Either way there is nothing to make, and nothing to say.
-  if (!making && (source.next_started_at !== null || nextBoard(boards, source) !== null)) {
-    return <Navigate to="/" replace />;
+  if (next === 'here' || isNew) {
+    const year = isNew ? source.year : source.year + 1;
+    return (
+      <Page title={`Make the ${year} card`} backTo="/" className="give-paper">
+        <p className="t-body" role="status">
+          The {year} card is already here.
+        </p>
+        <Link to="/" replace className="btn btn-printed mt-5">
+          Open it
+        </Link>
+      </Page>
+    );
   }
 
   if (!persona) {
@@ -249,14 +265,29 @@ export default function DealScreen() {
 
   const make = async (carry: CarryItem[], asGift: boolean) => {
     setMaking(true);
+    const { startNextYear, refresh } = useCard.getState();
     try {
-      await useCard.getState().startNextYear(source.id, carry, asGift);
-      navigate('/', { replace: true });
+      const id = await startNextYear(source.id, carry, asGift);
+      const { boards: cards, userId } = useCard.getState();
+      if (cards.find((b) => b.id === id)?.created_by === userId) {
+        navigate('/', { replace: true });
+        return;
+      }
+      // The other person had just made it, or given it: here it is a card that has
+      // arrived, with its opening still to come.
+      usePrefs.getState().forgetOpening(id);
     } catch (error) {
-      if (error instanceof DataError && error.kind === 'being-prepared') setRefusal(error.message);
-      else notify.error(error);
-      setMaking(false);
+      if (error instanceof DataError && error.kind === 'being-prepared') {
+        // One of them is making it as a surprise, and the server says so. This phone looks
+        // again instead of repeating that: what it may know is on the card itself.
+        await refresh({ quiet: true });
+        const looked = useCard.getState().boards.find((b) => b.id === source.id);
+        if (looked && nextCard(looked, null, persona) !== 'elsewhere') {
+          notify.error(`Couldn't make the ${source.year + 1} card. Nothing was changed.`);
+        }
+      } else notify.error(error);
     }
+    setMaking(false);
   };
 
   return <DealForm source={source} persona={persona} making={making} onMake={(carry, asGift) => void make(carry, asGift)} />;

@@ -1,24 +1,23 @@
 // One date that happened, as a full-screen scene on last year's paper: the month,
 // the title, the photo as a snapshot, and their words.
 //
-// A date with no photo is not a gap. Its title is set as large as it will go, with
-// last year's mark pressed once behind it.
+// A date with no photo (or with one that would not load) is not a gap. Its title is set
+// as large as it will go, with last year's mark pressed once behind it.
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Skin } from '@/lib/skin';
 import { cn } from '@/lib/utils';
 import type { DateScene } from './beats';
 import { fitBox, titleStep } from './geometry';
 import { Mark } from './Mark';
+import type { Picture } from './useShowAssets';
 
 interface DateSceneViewProps {
   scene: DateScene;
   skin: Skin;
   /** Which scene this is: snapshots lean one way, then the other. */
   index: number;
-  /** Signed link to the photo, once it is known. */
-  url: string | undefined;
-  /** The photo's real proportions, when the stored ones are missing (2026 photos have none). */
-  ratio: number | undefined;
+  /** The date's photo: undefined while it is on its way, null when there is none to show. */
+  picture: Picture | null | undefined;
   /** On its way out, under the next scene. */
   leaving?: boolean;
 }
@@ -30,9 +29,11 @@ const MAX_PHOTO_WIDTH = 360;
 
 const delay = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` });
 
-export function DateSceneView({ scene, skin, index, url, ratio, leaving = false }: DateSceneViewProps) {
+export function DateSceneView({ scene, skin, index, picture, leaving = false }: DateSceneViewProps) {
   const zoneRef = useRef<HTMLDivElement>(null);
   const [zone, setZone] = useState<{ width: number; height: number } | null>(null);
+  // A scene that came up without its photo stays as it is, even if the photo turns up now.
+  const [bare] = useState(picture === null);
 
   // The snapshot takes whatever room the words leave it.
   useLayoutEffect(() => {
@@ -55,7 +56,7 @@ export function DateSceneView({ scene, skin, index, url, ratio, leaving = false 
     paddingBottom: 'calc(var(--safe-bottom) + 4.25rem)',
   };
 
-  if (!scene.photo) {
+  if (!scene.photo || bare || picture === null) {
     return (
       <div className={cn('absolute inset-0 flex flex-col justify-center px-7', leaving && 'op-out-fade')} style={padding}>
         <div className="relative pb-[5dvh]">
@@ -82,7 +83,8 @@ export function DateSceneView({ scene, skin, index, url, ratio, leaving = false 
     );
   }
 
-  const known = scene.photo.width && scene.photo.height ? scene.photo.width / scene.photo.height : ratio;
+  // Photos from the 2026 app were stored without their size.
+  const known = scene.photo.width && scene.photo.height ? scene.photo.width / scene.photo.height : picture?.ratio;
   // Leave a little air: a tilted print reaches past its own box.
   const box = zone ? fitBox(known ?? 4 / 3, Math.min(zone.width, MAX_PHOTO_WIDTH) - FRAME_X - 12, zone.height - FRAME_Y - 16) : null;
   const tilt = index % 2 === 0 ? 2 : -2;
@@ -105,8 +107,8 @@ export function DateSceneView({ scene, skin, index, url, ratio, leaving = false 
               ['--op-from-tilt' as string]: `${-3 * tilt}deg`,
             }}
           >
-            {url ? (
-              <img src={url} alt={`A photo from ${scene.title}`} crossOrigin="anonymous" decoding="async" draggable={false} />
+            {picture ? (
+              <img src={picture.src} alt={`A photo from ${scene.title}`} crossOrigin="anonymous" decoding="async" draggable={false} />
             ) : (
               <span className="block h-full w-full" style={{ background: 'var(--op-line)' }} />
             )}

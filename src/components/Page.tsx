@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { ClockStrip } from './ClockStrip';
 import { Glyph } from './Glyph';
 
 interface PageProps {
@@ -26,6 +27,7 @@ export function Page({ title, backTo = '/', backLabel = 'Back to the card', acti
   const navigate = useNavigate();
   return (
     <div className="on-blue flex min-h-dvh flex-col">
+      <ClockStrip />
       <div className="app-column flex min-h-dvh flex-col">
         <header className="safe-top flex-none">
           <div className="flex h-14 items-center gap-1 px-2">

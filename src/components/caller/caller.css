@@ -51,6 +51,15 @@
   }
 }
 
+/* What is under the cage: the call to come lies unseen behind "Tap the cage to skip". */
+.caller-under {
+  display: grid;
+}
+.caller-under > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
 .caller-roll {
   display: inline-block;
   animation: caller-roll 0.52s var(--ease-bloom) both;

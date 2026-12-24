@@ -11,7 +11,7 @@ import { useActiveBoard, useCard, useMyPersona } from '@/stores/card';
 import { usePrefs } from '@/stores/prefs';
 import { personaName, type Persona } from '@/types';
 
-const WHY = 'So the card knows who wrote what, and who a surprise is for.';
+const WHY = 'So the card knows who wrote what.';
 const PEOPLE: Persona[] = ['a', 'b'];
 
 export function WhoIsHolding() {

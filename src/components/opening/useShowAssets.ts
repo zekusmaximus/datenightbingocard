@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 const MAX_WAIT_MS = 4000;
+/** How often a photo that would not load is asked for again. */
+const RETRY_MS = 3000;
 
 // Every face a caption, a title or a numeral is set in. Asking for them by name
 // fetches the ones no text on screen has used yet.
@@ -18,13 +20,21 @@ const FACES = [
   '400 22px "Besley"',
 ];
 
+/** A photo that has arrived. */
+export interface Picture {
+  /** The signed link it came by. */
+  src: string;
+  /** Width over height. */
+  ratio: number;
+}
+
 export interface ShowAssets {
   /** The type has arrived, or waiting was given up: text can be set without it changing shape. */
   typeReady: boolean;
   /** Type and photos are in hand, or four seconds have passed. */
   ready: boolean;
-  /** Width over height of each photo that has arrived, by storage path. */
-  ratios: Record<string, number>;
+  /** The photos by storage path, as they arrive. Null for one that would not load. */
+  pictures: Record<string, Picture | null>;
 }
 
 /**
@@ -34,8 +44,8 @@ export interface ShowAssets {
 export function useShowAssets(paths: readonly string[], urls: Record<string, string>): ShowAssets {
   const [fonts, setFonts] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
-  const [settled, setSettled] = useState<ReadonlySet<string>>(new Set());
-  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const [pictures, setPictures] = useState<Record<string, Picture | null>>({});
+  const [round, setRound] = useState(0);
   // Held on to so the browser keeps the decoded pictures until the scenes ask for them.
   const images = useRef(new Map<string, HTMLImageElement>());
 
@@ -64,19 +74,25 @@ export function useShowAssets(paths: readonly string[], urls: Record<string, str
       // The same request the scene's <img> makes, so the picture is fetched once.
       image.crossOrigin = 'anonymous';
       image.decoding = 'async';
-      const settle = () => setSettled((prev) => new Set(prev).add(path));
-      image.onload = () => {
-        if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-          setRatios((prev) => ({ ...prev, [path]: image.naturalWidth / image.naturalHeight }));
-        }
-        settle();
+      const settle = (picture: Picture | null) => setPictures((prev) => (prev[path] === picture ? prev : { ...prev, [path]: picture }));
+      image.onload = () => settle({ src: url, ratio: image.naturalWidth / image.naturalHeight });
+      image.onerror = () => {
+        images.current.delete(path);
+        settle(null);
       };
-      image.onerror = settle;
       images.current.set(path, image);
       image.src = url;
     }
-  }, [wanted, urls]);
+  }, [wanted, urls, round]);
 
-  const photosIn = wanted === '' || wanted.split('\n').every((path) => settled.has(path));
-  return { typeReady: fonts || timedOut, ready: timedOut || (fonts && photosIn), ratios };
+  // The signal may come back before the date it belongs to comes up.
+  const missing = Object.values(pictures).includes(null);
+  useEffect(() => {
+    if (!missing) return;
+    const timer = setInterval(() => setRound((n) => n + 1), RETRY_MS);
+    return () => clearInterval(timer);
+  }, [missing]);
+
+  const photosIn = wanted === '' || wanted.split('\n').every((path) => path in pictures);
+  return { typeReady: fonts || timedOut, ready: timedOut || (fonts && photosIn), pictures };
 }

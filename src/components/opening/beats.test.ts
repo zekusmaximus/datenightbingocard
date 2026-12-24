@@ -108,8 +108,11 @@ const photos2026 = [
   photo('s10', 'garden-early', '2026-03-22T10:00:00Z', { width: null, height: null }),
 ];
 
+const evening = new Date(2026, 11, 31, 21);
+const morning = new Date(2027, 0, 1, 10, 30);
+
 function input(extra: Partial<ShowInput> = {}): ShowInput {
-  return { board: board(), previous: lastYear, previousSquares: card2026(), photos: photos2026, prizes: [prize()], ...extra };
+  return { board: board(), previous: lastYear, previousSquares: card2026(), photos: photos2026, prizes: [prize()], at: evening, ...extra };
 }
 
 const kinds = (extra: Partial<ShowInput> = {}) => buildScript(input(extra)).beats.map((b) => b.kind);
@@ -188,6 +191,14 @@ describe('the beats', () => {
     expect(script.quiet).toBe(true);
     expect(script.lines.afterCard).toBe('A quiet year on the card. This one starts tonight.');
     expect(script.scenes).toEqual([]);
+  });
+
+  it('says "tonight" in the evening and "today" before it', () => {
+    const quiet = Array.from({ length: 25 }, (_, p) => square(p));
+    expect(buildScript(input()).lines.middle).toBe('The middle square is tonight.');
+    expect(buildScript(input({ at: morning })).lines.middle).toBe('The middle square is today.');
+    expect(buildScript(input({ previousSquares: quiet, at: morning })).lines.afterCard).toBe('A quiet year on the card. This one starts today.');
+    expect(JSON.stringify([buildScript(input({ at: morning })), buildScript(input({ previousSquares: quiet, at: morning }))])).not.toMatch(/tonight/i);
   });
 
   it('has no pile when nothing is left over', () => {

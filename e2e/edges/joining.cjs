@@ -2,7 +2,7 @@
 module.exports = ({ check, expect, until, sleep, tile, sheet, ORIGIN, API }) => {
   check('an invitation survives a failed first try', 'given', async (t) => {
     const { page, context } = await t.stranger(`/#j=${t.sb.code2027}&p=a`, { before: (c) => c.route(`${API}/**`, (route) => route.abort('connectionfailed')) });
-    await page.getByRole('heading', { name: "Can't reach the card" }).waitFor({ timeout: 25000 });
+    await page.getByRole('heading', { name: 'Can’t reach the card' }).waitFor({ timeout: 25000 });
     expect(!page.url().includes(t.sb.code2027), 'the code is still in the address');
     await context.unroute(`${API}/**`);
     await page.getByRole('button', { name: 'Try again' }).click();

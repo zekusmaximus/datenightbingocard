@@ -1,0 +1,198 @@
+// An iPhone in the hand: a finger that is never quite still, a clock over the top of the
+// page, squares narrower than a long word, and a cage the eye can follow.
+module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing }) => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+  /** The height of the clock and the camera in the app from the Home Screen. */
+  const CLOCK = 59;
+  const underTheClock = (page) => page.evaluate((px) => document.documentElement.style.setProperty('--safe-top', `${px}px`), CLOCK);
+
+  /**
+   * A finger on something, half of the way down it, moved by the given steps. Says for each
+   * of them whether the page cancelled it: iOS drops the tap of a touch that was cancelled.
+   */
+  const finger = (locator, steps, down = 0.5) =>
+    locator.evaluate((el, [path, part]) => {
+      const box = el.getBoundingClientRect();
+      const [x, y] = [box.left + box.width / 2, box.top + box.height * part];
+      const target = document.elementFromPoint(x, y) ?? el;
+      const send = (type, [dx, dy]) => {
+        const touch = { identifier: 1, target, clientX: x + dx, clientY: y + dy, pageX: x + dx, pageY: y + dy };
+        const touches = type === 'touchend' ? [] : [touch];
+        // Not every engine lets a script make a real TouchEvent.
+        const event = new UIEvent(type, { bubbles: true, cancelable: true });
+        for (const [key, value] of Object.entries({ touches, targetTouches: touches, changedTouches: [touch] })) Object.defineProperty(event, key, { value });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      send('touchstart', [0, 0]);
+      const cancelled = path.map((step) => send('touchmove', step));
+      send('touchend', path[path.length - 1]);
+      return cancelled;
+    }, [steps, down]);
+
+  /** Every title stands on its square in whole words, uncut, and in a size that can be read. */
+  const wellSet = async (page, titles, smallest) => {
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [375, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      const wrong = await page.locator(titles).evaluateAll(
+        (all, least) =>
+          all.flatMap((el) => {
+            // "Add an idea" is set on two lines by hand.
+            if (el.childNodes.length > 1) return [];
+            const title = el.textContent;
+            const range = document.createRange();
+            const found = [];
+            let line = null;
+            for (let i = 0; i < title.length; i += 1) {
+              range.setStart(el.firstChild, i);
+              range.setEnd(el.firstChild, i + 1);
+              const letter = range.getBoundingClientRect();
+              if (letter.width === 0) continue;
+              const newLine = line !== null && letter.top > line + 3;
+              if (newLine && /\p{L}\p{L}/u.test(title.slice(i - 1, i + 1))) found.push(`${title.slice(0, i)}|${title.slice(i)}`);
+              if (line === null || newLine) line = letter.top;
+            }
+            if (el.scrollHeight > el.clientHeight + 1) found.push(`${title} (cut off)`);
+            if (parseFloat(getComputedStyle(el).fontSize) < least - 0.01) found.push(`${title} (too small)`);
+            return found;
+          }),
+        smallest,
+      );
+      expect(wrong.length === 0, `at ${width}: ${wrong.join(', ')}`);
+    }
+  };
+
+  check('a tap that drifts a little still counts, in a sheet and on a notice over it', 'played', async (t) => {
+    const { page } = await t.as('ashley');
+    await page.evaluate((ua) => void Object.defineProperty(navigator, 'userAgent', { get: () => ua }), IPHONE);
+    await tile(page, 2).click();
+    await sheet(page).waitFor();
+    const drifts = async (name, locator, down) => {
+      const cancelled = await finger(locator, [[0, 0.5], [1, 2], [-3, 4], [6, 6]], down);
+      expect(!cancelled.includes(true), `the tap on ${name} is lost`);
+    };
+    const close = sheet(page).getByRole('button', { name: 'Close' });
+    await drifts('Close', close);
+    await drifts('the menu', sheet(page).getByRole('button', { name: 'More for this square' }));
+    await drifts('the page above the sheet', page.locator('[data-vaul-overlay]'), 0.03);
+    expect((await finger(close, [[0, 4], [0, 20], [0, 60]])).at(-1), 'a drag from a button scrolls the page behind the sheet');
+    expect((await finger(sheet(page).getByText('Cook a new cuisine').last(), [[0, 1]]))[0], 'the sheet cannot be pulled down by its title');
+
+    await holdOn(page, daubRing(page), 900);
+    const undo = page.locator('[data-sonner-toast]').getByRole('button', { name: 'Undo' });
+    await undo.waitFor();
+    await drifts('Undo', undo);
+    await until('the daub to be saved', async () => (await t.square(2)).status === 'completed');
+    await undo.click();
+    await until('the daub to be taken back', async () => (await t.square(2)).status === 'filled');
+    expect((await sheet(page).count()) === 1, 'the sheet closed under it');
+  });
+
+  check('a notice keeps clear of the clock and of the buttons on the sheet', 'played', async (t) => {
+    const { page } = await t.as('ashley');
+    await underTheClock(page);
+    await tile(page, 2).click();
+    await holdOn(page, daubRing(page), 900);
+    const notice = page.locator('[data-sonner-toast]');
+    await until('the notice to come down below the clock', async () => (await notice.boundingBox())?.y >= CLOCK, 4000);
+    const undo = await notice.getByRole('button', { name: 'Undo' }).boundingBox();
+    const [width, height] = [Math.round(undo.width), Math.round(undo.height)];
+    expect(width >= 44 && height >= 44, `Undo is ${width} by ${height}`);
+    for (const name of ['Close', 'More for this square']) {
+      await until(
+        `"${name}" to be free`,
+        () =>
+          sheet(page)
+            .getByRole('button', { name })
+            .evaluate((el) => {
+              const { left, right, top, bottom } = el.getBoundingClientRect();
+              const spots = [[(left + right) / 2, (top + bottom) / 2], [left + 3, top + 3], [right - 3, top + 3], [left + 3, bottom - 3], [right - 3, bottom - 3]];
+              return spots.every(([px, py]) => el.contains(document.elementFromPoint(px, py)));
+            }),
+        3000,
+      );
+    }
+  });
+
+  check('a page scrolls under a strip, not under the clock', 'played', async (t) => {
+    const { page } = await t.as('ashley', { at: '/settings' });
+    await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 15000 });
+    await underTheClock(page);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await until('the page to scroll', () => page.evaluate(() => window.scrollY >= 300), 3000);
+    const strip = await page.evaluate((y) => {
+      const el = document.elementFromPoint(window.innerWidth / 2, y);
+      const { width, height } = el.getBoundingClientRect();
+      const { position, backgroundColor } = getComputedStyle(el);
+      return { position, whole: width === window.innerWidth && height === y * 2, solid: /^rgb\(/.test(backgroundColor), words: el.textContent };
+    }, CLOCK / 2);
+    expect(strip.position === 'fixed' && strip.whole && strip.solid && strip.words === '', `behind the clock is ${JSON.stringify(strip).slice(0, 160)}`);
+  });
+
+  check('no word on the card is broken in two or cut off', 'played', async (t) => {
+    const titles = {
+      0: 'Birdwatching with a thermos',
+      1: 'Campfire and marshmallows',
+      2: 'Paddleboarding',
+      4: 'Anniversary dinner',
+      5: 'A night at the observatory',
+      7: 'Planetarium',
+      8: 'Cook a childhood dinner each',
+      17: 'Bike ride to somewhere new',
+      18: 'Rollerskating',
+    };
+    await Promise.all(Object.entries(titles).map(([position, title]) => t.change('ashley', position, { title })));
+    const { page } = await t.as('ashley');
+    await wellSet(page, '[data-position] .tile-title', 9.5);
+  });
+
+  check('the called ball lands where the cage was', 'played', async (t) => {
+    const { page } = await t.as('ashley');
+    /** Calls a date, and says where the cage and then the ball were, frame by frame. */
+    const call = async () => {
+      // The same call every time.
+      await page.evaluate(() => void (Math.random = () => 0));
+      await page.getByRole('button', { name: /^Call (a date|another)$/ }).click();
+      const go = page.getByRole('button', { name: 'Call one' });
+      await go.waitFor();
+      let last;
+      await until('the sheet to come up', async () => {
+        const y = (await go.boundingBox()).y;
+        const still = y === last;
+        last = y;
+        return still;
+      });
+      await page.evaluate(() => {
+        window.places = [];
+        const look = () => {
+          const el = document.querySelector('[role="dialog"] :is(.caller-cage, .caller-roll)');
+          const box = el?.closest('div').getBoundingClientRect();
+          if (box) window.places.push({ ball: el.matches('.caller-roll'), y: box.top + box.height / 2 });
+          window.looking = requestAnimationFrame(look);
+        };
+        look();
+      });
+      await go.click();
+      await page.getByRole('button', { name: 'Not tonight' }).waitFor();
+      await sleep(200);
+      const places = await page.evaluate(() => {
+        cancelAnimationFrame(window.looking);
+        return window.places;
+      });
+      return { cage: places.filter((p) => !p.ball).map((p) => p.y), ball: places.filter((p) => p.ball).map((p) => p.y) };
+    };
+    const moved = (ys) => Math.round(Math.max(...ys) - Math.min(...ys));
+
+    const { cage, ball } = await call();
+    expect(ball.length > 0 && moved([...cage, ...ball]) <= 1, `it moved ${moved([...cage, ...ball])}px`);
+
+    // Without labels the first screen is short, and the words of a call need more room.
+    await t.rest('ashley', 'PATCH', `squares?board_id=eq.${t.sb.nextId}&status=eq.filled&is_surprise=eq.false`, { tags: [] });
+    await page.reload();
+    await tile(page, 12).waitFor({ timeout: 15000 });
+    const short = await call();
+    const landed = [short.cage.at(-1), ...short.ball];
+    expect(short.ball.length > 0 && moved(landed) <= 1, `without labels the ball lands ${moved(landed)}px away`);
+  });
+};

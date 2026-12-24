@@ -300,6 +300,15 @@
     letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
   }
+  /*
+   * Text cut to one line would lose the tails of its letters too: the type is set tight, and
+   * they reach below the line. The box is that much taller, and as much is taken back
+   * outside it, so nothing around it moves.
+   */
+  .truncate {
+    padding-bottom: 0.12em;
+    margin-bottom: -0.12em;
+  }
 
   /* ---------- Buttons ---------- */
   .btn {
@@ -400,7 +409,7 @@
     font-style: italic;
   }
   .field:focus-visible {
-    outline: 3px solid hsl(var(--ink));
+    outline: 3px solid var(--surface-focus, hsl(var(--ink)));
     outline-offset: 1px;
   }
   textarea.field {
@@ -627,39 +636,50 @@
 
 /* ---------- The card ---------- */
 @layer components {
-  /* A square's title: Big Shoulders at its small optical size, up to four lines. */
+  /*
+   * A square's title: Big Shoulders at its small optical size, up to four lines. Words are
+   * kept whole: when the longest one (--longest-word, in em, from Tile.tsx) has no room on
+   * a line of its own, the whole title is set smaller, down to 9.5px on a phone 375px wide.
+   * A square is a fifth of the sheet, less 17px for the frame, the rules and its padding.
+   */
   .tile-title {
+    --size: clamp(11.5px, 3.46vw, 15.5px);
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 4;
     line-clamp: 4;
     overflow: hidden;
     max-width: 100%;
+    /* Room for a letter's tail below the last line and an accent above the first, taken back
+       outside so that nothing moves. Any more at the bottom, and the tops of a line that is
+       cut off would show. */
+    padding: 0.14em 0 0.085em;
+    margin: -0.14em 0 -0.085em;
     font-family: var(--font-hall);
     font-weight: 700;
-    font-size: clamp(11.5px, 3.46vw, 15.5px);
+    font-size: clamp(min(9.5px, 2.54vw), (min(20vw, 92px) - 17px) / var(--longest-word, 1), var(--size));
     line-height: 1.04;
     letter-spacing: 0.005em;
     font-variation-settings: "opsz" 12;
-    overflow-wrap: anywhere;
-    hyphens: auto;
+    overflow-wrap: break-word;
+    hyphens: manual;
   }
   .tile-title-long {
-    font-size: clamp(10.5px, 3vw, 13.5px);
+    --size: clamp(10.5px, 3vw, 13.5px);
     -webkit-line-clamp: 5;
     line-clamp: 5;
   }
-  /* "Jeff is writing", on a blank square the other person has open. */
+  /* "Jeff is writing", on a blank square the other person has open. Besley's italic runs a
+     little wider than the type of the titles. */
   .tile-writing {
     max-width: 100%;
-    overflow: hidden;
     font-family: var(--font-voice);
     font-style: italic;
     font-weight: 500;
-    font-size: clamp(10.5px, 3.1vw, 13.5px);
+    font-size: clamp(min(9.5px, 2.54vw), (min(20vw, 92px) - 17px) / (var(--longest-word, 1) * 1.1), clamp(10.5px, 3.1vw, 13.5px));
     line-height: 1.14;
     color: hsl(var(--ink));
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   /* The five header letters: the only capitals on the sheet. */
   .bingo-letter {

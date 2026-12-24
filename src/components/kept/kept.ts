@@ -4,7 +4,7 @@
 import { blankSquares, squaresOf } from '@/lib/cards';
 import { formatLongDay, isValidDay, monthName, parseDay } from '@/lib/dates';
 import { skinFor } from '@/lib/skin';
-import type { Board, Square } from '@/types';
+import type { Board, Persona, Square } from '@/types';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -65,16 +65,34 @@ export function startingDay(year: number, today: string): string | null {
   return monthIndexOf(today, year) === null ? null : today;
 }
 
+export type NextCard =
+  /** Nobody has started it, as far as any phone can tell. */
+  | 'none'
+  /** It is on this phone. */
+  | 'here'
+  /** The person this phone belongs to started it as a gift, and not on this phone. */
+  | 'elsewhere'
+  /** Somebody has started it, and it is not this phone's to know. Nothing may be said of it. */
+  | 'hushed';
+
 /**
- * The line above "Make the {year} card". Only said while it is true: "almost here"
- * until the year turns, "It's {year}." during that year, and nothing after it.
+ * Where next year's card stands, as far as this phone may be told. One that is being
+ * prepared as a surprise is mentioned to the person preparing it and to nobody else,
+ * a phone that has not said whose it is included.
  */
+export function nextCard(
+  board: Pick<Board, 'next_started_at' | 'next_started_by'>,
+  newer: Board | null,
+  persona: Persona | null,
+): NextCard {
+  if (newer) return 'here';
+  if (board.next_started_at === null) return 'none';
+  return persona !== null && board.next_started_by === persona ? 'elsewhere' : 'hushed';
+}
+
+/** The line above "Make the {year} card", for as long as it is true. */
 export function nextYearLine(cardYear: number, at: Date): string | null {
-  const next = cardYear + 1;
-  const thisYear = at.getFullYear();
-  if (thisYear < next) return `${next} is almost here.`;
-  if (thisYear === next) return `It's ${next}.`;
-  return null;
+  return at.getFullYear() === cardYear + 1 ? `It’s ${cardYear + 1}.` : null;
 }
 
 /** The square on a newer card that an idea was brought to, if it was. */

@@ -1,0 +1,18 @@
+/*
+ * A notice with two answers (notify.ask). In a row with the words both buttons would be too
+ * small for a thumb, and the words squeezed: here they share the row below, side by side.
+ */
+[data-sonner-toast].notice-with-two {
+  flex-wrap: wrap;
+}
+[data-sonner-toast].notice-with-two > [data-content] {
+  flex: 1 0 100%;
+}
+/* Stronger than the library's own small buttons, which are put on the page after this. */
+[data-sonner-toast].notice-with-two > [data-button] {
+  flex: 1 1 0 !important;
+  justify-content: center;
+  height: 2.75rem !important;
+  margin: 0.375rem 0 0 !important;
+  font-size: 18px !important;
+}

@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { LINES } from '@/lib/bingo';
-import { FULL_HOUSE_CALL, callFor, callLines, creditFor, inkOrder, rippleOrder, subtitleFor, unsealedMessage, whileAwayMessage } from './moments';
+import {
+  FULL_HOUSE_CALL,
+  callFor,
+  callLines,
+  creditFor,
+  elsewhereMessage,
+  inkOrder,
+  rippleOrder,
+  subtitleFor,
+  unsealedMessage,
+  whileAwayMessage,
+} from './moments';
 
 const line = (id: string) => {
   const found = LINES.find((l) => l.id === id);
@@ -47,6 +58,24 @@ describe('creditFor and unsealedMessage', () => {
     expect(creditFor('')).toBe('');
     expect(creditFor('  ')).toBe('');
     expect(unsealedMessage('')).toBe('One was scratched open.');
+  });
+});
+
+describe('elsewhereMessage', () => {
+  const two = [line('row-2'), line('col-1')];
+
+  it('names the person, the line and the card', () => {
+    expect(elsewhereMessage('Ashley', 2026, [line('row-2')], false)).toBe('Ashley finished the middle row on the 2026 card.');
+    expect(elsewhereMessage('You', 2026, [line('diag-up')], false)).toBe('You finished a diagonal on the 2026 card.');
+    expect(elsewhereMessage('Ashley', 2027, two, false)).toBe('Ashley finished two lines on the 2027 card.');
+    expect(elsewhereMessage('Ashley', 2026, two, true)).toBe('Ashley finished the whole 2026 card.');
+  });
+
+  it('credits nobody when there is no telling', () => {
+    expect(elsewhereMessage('', 2026, [line('row-2')], false)).toBe('The middle row on the 2026 card is finished.');
+    expect(elsewhereMessage(' ', 2026, [line('diag-up')], false)).toBe('A diagonal on the 2026 card is finished.');
+    expect(elsewhereMessage('', 2026, two, false)).toBe('Two lines on the 2026 card are finished.');
+    expect(elsewhereMessage('', 2026, [], true)).toBe('The whole 2026 card is finished.');
   });
 });
 

@@ -6,12 +6,12 @@ import {
   cleanSentence,
   envelopeView,
   fromLine,
-  hiddenLine,
   mayWrite,
   nextEnvelopeLine,
   openedDay,
   placeholderFor,
   statusLine,
+  takenLine,
 } from './envelopeCopy';
 
 const names = { person_a: 'Ashley', person_b: 'Jeff' };
@@ -87,6 +87,17 @@ describe('envelopeView', () => {
     expect(mayWrite({ giver: 'b' }, 'b')).toBe(true);
   });
 
+  it('shuts an envelope the other phone has sealed while this one was still writing, and shows no word of it', () => {
+    const shared = prize('full', { giver: null, text: 'A weekend away.' });
+    for (const squares of [card(), card(Array.from({ length: 25 }, (_, i) => i))]) {
+      const view = envelopeView(pick(envelopes(gifted, [shared], squares, 'b'), 'full'), 'b', true);
+      expect(view).toMatchObject({ kind: 'taken', text: null, foil: true, flapUp: false });
+      expect(JSON.stringify(view)).not.toContain('weekend');
+    }
+    const opened = envelopes(gifted, [{ ...shared, opened_at: '2027-12-01T00:00:00.000Z' }], card(), 'b');
+    expect(envelopeView(pick(opened, 'full'), 'b', true).kind).toBe('opened');
+  });
+
   it('treats a sentence of only spaces as not written', () => {
     const list = envelopes(gifted, [prize('first', { text: '   ' })], card(), 'b');
     expect(envelopeView(pick(list, 'first'), 'b').kind).toBe('write');
@@ -94,23 +105,33 @@ describe('envelopeView', () => {
 });
 
 describe('the words', () => {
+  const status = (list: ReturnType<typeof envelopes>, rung: PrizeRung, persona: Persona) => {
+    const envelope = pick(list, rung);
+    return statusLine(envelopeView(envelope, persona), envelope, envelope.giver === 'a' ? 'Ashley' : envelope.giver === 'b' ? 'Jeff' : '');
+  };
+
   it('says who an envelope is from', () => {
     expect(fromLine(names, 'b')).toBe('from Jeff');
     expect(fromLine(names, null)).toBe('from both of you');
-    expect(hiddenLine(names, { giver: 'b', rung: 'line' })).toBe('From Jeff. Sealed until a bingo.');
-    expect(hiddenLine(names, { giver: null, rung: 'full' })).toBe('From both of you. Sealed until a full house.');
   });
 
   it('says where an envelope stands without a word about the other person’s blank', () => {
     const squares = card([12, 3]);
     const mine = envelopes(gifted, [prize('line')], squares, 'b');
-    expect(statusLine(envelopeView(pick(mine, 'line'), 'b'), pick(mine, 'line'))).toBe('Sealed. Opens with a bingo.');
-    expect(statusLine(envelopeView(pick(mine, 'first'), 'b'), pick(mine, 'first'))).toBe("Won. Write what's inside and it opens.");
+    expect(status(mine, 'line', 'b')).toBe('Sealed.');
+    expect(status(mine, 'first', 'b')).toBe("Won. Write what's inside and it opens.");
 
-    const theirs = envelopes(gifted, [], squares, 'a');
-    expect(statusLine(envelopeView(pick(theirs, 'first'), 'a'), pick(theirs, 'first'))).toBe('Won.');
-    expect(statusLine(envelopeView(pick(theirs, 'line'), 'a'), pick(theirs, 'line'))).toBeNull();
-    expect(statusLine(envelopeView(pick(theirs, 'three'), 'a'), pick(theirs, 'three'))).toBeNull();
+    const theirs = envelopes(gifted, [prize('line')], squares, 'a');
+    expect(status(theirs, 'first', 'a')).toBe('Won. Jeff opens this one.');
+    // Written or not, the other person's row says the same.
+    expect(status(theirs, 'line', 'a')).toBeNull();
+    expect(status(envelopes(gifted, [], squares, 'a'), 'line', 'a')).toBeNull();
+    expect(status(theirs, 'three', 'a')).toBeNull();
+  });
+
+  it('names whoever sealed it first only when there is no doubt', () => {
+    expect(takenLine('Ashley')).toBe('Ashley has just sealed this one.');
+    expect(takenLine(null)).toBe('This one has been sealed on another phone.');
   });
 
   it('gives the day an envelope was opened as a local day', () => {
@@ -118,8 +139,7 @@ describe('the words', () => {
     expect(openedDay(local)).toBe('2027-02-14');
     expect(openedDay(null)).toBeNull();
     expect(openedDay('nonsense')).toBeNull();
-    const list = envelopes(gifted, [prize('first', { opened_at: local })], card([3]), 'a');
-    expect(statusLine(envelopeView(pick(list, 'first'), 'a'), pick(list, 'first'))).toBe('Opened February 14, 2027.');
+    expect(status(envelopes(gifted, [prize('first', { opened_at: local })], card([3]), 'a'), 'first', 'a')).toBe('Opened February 14, 2027.');
   });
 
   it('cleans a sentence', () => {

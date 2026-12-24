@@ -14,7 +14,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { launch, ENGINE, phone, sleep, STATE, ROOT } = require('./lib.cjs');
+const { launch, ENGINE, phone, sleep, clearAway, STATE, ROOT } = require('./lib.cjs');
 
 const args = process.argv.slice(2);
 const get = (name, fallback) => {
@@ -101,15 +101,18 @@ const prefsFor = (persona, extra = {}) => ({
   let invitation = '';
 
   try {
-    await step("the giver's phone opens on last year's card, with the offer to make the next one", jp, async () => {
-      await jp.goto(`${ORIGIN}/`, { waitUntil: 'load' });
-      await jp.getByRole('link', { name: /Make the 2027 card/ }).or(jp.getByRole('button', { name: /Make the 2027 card/ })).first().waitFor({ timeout: 15000 });
-      await jp.locator('[data-kept-position="1"]').waitFor();
+    await step("the giver's phone opens on last year's card, which says nothing of a new one before the year has begun", jp, async () => {
+      await jp.goto(`${ORIGIN}/?clock=2026-12-28T20:15:00`, { waitUntil: 'load' });
+      await jp.locator('[data-kept-position="1"]').waitFor({ timeout: 15000 });
+      await sleep(800);
+      if (/2027/.test(await jp.locator('body').innerText())) throw new Error('the card already speaks of 2027');
       await shot(jp, 'giver-2026-home');
     });
 
-    await step('making the 2027 card as a gift carries the open ideas over', jp, async () => {
-      await jp.getByText('Make the 2027 card').first().click();
+    await step('making the 2027 card from the menu, as a gift, carries the open ideas over', jp, async () => {
+      await jp.getByRole('button', { name: 'More' }).click();
+      await shot(jp, 'giver-menu');
+      await jp.getByRole('link', { name: /Make the 2027 card/ }).click();
       await jp.getByRole('heading', { name: /Which ideas still sound good/ }).waitFor();
       await shot(jp, 'deal');
       await jp.getByRole('button', { name: 'Make the card' }).click();
@@ -178,7 +181,10 @@ const prefsFor = (persona, extra = {}) => ({
       await jp.getByText('Your line: written').waitFor({ timeout: 8000 });
       await shot(jp, 'give');
       await jp.getByRole('button', { name: 'Give it' }).click();
-      await jp.getByRole('button', { name: 'Give it' }).last().click();
+      // The question takes no answer in its first second: a double tap gives nothing away.
+      await sleep(1300);
+      await shot(jp, 'give-question');
+      await jp.getByRole('dialog').getByRole('button', { name: 'Give it' }).click();
       await jp.getByText('Admit two').waitFor({ timeout: 15000 });
       await shot(jp, 'invitation');
     });
@@ -244,7 +250,7 @@ const prefsFor = (persona, extra = {}) => ({
           state = await probe();
         }
         if (/another year of these/.test(state.text)) sawLine = true;
-        if (/2027 starts here/.test(state.text)) sawYear = true;
+        if (/It starts here|Happy New Year/.test(state.text)) sawYear = true;
         if (/That's the first one/.test(state.text)) sawFirst = true;
         if (!state.path.startsWith('/opening')) break;
         if (state.hold && !daubed) {
@@ -456,6 +462,10 @@ const prefsFor = (persona, extra = {}) => ({
       console.log('console problems:\n  ' + noisy.join('\n  '));
       process.exitCode = 1;
     }
-    if (!args.includes('--keep-open')) await browser.close();
+    if (!args.includes('--keep-open')) {
+      await browser.close();
+      await clearAway(sandbox);
+      fs.rmSync(path.join(STATE, `sandbox-${name}.json`));
+    }
   }
 })();

@@ -2,6 +2,7 @@
 // it; nothing apologises, nothing is vague.
 import { toast } from 'sonner';
 import { DataError } from '@/data/errors';
+import './notify.css';
 
 interface AskChoices {
   description?: string;
@@ -42,6 +43,8 @@ export const notify = {
     toast(message, {
       id,
       description,
+      // Beside two buttons there is no room for the words: they stand under them (notify.css).
+      className: act ? 'notice-with-two' : undefined,
       duration: seconds ? seconds * 1000 : Infinity,
       action: act
         ? {

@@ -28,8 +28,8 @@ export function IdeaView({ board, square, persona, onEdit }: IdeaViewProps) {
   const sealedByMe = isSealedByMe(square, persona);
   const otherName = persona ? personaName(board, otherPersona(persona)) : '';
   const upNext = board.up_next_square_id === square.id;
-  // A pencilled-in day that has gone by is treated as never set.
-  const pencilled = square.planned_for && square.planned_for >= today() ? square.planned_for : null;
+  // A penciled-in day that has gone by is treated as never set.
+  const penciled = square.planned_for && square.planned_for >= today() ? square.planned_for : null;
 
   return (
     <div className="animate-fade-in">
@@ -76,12 +76,12 @@ export function IdeaView({ board, square, persona, onEdit }: IdeaViewProps) {
         </p>
       )}
 
-      {(upNext || pencilled) && (
+      {(upNext || penciled) && (
         <p className="t-caption mt-3.5 flex items-start gap-2.5">
           <span aria-hidden="true" className="ball mt-[1px] h-[18px] w-[18px]" />
           <span>
             {upNext && 'Up next. '}
-            {pencilled && `Pencilled in for ${weekdayName(pencilled)}, ${formatShortDay(pencilled)}.`}
+            {penciled && `Penciled in for ${weekdayName(penciled)}, ${formatShortDay(penciled)}.`}
           </span>
         </p>
       )}

@@ -1,7 +1,8 @@
 // "Neither of you has a card yet?" Two names, and a fresh card is dealt for the year.
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Sheet } from '@/components/Sheet';
 import { DataError } from '@/data/errors';
+import { isIos } from '@/lib/device';
 import { useCard } from '@/stores/card';
 import { NAME_MAX, cleanName } from './newCard';
 
@@ -31,10 +32,19 @@ export function StartCardSheet({ open, onOpenChange, year }: StartCardSheetProps
       return;
     }
     // The sheet does not take focus by itself. Wait for it to finish sliding up, so the
-    // keyboard does not arrive halfway through.
-    const timer = window.setTimeout(() => yoursField.current?.focus({ preventScroll: true }), 420);
+    // keyboard does not arrive halfway through. An iPhone may move the page for it: that
+    // is how it brings the field above its keyboard.
+    const timer = window.setTimeout(() => yoursField.current?.focus({ preventScroll: !isIos() }), 420);
     return () => window.clearTimeout(timer);
   }, [open]);
+
+  // The keyboard's key reads "next" on the first name, so it goes on to the other one. It
+  // would start the card otherwise, and be told that a name is missing.
+  const onYoursKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing || !cleanName(yours)) return;
+    event.preventDefault();
+    theirsField.current?.focus();
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -87,6 +97,7 @@ export function StartCardSheet({ open, onOpenChange, year }: StartCardSheetProps
               setYours(e.target.value);
               if (missing === 'yours') setMissing(null);
             }}
+            onKeyDown={onYoursKey}
             maxLength={NAME_MAX}
             autoComplete="given-name"
             autoCapitalize="words"

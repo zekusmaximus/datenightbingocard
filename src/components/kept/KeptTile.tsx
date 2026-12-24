@@ -4,8 +4,9 @@
 //   done   the same, with a faint heart stamped on it
 //   photo  a done square with its first photo, soft, behind the words
 //   blank  "Add an idea" while the card can still be written on; bare paper once it is kept
-import { memo } from 'react';
+import { memo, type CSSProperties } from 'react';
 import { hashSeed } from '@/lib/ink';
+import { longestWord } from '@/lib/longestWord';
 import { cn } from '@/lib/utils';
 import type { Square } from '@/types';
 import { Heart } from './Heart';
@@ -74,7 +75,11 @@ function KeptTileImpl({ square, label, photoUrl, fresh, writable, onOpen }: Kept
           Add an idea
         </span>
       ) : (
-        <span aria-hidden="true" className={cn('kept-tile-title relative z-[1] text-ink', done && photoUrl && 'kept-tile-title-over-photo')}>
+        <span
+          aria-hidden="true"
+          className={cn('kept-tile-title relative z-[1] text-ink', done && photoUrl && 'kept-tile-title-over-photo')}
+          style={{ '--longest-word': longestWord(title, 'nunito') } as CSSProperties}
+        >
           {title}
         </span>
       )}

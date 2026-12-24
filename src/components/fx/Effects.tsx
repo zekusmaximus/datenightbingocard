@@ -9,24 +9,47 @@ import { completedPositions, isBlackout, type BingoLine } from '@/lib/bingo';
 import { emit, on, type CardEvents } from '@/lib/bus';
 import { coupleNames } from '@/lib/cardCopy';
 import { isSealedFor, squaresOf } from '@/lib/cards';
-import { now } from '@/lib/clock';
+import { isRehearsalClock, now } from '@/lib/clock';
 import { notify } from '@/lib/notify';
+import { openingDecision } from '@/lib/skin';
 import { buzz, play } from '@/lib/sound';
-import { personaNow, useActiveBoard, useCard } from '@/stores/card';
+import { personaNow, useActiveBoard, useCard, useMyPersona } from '@/stores/card';
 import { usePrefs } from '@/stores/prefs';
 import { otherPersona, personaName } from '@/types';
 import { BingoMoment } from './BingoMoment';
 import { MidnightMoment } from './MidnightMoment';
 import { attach } from './engine';
 import { fx, type FxPoint } from './fx';
-import { midnightTick } from './midnight';
-import { unsealedMessage, whileAwayMessage } from './moments';
+import { midnightTick, type Where } from './midnight';
+import { elsewhereMessage, unsealedMessage, whileAwayMessage } from './moments';
 import './fx.css';
 
 /** The pause between ink landing and the call: long enough to see the blot bloom. */
 const BEAT_MS = 420;
 /** The opening is its own show, with its own ink and its own midnight. */
 const OPENING_PATH = '/opening';
+/** Another year's card, on a page of its own. */
+const KEPT_PATH = /^\/kept\/([^/]+)/;
+
+/** The year this phone is there for (see midnight.ts), for an app that is closed and opened again that night. */
+const EVE_KEY = 'datebingo.eve';
+
+function readEve(): number | null {
+  try {
+    return Number(localStorage.getItem(EVE_KEY)) || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeEve(year: number | null): void {
+  try {
+    if (year === null) localStorage.removeItem(EVE_KEY);
+    else localStorage.setItem(EVE_KEY, String(year));
+  } catch {
+    // It still holds for as long as this page lives.
+  }
+}
 
 type WhileAway = CardEvents['whileAway'];
 
@@ -86,6 +109,8 @@ export function Effects() {
   const reduced = useReducedMotion();
   const { pathname } = useLocation();
   const board = useActiveBoard();
+  const persona = useMyPersona(board?.id);
+  const openingSeen = usePrefs((s) => s.openingSeen);
 
   const [called, setCalled] = useState<Called | null>(null);
   const [turned, setTurned] = useState<Turned | null>(null);
@@ -96,6 +121,13 @@ export function Effects() {
   path.current = pathname;
   const activeBoardId = useRef<string | null>(null);
   activeBoardId.current = board?.id ?? null;
+  /** The card on screen: another year's on its own page, and otherwise the one the app is about. */
+  const shownBoardId = useRef<string | null>(null);
+  shownBoardId.current = KEPT_PATH.exec(pathname)?.[1] ?? board?.id ?? null;
+  /** The opening is playing, or the home page is just about to hand over to it. */
+  const inOpening = useRef(false);
+  inOpening.current =
+    pathname === OPENING_PATH || (pathname === '/' && board !== null && openingDecision(board, openingSeen, persona) !== 'no');
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -104,25 +136,35 @@ export function Effects() {
 
   useEffect(() => {
     let key = 0;
-    let beat: number | undefined;
-    let queued: Queued | null = null;
+    /** What is about to be said, card by card. */
+    const queued = new Map<string, { moment: Queued; beat: number }>();
     let lastDaub: { boardId: string; position: number; point: FxPoint | null } | null = null;
+
+    const forget = (boardId: string) => {
+      window.clearTimeout(queued.get(boardId)?.beat);
+      queued.delete(boardId);
+    };
 
     const call = (next: Queued) => {
       // One daub can finish a line and the whole card: wait a beat, then say it once.
-      queued =
-        queued && queued.boardId === next.boardId
-          ? { ...queued, lines: next.lines.length > 0 ? next.lines : queued.lines, full: queued.full || next.full }
-          : next;
-      window.clearTimeout(beat);
-      beat = window.setTimeout(() => {
-        const moment = queued;
-        queued = null;
-        if (!moment || path.current === OPENING_PATH) return;
-        key += 1;
+      const { boardId } = next;
+      const earlier = queued.get(boardId)?.moment;
+      const moment = earlier ? { ...earlier, lines: next.lines.length > 0 ? next.lines : earlier.lines, full: earlier.full || next.full } : next;
+      forget(boardId);
+      const beat = window.setTimeout(() => {
+        queued.delete(boardId);
+        if (path.current === OPENING_PATH) return;
         const { by, ...rest } = moment;
-        setCalled({ ...rest, key, daubedBy: by === 'them' ? theirName(moment.boardId) : '' });
+        const them = by === 'them' ? theirName(boardId) : '';
+        if (boardId === shownBoardId.current) {
+          key += 1;
+          setCalled({ ...rest, key, daubedBy: them });
+          return;
+        }
+        const other = useCard.getState().boards.find((b) => b.id === boardId);
+        if (other) notify.info(elsewhereMessage(by === 'me' ? 'You' : them, other.year, rest.lines, rest.full));
       }, BEAT_MS);
+      queued.set(boardId, { moment, beat });
     };
 
     const landedAt = (boardId: string) => (lastDaub && lastDaub.boardId === boardId ? lastDaub : null);
@@ -156,10 +198,7 @@ export function Effects() {
       }),
       on('lift', ({ boardId }) => {
         // The daub was taken back: there is nothing to call any more.
-        if (queued?.boardId === boardId) {
-          window.clearTimeout(beat);
-          queued = null;
-        }
+        forget(boardId);
         setCalled((current) => (current?.boardId === boardId ? null : current));
       }),
       on('lines', ({ boardId, lines, by }) => {
@@ -190,19 +229,28 @@ export function Effects() {
       unsubscribe.forEach((off) => off());
       whileAwayListener = null;
       window.clearTimeout(early);
-      window.clearTimeout(beat);
+      for (const boardId of [...queued.keys()]) forget(boardId);
     };
   }, []);
 
-  // Midnight on New Year's Eve, for a phone that is open and looking as it arrives.
+  // Midnight on New Year's Eve, for a phone that was looked at that day and is on screen
+  // as it arrives, or picked up soon after.
   useEffect(() => {
+    // A rehearsal (?clock=...) leaves nothing behind: the real night is still to come.
+    const rehearsing = isRehearsalClock();
+    let rehearsed: Record<string, true> = {};
+    const markSeen = (year: number) => {
+      if (rehearsing) rehearsed = { ...rehearsed, [String(year)]: true };
+      else usePrefs.getState().markMidnightSeen(year);
+    };
+
     let timer: number | undefined;
-    let armed: number | null = null;
+    let armed = rehearsing ? null : readEve();
     let lastCount: number | null = null;
     let key = 0;
 
     const celebrate = (year: number) => {
-      usePrefs.getState().markMidnightSeen(year);
+      markSeen(year);
       emit('midnight', { year });
       const ball = ballRef.current?.getBoundingClientRect();
       const origin = ball ? { x: ball.left + ball.width / 2, y: ball.top + ball.height / 2 } : null;
@@ -218,18 +266,16 @@ export function Effects() {
 
     const look = () => {
       window.clearTimeout(timer);
-      const tick = midnightTick(now(), armed, usePrefs.getState().midnightSeen);
+      const where: Where = document.visibilityState !== 'visible' ? 'away' : inOpening.current ? 'opening' : 'here';
+      const tick = midnightTick(now(), armed, rehearsing ? rehearsed : usePrefs.getState().midnightSeen, where);
+      if (tick.armed !== armed && !rehearsing) writeEve(tick.armed);
       armed = tick.armed;
-      const watching = document.visibilityState === 'visible' && path.current !== OPENING_PATH;
-      const count = watching ? tick.countdown : null;
+      const count = tick.countdown;
       if (count !== null && count !== lastCount) play('count', { pitch: count <= 3 ? 1.12 : 1 });
       lastCount = count;
-      if (tick.fire !== null && watching) {
-        celebrate(tick.fire);
-        setCountdown(null);
-      } else {
-        setCountdown(count);
-      }
+      setCountdown(count);
+      if (tick.fire !== null) celebrate(tick.fire);
+      if (tick.had !== null) markSeen(tick.had);
       timer = window.setTimeout(look, tick.nextCheckMs);
     };
 

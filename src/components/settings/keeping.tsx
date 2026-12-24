@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Confirm } from '@/components/Confirm';
+import { dropDrafts, useAnyDraft } from '@/components/give/drafts';
 import { isSealedFor } from '@/lib/cards';
 import { isIos } from '@/lib/device';
 import { spokenCode } from '@/lib/links';
 import { notify } from '@/lib/notify';
 import { saveFiles } from '@/lib/saveFile';
+import { skinFor } from '@/lib/skin';
 import { personaNow, useCard } from '@/stores/card';
 import type { Board } from '@/types';
 import { photoFileNames, savedPhotosText } from './copy';
@@ -27,6 +29,8 @@ const PHOTOS_AT_ONCE = 25;
 
 export function KeepCopySection() {
   const photoCount = useCard((s) => s.photos.length);
+  // Nothing was ever sealed on the 2026 card, so there it would only raise questions.
+  const holdsSealed = useCard((s) => s.boards.some((b) => skinFor(b) === 'hall'));
   const [busy, setBusy] = useState<'everything' | 'photos' | null>(null);
   const [note, setNote] = useState('');
   const [waiting, setWaiting] = useState<Waiting | null>(null);
@@ -117,6 +121,7 @@ export function KeepCopySection() {
       </div>
       <div>
         <div role="status">{note && <p className="t-caption mb-1">{note}</p>}</div>
+        {holdsSealed && <p className="t-caption mb-1 text-ink-soft">The file also holds what is still sealed.</p>}
         <p className="t-caption text-ink-soft">
           Worth doing once a year.{photoCount > 1 && !isIos() ? ' Your browser may ask before it saves more than one file.' : ''}
         </p>
@@ -161,7 +166,7 @@ export function NewCodeSection({ board }: { board: Board }) {
         onOpenChange={setAsking}
         title="Make a new code?"
         body="The old link and the old code stop working on every year's card. Phones already on the card stay on it."
-        confirmLabel="Make a new code"
+        confirmLabel="Make it"
         typeToConfirm="NEW CODE"
         onConfirm={make}
       />
@@ -177,6 +182,7 @@ export function StartOverSection({ board, hasEarlierCard }: { board: Board; hasE
   const clear = async () => {
     try {
       await useCard.getState().resetCard(board.id);
+      dropDrafts(board.id);
       notify.done(`The ${board.year} card is clear.`);
       navigate('/');
     } catch (error) {
@@ -206,7 +212,8 @@ export function StartOverSection({ board, hasEarlierCard }: { board: Board; hasE
 
 export function LeaveSection({ board }: { board: Board }) {
   const navigate = useNavigate();
-  const unsent = useCard((s) => s.unsent);
+  const unsent = useCard((s) => s.unsent > 0);
+  const draft = useAnyDraft();
   const [asking, setAsking] = useState(false);
 
   const leave = async () => {
@@ -223,7 +230,7 @@ export function LeaveSection({ board }: { board: Board }) {
   const body = [
     'It forgets the card. The card itself stays as it is.',
     `To join again you need the link or the code: ${spokenCode(board.couple_code)}.`,
-    unsent > 0 ? 'Changes that have not been sent yet will not be kept.' : '',
+    unsent || draft ? 'Changes that have not been sent yet will not be kept.' : '',
   ]
     .filter(Boolean)
     .join(' ');

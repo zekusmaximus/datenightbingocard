@@ -59,8 +59,8 @@ export function OfflineBanner() {
       // Neither call is expected to throw; if one does, the edits are still waiting.
     } finally {
       setSending(false);
-      // Said here, in the strip, and not in a notice: a notice would land on top of the
-      // strip and cover the button it is about.
+      // Said here, in the strip, right beside the button it is about. A notice would come
+      // down over the page below.
       if (useCard.getState().unsent > 0) setStuck(true);
     }
   };

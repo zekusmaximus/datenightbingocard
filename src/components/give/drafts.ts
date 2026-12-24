@@ -1,0 +1,303 @@
+// Words being written that the card does not hold yet: the giver's line, and the
+// sentence for an envelope. (Squares have a list of their own, src/lib/outbox.ts.)
+//
+// They are written down on this phone with every keystroke and crossed off once the
+// card has them, so no signal, a closed app or a page left in a hurry costs nobody
+// their words. What could not be sent goes out by itself as soon as the cards have been
+// fetched again, whichever page is open.
+import { create } from 'zustand';
+import { cleanSentence } from '@/components/envelopes/envelopeCopy';
+import { isRefusal } from '@/data/errors';
+import { now } from '@/lib/clock';
+import { leftCodes } from '@/lib/links';
+import { notify } from '@/lib/notify';
+import { defaultGiver } from '@/lib/prizes';
+import { useCard } from '@/stores/card';
+import type { Board, Prize, PrizeRung } from '@/types';
+import { storedLine } from './line';
+import { lookAgain } from './lookAgain';
+
+/** What a draft is for: a card's line, or the sentence in one of its envelopes. */
+export interface DraftFor {
+  boardId: string;
+  rung?: PrizeRung;
+}
+
+export interface Draft extends DraftFor {
+  /** As typed, to the letter. */
+  text: string;
+  /**
+   * What the card said when this was begun, and everything this phone has tried to put
+   * there since. Anything else found on the card was written somewhere else meanwhile.
+   */
+  over: Array<string | null>;
+  /** Words from somewhere else that it replaces all the same: the person was asked, and chose this. */
+  instead?: string | null;
+  /** To be sent as soon as it can be. A sentence is not, until "Seal it" is pressed. */
+  due: boolean;
+  /** It did not get through, or is left over from the last time the app ran. */
+  waiting: boolean;
+  /** When it was last tried in vain. Cards asked for before that say nothing of what has happened since. */
+  tried?: number;
+}
+
+type Drafts = Record<string, Draft>;
+
+/** How long the typing has to rest before a line is sent. */
+const SEND_AFTER_MS = 500;
+const DRAFTS_KEY = 'datebingo.drafts';
+
+// ------------------------------------------------------------------ the rules
+
+export function draftKey({ boardId, rung }: DraftFor): string {
+  return rung ? `${boardId}|${rung}` : boardId;
+}
+
+/** What the card would hold for what was typed. Null for nothing but spaces. */
+export function wordsOf({ rung, text }: Pick<Draft, 'rung' | 'text'>): string | null {
+  return rung ? cleanSentence(text) || null : storedLine(text);
+}
+
+export type Standing =
+  /** The card says the same. */
+  | 'landed'
+  /** Nobody has touched the card's words since this was begun: it may be sent. */
+  | 'mine'
+  /** Something else was written there meanwhile: only the person can say which one stays. */
+  | 'overtaken'
+  /** They have said that this one does. It may be sent. */
+  | 'chosen';
+
+/** How a draft stands against what the card says now. */
+export function standing(draft: Pick<Draft, 'rung' | 'text' | 'over' | 'instead'>, onCard: string | null): Standing {
+  if (wordsOf(draft) === onCard) return 'landed';
+  if (draft.over.includes(onCard)) return 'mine';
+  return draft.instead === onCard ? 'chosen' : 'overtaken';
+}
+
+/** True for a draft that can never be sent: its card is gone from this phone, or was opened without it. */
+export function outlived({ boardId, rung }: DraftFor, boards: readonly Board[], prizes: readonly Prize[]): boolean {
+  const board = boards.find((b) => b.id === boardId);
+  if (!board) return true;
+  if (!rung) return board.opened_at !== null;
+  return prizes.some((p) => p.board_id === boardId && p.rung === rung && p.opened_at !== null);
+}
+
+/** The drafts as they were last saved. Whatever is still there has been waiting since. */
+export function parseDrafts(raw: string | null): Drafts {
+  try {
+    const saved = Object.entries(JSON.parse(raw ?? '{}') as Drafts);
+    const whole = saved.filter(([, d]) => typeof d?.boardId === 'string' && typeof d.text === 'string' && Array.isArray(d.over));
+    return Object.fromEntries(whole.map(([key, { tried: _before, ...d }]) => [key, { ...d, due: d.due === true, waiting: true }]));
+  } catch {
+    return {};
+  }
+}
+
+// ------------------------------------------------------------------ what is written down
+
+const useDrafts = create<{ drafts: Drafts }>()(() => ({
+  drafts: typeof localStorage === 'undefined' ? {} : parseDrafts(localStorage.getItem(DRAFTS_KEY)),
+}));
+
+function setDrafts(drafts: Drafts): void {
+  useDrafts.setState({ drafts });
+  try {
+    if (Object.keys(drafts).length === 0) localStorage.removeItem(DRAFTS_KEY);
+    else localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts));
+  } catch {
+    // Storage full or unavailable: it is still kept until the app is closed.
+  }
+}
+
+const find = (key: string): Draft | undefined => useDrafts.getState().drafts[key];
+
+function change(key: string, patch: Partial<Draft>): void {
+  const draft = find(key);
+  if (draft) setDrafts({ ...useDrafts.getState().drafts, [key]: { ...draft, ...patch } });
+}
+
+/** No way through just now: it goes once the cards have been asked for again. */
+function wait(key: string): void {
+  change(key, { waiting: true, tried: Date.now() });
+}
+
+function drop(key: string): void {
+  forgetTimer(key);
+  const { [key]: dropped, ...rest } = useDrafts.getState().drafts;
+  if (dropped) setDrafts(rest);
+}
+
+/** What this phone holds for a field that the card does not have yet. */
+export function useDraft(what: DraftFor): Draft | null {
+  const key = draftKey(what);
+  return useDrafts((s) => s.drafts[key] ?? null);
+}
+
+/** Whether this phone holds any words that are not on a card yet. */
+export function useAnyDraft(): boolean {
+  return useDrafts((s) => Object.keys(s.drafts).length > 0);
+}
+
+/** Writes down what is being typed. `begun` is what the card said when the typing began. */
+export function keepDraft(what: DraftFor, text: string, begun: string | null): void {
+  const key = draftKey(what);
+  const line = what.rung === undefined;
+  const old = find(key);
+  // An envelope waits for "Seal it": until there is something new in it, there is nothing
+  // to keep. A line is sent as it is, and no line at all may well be meant.
+  if (!line && [null, onCard(what)].includes(wordsOf({ ...what, text }))) return drop(key);
+  const draft: Draft = { over: [begun], ...old, ...what, text, due: line, waiting: line && (old?.waiting ?? false) };
+  setDrafts({ ...useDrafts.getState().drafts, [key]: draft });
+  if (!line) return;
+  forgetTimer(key);
+  timers.set(
+    key,
+    setTimeout(() => void sendDraft(what), SEND_AFTER_MS),
+  );
+}
+
+export function dropDraft(what: DraftFor): void {
+  drop(draftKey(what));
+}
+
+/** For a card that has been cleared. */
+export function dropDrafts(boardId: string): void {
+  for (const [key, draft] of Object.entries(useDrafts.getState().drafts)) if (draft.boardId === boardId) drop(key);
+}
+
+// ------------------------------------------------------------------ sending
+
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** The last thing asked of each draft: one at a time and in order, so nothing lands the wrong way round. */
+const jobs = new Map<string, Promise<void>>();
+
+function forgetTimer(key: string): void {
+  clearTimeout(timers.get(key));
+  timers.delete(key);
+}
+
+/** The words on the card now, as this phone knows them. */
+function onCard({ boardId, rung }: DraftFor): string | null {
+  const { boards, prizes } = useCard.getState();
+  if (rung) return wordsOf({ rung, text: prizes.find((p) => p.board_id === boardId && p.rung === rung)?.text ?? '' });
+  return storedLine(boards.find((b) => b.id === boardId)?.dedication ?? '');
+}
+
+function put({ boardId, rung }: DraftFor, words: string | null): Promise<void> {
+  const { boards, prizes, patchBoard, savePrize } = useCard.getState();
+  if (!rung) return patchBoard(boardId, { dedication: words });
+  const board = boards.find((b) => b.id === boardId);
+  const prize = prizes.find((p) => p.board_id === boardId && p.rung === rung);
+  const giver = prize || !board ? (prize?.giver ?? null) : defaultGiver(rung, board);
+  return savePrize(boardId, rung, { giver, text: words, sealed_at: now().toISOString() });
+}
+
+async function attempt(key: string, fresh: boolean): Promise<void> {
+  const asked = find(key);
+  if (!asked?.due) return;
+  // Not on the card at the moment: there is nowhere to send it.
+  if (useCard.getState().phase !== 'ready') return wait(key);
+  // Something that has been lying here, or a sentence the other phone may be sealing at
+  // the same moment, is held against what the card says now, not what it said then.
+  if (!fresh && (asked.waiting || asked.rung) && !(await lookAgain())) return wait(key);
+
+  const draft = find(key);
+  if (!draft?.due) return;
+  const words = wordsOf(draft);
+  const stands = standing(draft, onCard(draft));
+  // Nothing typed here to choose: what the card says stays.
+  if (stands === 'landed' || (stands === 'overtaken' && words === null)) return drop(key);
+  if (stands === 'overtaken') return;
+
+  change(key, { over: [...draft.over, words] });
+  try {
+    await put(draft, words);
+  } catch (error) {
+    if (!isRefusal(error)) return wait(key);
+    drop(key);
+    notify.error(error);
+    return;
+  }
+  const after = find(key);
+  if (!after) return;
+  if (wordsOf(after) === words) drop(key);
+  // Typed on in the meantime: that follows by itself.
+  else change(key, { over: [words], instead: undefined, waiting: false });
+}
+
+/** Sends a draft now if it is due. True when nothing is left to send. */
+export async function sendDraft(what: DraftFor, fresh = false): Promise<boolean> {
+  const key = draftKey(what);
+  forgetTimer(key);
+  const job = (jobs.get(key) ?? Promise.resolve()).then(() => attempt(key, fresh));
+  jobs.set(key, job);
+  await job;
+  return !find(key);
+}
+
+/** "Seal it". True when it is sealed. */
+export function sealDraft(what: DraftFor): Promise<boolean> {
+  change(draftKey(what), { due: true });
+  return sendDraft(what);
+}
+
+/** "Use this one": the words on the card now give way to these. */
+export function insistOnDraft(what: DraftFor): Promise<boolean> {
+  change(draftKey(what), { instead: onCard(what), due: true });
+  return sendDraft(what);
+}
+
+/** Sends everything that is due on a card. True when nothing is left to send. */
+export async function sendDrafts(boardId: string): Promise<boolean> {
+  const due = Object.values(useDrafts.getState().drafts).filter((d) => d.boardId === boardId && d.due);
+  return (await Promise.all(due.map((d) => sendDraft(d)))).every(Boolean);
+}
+
+/**
+ * Keeps the drafts moving for as long as the app is open: what waits is sent whenever
+ * the cards have just been fetched (at the start, back online, back in the foreground),
+ * and what can never be sent is forgotten.
+ */
+export function startDrafts(): () => void {
+  let fetchedAt = useCard.getState().syncedAt;
+
+  const settle = () => {
+    const { phase, boards, prizes, syncedAt } = useCard.getState();
+    const drafts = useDrafts.getState().drafts;
+    if (phase === 'welcome') {
+      // Taken off the card: nothing of it stays on this phone. One that only lost its sign-in
+      // keeps the words until it is back, as it does with those on the squares.
+      if (leftCodes() !== null) for (const key of Object.keys(drafts)) drop(key);
+      return;
+    }
+    if (phase !== 'ready') return;
+    for (const [key, draft] of Object.entries(drafts)) if (outlived(draft, boards, prizes)) drop(key);
+    if (syncedAt === null || syncedAt === fetchedAt) return;
+    fetchedAt = syncedAt;
+    for (const draft of Object.values(useDrafts.getState().drafts)) {
+      if (draft.waiting && syncedAt >= (draft.tried ?? 0)) void sendDraft(draft, true);
+    }
+  };
+
+  /** Going out of sight may be the last this page does: do not wait for the typing to rest. */
+  const leave = () => {
+    for (const key of [...timers.keys()]) {
+      const draft = find(key);
+      if (draft) void sendDraft(draft);
+    }
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') leave();
+  };
+
+  settle();
+  const unsubscribe = useCard.subscribe(settle);
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', leave);
+  return () => {
+    unsubscribe();
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', leave);
+  };
+}

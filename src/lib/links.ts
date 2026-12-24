@@ -44,10 +44,13 @@ export function readInvitation(location: Pick<Location, 'hash' | 'search'>): Inv
   return parseParams(new URLSearchParams(hash)) ?? parseParams(new URLSearchParams(location.search));
 }
 
+/** What the update from last year's app adds to an address to get it loaded (public/sw-takeover.js). */
+const UPDATED = 'updated';
+
 /** The URL without the invitation, so the code does not linger in the address bar or history. */
 export function stripInvitation(href: string): string {
   const url = new URL(href);
-  for (const key of ['j', 'join', 'p']) url.searchParams.delete(key);
+  for (const key of ['j', 'join', 'p', UPDATED]) url.searchParams.delete(key);
   const hash = new URLSearchParams(url.hash.startsWith('#') ? url.hash.slice(1) : url.hash);
   if (hash.has('j') || hash.has('join')) url.hash = '';
   return url.pathname + url.search + url.hash;
@@ -106,13 +109,14 @@ export function invitationIn(location: Pick<Location, 'hash' | 'search'>): Pendi
 export function takeInvitationFromAddress(): void {
   if (typeof window === 'undefined') return;
   const found = invitationIn(window.location);
-  if (!found) return;
-  waiting = found;
-  try {
-    sessionStorage.setItem(PENDING_KEY, JSON.stringify(found));
-  } catch {
-    // Private browsing without storage: it still waits for as long as the page lives.
-  }
+  if (found) {
+    waiting = found;
+    try {
+      sessionStorage.setItem(PENDING_KEY, JSON.stringify(found));
+    } catch {
+      // Private browsing without storage: it still waits for as long as the page lives.
+    }
+  } else if (!new URLSearchParams(window.location.search).has(UPDATED)) return;
   window.history.replaceState(window.history.state, '', stripInvitation(window.location.href));
 }
 

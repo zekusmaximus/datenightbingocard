@@ -1,7 +1,7 @@
 // Last year's card, kept.
 //
 //   masthead  the way back to this year's card, and "Kept from 2026"
-//   notice    only while nobody has started next year's card: the way to make it
+//   notice    once the new year has begun, if nobody has started its card: the way to make it
 //   the card  last year's sheet in last year's clothes, lying on the hall's table
 //   foot      "More", while this is still the newest card on the phone
 //
@@ -9,20 +9,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Glyph } from '@/components/Glyph';
+import { ClockStrip } from '@/components/ClockStrip';
 import { BingoGrid } from '@/components/card/BingoGrid';
 import { MoreSheet } from '@/components/card/MoreSheet';
 import { Ball } from '@/components/ink/Ball';
 import { JoinForm } from '@/components/join/JoinForm';
+import { BringItOver } from '@/components/kept/BringItOver';
 import { KeptGrid } from '@/components/kept/KeptGrid';
 import { KeptSquareSheet, opensOnKept } from '@/components/kept/KeptSquareSheet';
-import { nextYearLine } from '@/components/kept/kept';
+import { nextCard, nextYearLine } from '@/components/kept/kept';
+import { useYearHasCome } from '@/components/kept/useYearHasCome';
 import '@/components/kept/kept.css';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { coupleNames, yearDigits } from '@/lib/cardCopy';
 import { lineageOf, nextBoard } from '@/lib/cards';
 import { now } from '@/lib/clock';
 import { skinFor } from '@/lib/skin';
-import { notify } from '@/lib/notify';
 import { useActiveBoard, useBoard, useCard, useMyPersona, useSquares } from '@/stores/card';
 import { usePrefs } from '@/stores/prefs';
 import type { Board, Square } from '@/types';
@@ -41,12 +43,17 @@ function Masthead({ board, newer }: { board: Board; newer: Board | null }) {
       ) : (
         <span className="w-2 flex-none" />
       )}
-      {title && <h1 className="t-heading min-w-0 flex-1 truncate">{title}</h1>}
+      {/* The line is as tall as its capitals, and cutting off what is too wide would take the tails of the letters too. */}
+      {title && <h1 className="t-heading -mb-[0.2em] min-w-0 flex-1 truncate pb-[0.2em]">{title}</h1>}
     </header>
   );
 }
 
-/** Shown only while nobody has started the next card: the one new thing on last year's screen. */
+/**
+ * The one new thing on last year's screen, once the new year is here and nobody has
+ * started its card. Before that nothing on the screen speaks of it: one of the two may
+ * be about to make it as a surprise. (The menu has the way to do that from December on.)
+ */
 function NextYearNotice({ year }: { year: number }) {
   const reduced = useReducedMotion();
   const line = nextYearLine(year, now());
@@ -70,43 +77,17 @@ function NextYearNotice({ year }: { year: number }) {
  * likely a stray card (the 2026 app made a new one whenever a phone lost its sign-in).
  * Point at the real card before offering to build next year on top of this one.
  */
-function BlankCardNotice({ year }: { year: number }) {
+function BlankCardNotice({ year, offer }: { year: number; offer: boolean }) {
   return (
     <section className="mx-3 mb-4 px-1 text-white" aria-label="This card is blank">
       <h2 className="t-heading">This card is blank.</h2>
       <p className="t-body mt-1">If your dates are on another card, join that one.</p>
       <JoinForm className="mt-3" />
-      <Link to="/deal" className="btn btn-plain -ml-1 mt-2 text-[1.0625rem]">
-        Or make the {year + 1} card from this one
-      </Link>
-    </section>
-  );
-}
-
-/**
- * This phone says it belongs to the person who started next year's card as a gift, but
- * the card is not on it: they started it in another browser, on another phone, or this
- * one forgot its sign-in. The other person's phones never see this.
- */
-function BringItOver({ board }: { board: Board }) {
-  const [working, setWorking] = useState(false);
-  const bring = async () => {
-    if (working) return;
-    setWorking(true);
-    try {
-      await useCard.getState().claimPrepared(board.id);
-    } catch (error) {
-      notify.error(error);
-      setWorking(false);
-    }
-  };
-  return (
-    <section className="mx-3 mb-4 px-1 text-white" aria-label={`The ${board.year + 1} card`}>
-      <h2 className="t-heading">You started the {board.year + 1} card somewhere else.</h2>
-      <p className="t-body mt-1">Another browser, another phone, or this one before it forgot. It can come here too.</p>
-      <button type="button" className="btn btn-paper mt-3" onClick={() => void bring()} disabled={working}>
-        {working ? 'Bringing it over' : 'Bring it to this phone'}
-      </button>
+      {offer && (
+        <Link to="/deal" className="btn btn-plain -ml-1 mt-2 text-[1.0625rem]">
+          Or make the {year + 1} card from this one
+        </Link>
+      )}
     </section>
   );
 }
@@ -117,6 +98,7 @@ function KeptCard({ board, atHome }: { board: Board; atHome: boolean }) {
   const squares = useSquares(board.id);
   const newer = nextBoard(boards, board);
   const persona = useMyPersona(board.id);
+  const newYear = useYearHasCome(board.year + 1);
   const skin = skinFor(board);
   const [params, setParams] = useSearchParams();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -155,21 +137,19 @@ function KeptCard({ board, atHome }: { board: Board; atHome: boolean }) {
 
   if (overtaken) return null;
 
-  // Nobody has started the next card, as far as any phone can tell. Once someone has
-  // (perhaps as a surprise this phone cannot see), this place stays empty and says nothing.
-  const offerNextYear = !newer && board.next_started_at === null;
+  const next = nextCard(board, newer, persona);
   const blank = squares.length > 0 && squares.every((s) => s.is_free || (s.status === 'empty' && (s.title ?? '').trim() === ''));
-  // Started as a gift by the person this phone says it belongs to, and not here.
-  const mineElsewhere = !newer && board.next_started_at !== null && persona !== null && (board.next_started_by ?? null) === persona;
   const mastheadTitle = Boolean(board.archived_at || newer);
   const CardTitle = mastheadTitle ? 'h2' : 'h1';
 
   return (
     <div className="on-blue flex min-h-dvh flex-col overflow-x-hidden">
+      <ClockStrip />
       <div className="app-column flex min-h-dvh flex-col safe-top">
         <Masthead board={board} newer={newer} />
-        {offerNextYear && (blank ? <BlankCardNotice year={board.year} /> : <NextYearNotice year={board.year} />)}
-        {mineElsewhere && <BringItOver board={board} />}
+        {next === 'none' && blank && <BlankCardNotice year={board.year} offer={newYear} />}
+        {next === 'none' && !blank && newYear && <NextYearNotice year={board.year} />}
+        {next === 'elsewhere' && <BringItOver board={board} className="mx-3 mb-4 px-1" />}
 
         {skin === '2026' ? (
           <article className="skin-2026 kept-skin paper mx-3 rounded-lg px-3 pb-3 pt-4 shadow-[0_2px_0_rgba(21,18,63,0.25)] sm:-rotate-[0.6deg]">

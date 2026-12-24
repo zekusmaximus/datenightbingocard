@@ -1,5 +1,31 @@
 // Whose phone it is, and whose gift: a borrowed phone, the giver's own link, the opening.
 module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SECRETS, ORIGIN }) => {
+  /** New Year's Eve, for the words that go by the clock. */
+  const EVE = 'clock=2026-12-31T21:00:00';
+  const middle = (page) => page.locator('button[aria-label="Daub it"]');
+  const goOn = async (page) => {
+    await page.locator('.op-go[aria-disabled="false"]').click({ timeout: 15000 });
+    await sleep(150);
+  };
+
+  /** The show's words under the new card that run off the screen, or that "Tap to go on." is printed across. */
+  const misprints = (page) =>
+    page.evaluate(() => {
+      const rows = (el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return [...range.getClientRects()];
+      };
+      const go = document.querySelector('.op-go');
+      const goRows = getComputedStyle(go).opacity > 0.5 ? rows(go) : [];
+      return [...document.querySelectorAll('.on-blue p')].flatMap((p) => {
+        const below = Math.max(...rows(p).map((row) => row.bottom)) - innerHeight;
+        if (below > 0) return [`"${p.textContent}" ends ${Math.round(below)}px below the screen`];
+        // Rows of large type overlap a little without their letters touching.
+        return rows(p).some((row) => goRows.some((other) => row.bottom - other.top > 6 && other.bottom - row.top > 6)) ? [`"${go.textContent}" runs across "${p.textContent}"`] : [];
+      });
+    });
+
   check('a borrowed phone keeps the surprises sealed until it is given back', 'given', async (t) => {
     const { page } = await t.as('jeff', { at: '/give', reducedMotion: 'reduce' });
     await page.getByRole('button', { name: 'Play it on this phone' }).click();
@@ -83,5 +109,174 @@ module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SEC
         }
       }),
     );
+  });
+
+  check('the words under the new card are whole on a short screen, and true at that hour', 'given', async (t) => {
+    await Promise.all(
+      [
+        [375, 553, 'clock=2026-12-31T10:00:00', 'The middle square is today.'],
+        [390, 664, EVE, 'The middle square is tonight.'],
+      ].map(async ([width, height, clock, title]) => {
+        const { page } = await t.as('jeff', { at: `/opening?rehearse=1&${clock}`, viewport: { width, height } });
+        const words = (text) => page.locator('.on-blue p', { hasText: text });
+        const look = async (name) => {
+          await sleep(700);
+          await t.shot(page, `${width}-${name}`);
+          const wrong = await misprints(page);
+          expect(wrong.length === 0, `at ${width}x${height} ${wrong.join('; ')}`);
+        };
+        await watchOpening(page, { stopAt: (now) => now === 'daub' });
+        await look('middle');
+        await words(title).waitFor({ timeout: 3000 });
+        // Too short a tap: it says what to do, and soon.
+        await holdOn(page, middle(page), 150);
+        await words('Keep holding until it fills.').waitFor({ timeout: 4000 });
+        await look('longer');
+        await holdOn(page, middle(page), 1500);
+        await words(/That.s the first one/).waitFor({ timeout: 5000 });
+        await look('first');
+        await goOn(page);
+        await words('It opens on your first date').waitFor({ timeout: 5000 });
+        await look('envelope');
+      }),
+    );
+  });
+
+  check('a thumb that stays on the middle square does not skip what comes next', 'given', async (t) => {
+    const { page } = await t.as('jeff', { at: `/opening?rehearse=1&${EVE}`, reducedMotion: 'reduce' });
+    await watchOpening(page, { stopAt: (now) => now === 'daub' });
+    await holdOn(page, middle(page), 3000);
+    await sleep(500);
+    expect((await page.locator('.on-blue p', { hasText: /That.s the first one/ }).count()) === 1, 'the show went on without them');
+  });
+
+  check('the turning card is never out of sight, and the ball is seen to fall', 'given', async (t) => {
+    const { page } = await t.as('jeff', { at: `/opening?rehearse=1&${EVE}` });
+    // Both movements are stopped where they start and stepped through, so a slow machine sees the same.
+    const turn = page.waitForFunction(
+      () => {
+        const card = document.querySelector('.op-flipper.is-turned');
+        const moves = card?.getAnimations({ subtree: true }) ?? [];
+        if (moves.length === 0) return false;
+        const [front, back] = ['.op-face-front', '.op-face-back'].map((face) => card.querySelector(face));
+        let unseen = 0;
+        for (let ms = 0; ms <= 600; ms += 10) {
+          for (const move of moves) {
+            move.pause();
+            move.currentTime = ms;
+          }
+          const facing = new DOMMatrix(getComputedStyle(card).transform).m33;
+          if (Math.abs(facing) > 0.1 && getComputedStyle(facing > 0 ? front : back).opacity < 1) unseen += 10;
+        }
+        for (const move of moves) move.finish();
+        return { unseen };
+      },
+      null,
+      { timeout: 60000 },
+    );
+    const fall = page.waitForFunction(
+      () => {
+        const ball = document.querySelector('.op-falling');
+        const [move] = ball?.getAnimations() ?? [];
+        if (!move) return false;
+        move.pause();
+        let seen = 0;
+        for (let ms = 0; ms < move.effect.getComputedTiming().endTime; ms += 10) {
+          move.currentTime = ms;
+          if (ball.getBoundingClientRect().bottom > 0) seen += 10;
+        }
+        return { seen };
+      },
+      null,
+      { timeout: 60000 },
+    );
+    await watchOpening(page, { stopAt: (now, said) => said.includes('It starts here, Ashley.') });
+    const { unseen } = await (await turn).jsonValue();
+    const { seen } = await (await fall).jsonValue();
+    expect(unseen === 0, `there is no card for ${unseen}ms of its turn`);
+    expect(seen > 1000, `the ball is on the screen for ${seen}ms`);
+  });
+
+  check('on a phone held sideways the first daub still goes down, and the show asks for it upright', 'given', async (t) => {
+    const { page } = await t.as('ashley', { opening: true, viewport: { width: 844, height: 390 } });
+    await watchOpening(page, { stopAt: (now) => now === 'daub' });
+    await t.shot(page, 'sideways');
+    await holdOn(page, middle(page), 1500);
+    await until('the first daub to be saved', async () => (await t.square(12)).status === 'completed');
+    const upright = page.getByText('Turn the phone upright.');
+    expect(await upright.isVisible(), 'nothing says to turn the phone');
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(!(await upright.isVisible()), 'it is upright, and still asked to be turned');
+    await until('the show to end on the card', async () => {
+      if (new URL(page.url()).pathname === '/') return true;
+      await goOn(page);
+      return false;
+    });
+  });
+
+  check('"Skip" half way offers the show again, and the first ink keeps the day of the gift', 'given', async (t) => {
+    // By this phone's clock it is March. The server knows which day the gift is opened.
+    const march = 'clock=2027-03-05T20:00:00';
+    const { page } = await t.as('ashley', { at: `/?${march}`, opening: true, reducedMotion: 'reduce' });
+    await page.locator('.op-open').waitFor({ timeout: 15000 });
+    const [sound, skip] = await Promise.all(['Sound', 'Skip'].map((name) => page.getByRole('button', { name }).boundingBox()));
+    const gap = skip.x - sound.x - sound.width;
+    expect(gap >= 16, `"Skip" is ${Math.round(gap)}px from the sound switch`);
+    await watchOpening(page, { stopAt: (now, said) => said.includes('came true') });
+    await page.getByRole('button', { name: 'Skip' }).click();
+    await page.getByRole('button', { name: 'Watch it' }).click({ timeout: 5000 });
+    await until('the gift to be opened', async () => (await t.board()).opened_at !== null);
+
+    // The giver may look again as well, and leaves nothing behind.
+    const giver = await t.as('jeff', { at: `/opening?replay=1&${march}`, reducedMotion: 'reduce' });
+    await Promise.all([page, giver.page].map((one) => watchOpening(one, { stopAt: (now) => now === 'daub' })));
+    await holdOn(giver.page, middle(giver.page), 600);
+    await giver.page.locator('.on-blue p', { hasText: /That.s the first one/ }).waitFor();
+    await sleep(700);
+    expect((await t.square(12)).status !== 'completed', "the giver's second look put ink on the card");
+
+    await holdOn(page, middle(page), 600);
+    const free = await until('the first ink to be saved', async () => {
+      const square = await t.square(12);
+      return square.status === 'completed' && square;
+    });
+    const opened = new Date((await t.board()).opened_at).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    expect(free.completed_at === opened, `the ink says ${free.completed_at}, and the gift was opened on ${opened}`);
+  });
+
+  check('a photo that does not load leaves its date without one, and the others keep theirs', 'given', async (t) => {
+    const { page, context } = await t.as('jeff', { at: '/settings', serviceWorkers: 'block' });
+    let lost = null;
+    await context.route(/\/storage\/v1\/.*\/sign\/.*token=/, (route) => {
+      const { pathname } = new URL(route.request().url());
+      lost ??= pathname;
+      return pathname === lost ? route.abort() : route.continue();
+    });
+    await page.goto(`${ORIGIN}/opening?rehearse=1`);
+    const photos = [];
+    await watchOpening(page, {
+      stopAt: async (now, said) => {
+        photos.push(...(await page.evaluate(() => [...document.querySelectorAll('.op-last img')].map((img) => img.naturalWidth > 0))));
+        return said.includes('still good');
+      },
+    });
+    expect(!photos.includes(false), 'a broken picture was shown');
+    expect(photos.includes(true), 'the photo that did load was not shown');
+  });
+
+  check('on an iPhone the cover says that there is sound, for as long as there is', 'given', async (t) => {
+    const like = (name) => (context) =>
+      context.addInitScript((name) => {
+        Object.defineProperty(navigator, 'userAgent', { get: () => `Mozilla/5.0 (${name}) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile Safari/604.1` });
+      }, name);
+    const [iphone, other] = await Promise.all(
+      ['iPhone; CPU iPhone OS 18_5 like Mac OS X', 'Linux; Android 16; Pixel 10'].map((name) => t.stranger(`/#j=${t.sb.code2027}&p=a`, { before: like(name) })),
+    );
+    const note = (device) => device.page.getByText('Take the phone off silent to hear it.');
+    await note(iphone).waitFor({ timeout: 20000 });
+    await iphone.page.getByRole('button', { name: 'Sound on' }).click();
+    await note(iphone).waitFor({ state: 'detached', timeout: 3000 });
+    await other.page.locator('.op-open').waitFor({ timeout: 20000 });
+    expect((await note(other).count()) === 0, 'a phone without that switch is told about it');
   });
 };

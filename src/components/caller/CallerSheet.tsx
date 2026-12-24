@@ -1,6 +1,6 @@
 // The caller's sheet: one big button, a cage that turns, and a ball that rolls out
 // naming a square. "It's a date" puts that square up next; anything else changes nothing.
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Sheet } from '@/components/Sheet';
 import { Ball, CallBall } from '@/components/ink/Ball';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { useCard, useMyPersona } from '@/stores/card';
 import { usePrefs } from '@/stores/prefs';
 import { personaName, type Board, type Square } from '@/types';
-import { callLabels, callOne, callState, type OffLabel } from './pick';
+import { callLabels, callOne, callState, plainLabel, type OffLabel } from './pick';
 import './caller.css';
 
 interface CallerSheetProps {
@@ -36,6 +36,8 @@ interface Call {
 const TURN_MS = 1200;
 /** The ball lands this long after it starts to roll. */
 const LAND_MS = 380;
+/** The sheet making room for the words of a call, at the pace a sheet comes up. */
+const MAKE_ROOM = { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
 
 const RING_RADIUS = 46;
 const TUMBLE_IN = 17;
@@ -77,12 +79,24 @@ const OFF_LABEL: Record<OffLabel, string> = {
 export function CallerSheet({ board, squares, open, onOpenChange, onOpenSquare }: CallerSheetProps) {
   const persona = useMyPersona(board.id);
   const reduced = useReducedMotion();
-  const mood = usePrefs((s) => s.callerMood);
+  const mood = usePrefs((s) => s.callerMood && plainLabel(s.callerMood));
   const setMood = usePrefs((s) => s.setCallerMood);
 
   const [phase, setPhase] = useState<Phase>('idle');
   const [call, setCall] = useState<Call | null>(null);
   const resultBox = useRef<HTMLDivElement>(null);
+
+  // The sheet stands on the bottom of the screen, so whatever is under the cage decides how
+  // high the cage is. It never gets shorter while the sheet is open, and the words of a call
+  // are laid out unseen as soon as the cage turns: the ball lands where the cage was.
+  const underCage = useRef<HTMLDivElement>(null);
+  const [heldHeight, setHeldHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = underCage.current;
+    if (phase !== 'turning' || !el) return;
+    // These words need more room than there was: the sheet grows with the cage's first turn.
+    if (el.offsetHeight > heldHeight) el.animate({ height: [`${heldHeight}px`, `${el.offsetHeight}px`] }, MAKE_ROOM);
+  }, [phase, heldHeight]);
 
   const timers = useRef<number[]>([]);
   const clearTimers = useCallback(() => {
@@ -97,6 +111,7 @@ export function CallerSheet({ board, squares, open, onOpenChange, onOpenSquare }
     if (open) {
       setPhase('idle');
       setCall(null);
+      setHeldHeight(0);
     }
   }, [open, clearTimers]);
 
@@ -131,6 +146,7 @@ export function CallerSheet({ board, squares, open, onOpenChange, onOpenSquare }
       random: Math.random,
     });
     if (outcome.kind !== 'called') return;
+    setHeldHeight(underCage.current?.offsetHeight ?? 0);
     setCall({ squareId: outcome.square.id, offLabel: outcome.offLabel });
     // The label has nothing left to give: stop asking for it.
     if (outcome.offLabel === 'empty') setMood(null);
@@ -203,57 +219,62 @@ export function CallerSheet({ board, squares, open, onOpenChange, onOpenSquare }
         )}
       </div>
 
-      {phase === 'idle' && (
-        <>
-          <button type="button" className="btn btn-printed btn-block mt-3 min-h-[64px] text-[1.75rem]" onClick={start}>
-            Call one
-          </button>
-          {chips.length > 0 && (
-            <div className="mt-5" role="group" aria-label="Stick to a label">
-              <p className="t-caption text-ink-soft">Or stick to:</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {chips.map((label) => (
-                  <button key={label} type="button" className="chip" aria-pressed={mood === label} onClick={() => setMood(label)}>
-                    {label}
-                  </button>
-                ))}
-                <button type="button" className="chip" aria-pressed={!mood} onClick={() => setMood(null)}>
-                  Anything
-                </button>
-              </div>
-            </div>
-          )}
-        </>
-      )}
-
-      {phase === 'turning' && (
-        <p className="t-caption mt-3 flex min-h-[64px] items-center justify-center text-center italic text-ink-soft">Tap the cage to skip.</p>
-      )}
-
-      {phase === 'called' && called && (
-        <div className="animate-fade-in">
-          <div ref={resultBox} tabIndex={-1} className="mt-1 text-center outline-none">
-            {call?.offLabel && <p className="t-caption mb-2 italic text-ink-soft">{OFF_LABEL[call.offLabel]}</p>}
-            <h3 className="t-title break-words">{title}</h3>
-            {hint && <p className="t-teaser mt-2">{hint}</p>}
-          </div>
-          <div className={cn('mt-6 grid gap-2', canCallAgain ? 'grid-cols-2' : 'grid-cols-1')}>
-            <button type="button" className="btn btn-printed" onClick={keep}>
-              It's a date
+      <div ref={underCage} className="caller-under" style={{ minHeight: heldHeight }}>
+        {phase === 'idle' && (
+          <div>
+            <button type="button" className="btn btn-printed btn-block mt-3 min-h-[64px] text-[1.75rem]" onClick={start}>
+              Call one
             </button>
-            {canCallAgain && (
-              <button type="button" className="btn btn-outline" onClick={start}>
-                Call again
-              </button>
+            {chips.length > 0 && (
+              <div className="mt-5" role="group" aria-label="Stick to a label">
+                <p className="t-caption text-ink-soft">Or stick to:</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {chips.map((label) => (
+                    <button key={label} type="button" className="chip" aria-pressed={mood === label} onClick={() => setMood(label)}>
+                      {label}
+                    </button>
+                  ))}
+                  <button type="button" className="chip" aria-pressed={!mood} onClick={() => setMood(null)}>
+                    Anything
+                  </button>
+                </div>
+              </div>
             )}
           </div>
-          <div className="mt-1 flex justify-center">
-            <button type="button" className="btn btn-plain px-3" onClick={() => onOpenChange(false)}>
-              Not tonight
-            </button>
+        )}
+
+        {phase === 'turning' && (
+          <p className="t-caption mt-3 flex min-h-[64px] items-center justify-center self-start text-center italic text-ink-soft">
+            Tap the cage to skip.
+          </p>
+        )}
+
+        {phase !== 'idle' && called && (
+          <div className={cn('flex flex-col', phase === 'called' ? 'animate-fade-in' : 'invisible')}>
+            <div ref={resultBox} tabIndex={-1} className="mt-1 text-balance text-center outline-none">
+              {call?.offLabel && <p className="t-caption mb-2 italic text-ink-soft">{OFF_LABEL[call.offLabel]}</p>}
+              <h3 className="t-title break-words">{title}</h3>
+              {hint && <p className="t-teaser mt-2">{hint}</p>}
+            </div>
+            {/* At the foot of the sheet, so "Call again" stays under the thumb from call to call. */}
+            <div className={cn('mt-auto grid gap-2 pt-6', canCallAgain ? 'grid-cols-2' : 'grid-cols-1')}>
+              <button type="button" className="btn btn-printed" onClick={keep}>
+                It’s a date
+              </button>
+              {canCallAgain && (
+                <button type="button" className="btn btn-outline" onClick={start}>
+                  Call again
+                </button>
+              )}
+            </div>
+            <div className="mt-1 flex justify-center">
+              <button type="button" className="btn btn-plain px-3" onClick={() => onOpenChange(false)}>
+                Not tonight
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </Sheet>
   );
 }

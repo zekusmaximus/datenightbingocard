@@ -3,9 +3,12 @@
 // On a computer or an Android phone a download link does it. On an iPhone it does not:
 // an app on the Home Screen has no downloads at all (the link opens the file as a page
 // with no way back), and Safari asks about every file, so of a handful only one
-// survives. There the share sheet is the way to save ("Save to Files", "Save Images",
-// "Add to Calendar"), and it takes several files at once. It only opens straight from a
-// tap, though: when making the files took a while, that tap is used up.
+// survives. There the share sheet is the way to save ("Save to Files", "Save Images"),
+// and it takes several files at once. It only opens straight from a tap, though: when
+// making the files took a while, that tap is used up.
+//
+// A calendar file can be mailed or sent from the share sheet, to either of them, and be
+// added from the mail. The sheet itself offers no calendar to put it in.
 import { isIos } from './device';
 
 export type SaveResult =

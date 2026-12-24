@@ -42,7 +42,13 @@ self.addEventListener('activate', (event) => {
       // has to answer, and it cannot answer anything until activation has finished, so
       // waiting here would hold both up for good.
       for (const page of silent) {
-        page.navigate(page.url).catch(() => {
+        const url = new URL(page.url);
+        // Safari takes a move to the address a page already has as a jump within that page
+        // when the address has a # in it, and loads nothing. An invitation always has one
+        // (#j=...), so it would leave the phone on last year's card. One word more in the
+        // query makes it a different address. src/lib/links.ts takes the word out again.
+        if (url.href.includes('#')) url.searchParams.set('updated', '1');
+        page.navigate(url.href).catch(() => {
           // The page will get the new build the next time it is opened.
         });
       }

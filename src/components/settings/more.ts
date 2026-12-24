@@ -11,16 +11,20 @@ export interface MoreRow {
   to: string;
 }
 
+/** A card can be followed by the next one from 1 December of its own year. */
+export function isNextCardSeason(cardYear: number, at: Date): boolean {
+  return at.getTime() >= new Date(cardYear, 11, 1).getTime();
+}
+
 /**
- * Next year's card can be started from the newest card this phone can see, from
- * 1 December of that card's year. Never once someone has already started one, even
- * when this phone cannot see it: that would give a surprise away.
+ * Next year's card can be started from the newest card this phone can see, once it is
+ * the season for it. Never once someone has already started one, even when this phone
+ * cannot see it: that would give a surprise away.
  */
 export function canMakeNextCard(board: Board, boards: readonly Board[], at: Date): boolean {
-  if (board.next_started_at !== null) return false;
+  if (board.next_started_at !== null || !isNextCardSeason(board.year, at)) return false;
   const chain = lineageOf(boards, board.id);
-  if (chain.length === 0 || chain[chain.length - 1].id !== board.id) return false;
-  return at.getTime() >= new Date(board.year, 11, 1).getTime();
+  return chain.length > 0 && chain[chain.length - 1].id === board.id;
 }
 
 /** Who the card is being prepared for, as far as this phone knows. */

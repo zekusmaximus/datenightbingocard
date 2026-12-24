@@ -31,7 +31,8 @@ export function factSentence(fact: Fact): string {
 const hasWords = (text: string | null | undefined) => (text ?? '').trim() !== '';
 
 export interface GivingInput {
-  board: Pick<Board, 'dedication'>;
+  /** The giver's line: not there, typed but not on the card yet, or on it. */
+  line: 'blank' | 'unsaved' | 'written';
   /** The squares of the card being prepared. */
   squares: readonly Square[];
   /** Its envelopes. */
@@ -44,14 +45,19 @@ export interface GivingInput {
   recipientName: string;
 }
 
-export function givingFacts({ board, squares, prizes, previous, previousSquares, photos, recipientName }: GivingInput): FactGroup[] {
+const LINE_TEXT: Record<GivingInput['line'], string> = {
+  blank: 'Your line: not written yet',
+  unsaved: 'Your line: not saved yet',
+  written: 'Your line: written',
+};
+
+export function givingFacts({ line, squares, prizes, previous, previousSquares, photos, recipientName }: GivingInput): FactGroup[] {
   const groups: FactGroup[] = [];
 
-  const lineWritten = hasWords(board.dedication);
   groups.push({
     id: 'line',
-    facts: [{ id: 'line', mark: lineWritten ? 'blot' : 'ball', text: lineWritten ? 'Your line: written' : 'Your line: not written yet' }],
-    link: { label: lineWritten ? 'Change it' : 'Write it', field: 'line' },
+    facts: [{ id: 'line', mark: line === 'written' ? 'blot' : 'ball', text: LINE_TEXT[line] }],
+    link: { label: line === 'blank' ? 'Write it' : 'Change it', field: 'line' },
   });
 
   const firstSealed = hasWords(prizes.find((p) => p.rung === 'first')?.text);

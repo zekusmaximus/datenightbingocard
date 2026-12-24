@@ -14,6 +14,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { BINGO_LETTERS, GRID_SIZE, SQUARE_COUNT, colOf, rowOf } from '@/lib/bingo';
 import { coupleNames, yearDigits } from '@/lib/cardCopy';
+import { longestWord } from '@/lib/longestWord';
 import type { Skin } from '@/lib/skin';
 import { cn } from '@/lib/utils';
 import type { Board, Square } from '@/types';
@@ -103,6 +104,7 @@ function Face({ square, skin, year }: { square: Square; skin: Skin; year: number
       </>
     );
   }
+  const title = (square.title ?? '').trim();
   return (
     <>
       {done && (
@@ -113,7 +115,9 @@ function Face({ square, skin, year }: { square: Square; skin: Skin; year: number
           strength={skin === '2026' ? 0.3 : 1}
         />
       )}
-      <span className="op-cell-title">{(square.title ?? '').trim()}</span>
+      <span className="op-cell-title" style={{ '--longest-word': longestWord(title, skin === '2026' ? 'nunito' : 'hall') } as CSSProperties}>
+        {title}
+      </span>
     </>
   );
 }

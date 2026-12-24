@@ -3,7 +3,7 @@
 //   still being prepared   what the card holds so far, the giver's line, a rehearsal of
 //                          the opening, and the hand-over itself
 //   given                  the invitation: a ticket that puts another phone on the card
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Confirm } from '@/components/Confirm';
 import { Page } from '@/components/Page';
@@ -14,6 +14,7 @@ import { givingFacts } from '@/components/give/facts';
 import { LINE_COUNTER_FROM, LINE_MAX } from '@/components/give/line';
 import { giftRoles } from '@/components/give/people';
 import { canShare, copyText, shareLink } from '@/components/give/share';
+import { useHandOver } from '@/components/give/useHandOver';
 import { useLine } from '@/components/give/useLine';
 import { isBeingPrepared, previousBoard } from '@/lib/cards';
 import { invitationLink } from '@/lib/links';
@@ -25,17 +26,15 @@ import '@/components/give/give.css';
 
 const PERSONAS: readonly Persona[] = ['a', 'b'];
 
-/** Saves the line being typed, for whoever is about to hand the card over. */
-type SaveLine = () => Promise<void>;
-
 interface PreparingProps {
   board: Board;
   recipient: Persona;
-  saveLine: MutableRefObject<SaveLine | null>;
+  /** What came of an earlier "Give it", while that is still worth saying. */
+  note: string | null;
   onGive: () => void;
 }
 
-function Preparing({ board, recipient, saveLine, onGive }: PreparingProps) {
+function Preparing({ board, recipient, note, onGive }: PreparingProps) {
   const other = personaName(board, recipient);
   const boards = useCard((s) => s.boards);
   const photos = useCard((s) => s.photos);
@@ -46,16 +45,10 @@ function Preparing({ board, recipient, saveLine, onGive }: PreparingProps) {
 
   const line = useLine(board);
   const lineField = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    saveLine.current = line.save;
-    return () => {
-      saveLine.current = null;
-    };
-  }, [saveLine, line.save]);
 
   const groups = useMemo(
-    () => givingFacts({ board, squares, prizes, previous: lastYear, previousSquares: lastYearSquares, photos, recipientName: other }),
-    [board, squares, prizes, lastYear, lastYearSquares, photos, other],
+    () => givingFacts({ line: line.state, squares, prizes, previous: lastYear, previousSquares: lastYearSquares, photos, recipientName: other }),
+    [line.state, squares, prizes, lastYear, lastYearSquares, photos, other],
   );
 
   const goToLine = useCallback(() => {
@@ -81,8 +74,8 @@ function Preparing({ board, recipient, saveLine, onGive }: PreparingProps) {
           rows={3}
           maxLength={LINE_MAX}
           value={line.text}
+          readOnly={line.typedHere !== null}
           onChange={(e) => line.onChange(e.target.value)}
-          onFocus={line.onFocus}
           onBlur={line.onBlur}
           aria-describedby="your-line-hint"
         />
@@ -96,6 +89,25 @@ function Preparing({ board, recipient, saveLine, onGive }: PreparingProps) {
             </p>
           )}
         </div>
+        <div role="status">
+          {line.waiting && <p className="t-label mt-3 text-hall">Kept on this phone. It goes to the card when there is a connection.</p>}
+        </div>
+        {line.typedHere && (
+          <div className="mt-4 border-2 border-hall px-4 pb-4 pt-3" role="group" aria-labelledby="typed-here">
+            <p id="typed-here" className="t-label text-hall">
+              The line was changed on another phone. This one was typed here.
+            </p>
+            <p className="t-teaser mt-2 [overflow-wrap:anywhere]">“{line.typedHere}”</p>
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
+              <button type="button" className="btn btn-printed btn-small min-h-[44px]" onClick={line.useTyped}>
+                Use this one
+              </button>
+              <button type="button" className="btn btn-plain" onClick={line.keepSaved}>
+                Keep the other
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <hr className="rule my-5" />
@@ -122,6 +134,7 @@ function Preparing({ board, recipient, saveLine, onGive }: PreparingProps) {
         <button type="button" className="btn btn-printed btn-block mt-4" onClick={onGive}>
           Give it
         </button>
+        <div role="status">{note && <p className="t-body mt-3">{note}</p>}</div>
       </section>
     </Page>
   );
@@ -234,36 +247,26 @@ function Invitation({ board, persona, justGiven }: InvitationProps) {
   );
 }
 
-export default function GiveScreen() {
-  const board = useActiveBoard();
-  const persona = useMyPersona(board?.id);
+function Give({ board }: { board: Board }) {
+  const persona = useMyPersona(board.id);
   const [confirming, setConfirming] = useState(false);
-  const [justGiven, setJustGiven] = useState(false);
-  const saveLine = useRef<SaveLine | null>(null);
-
-  if (!board) return <Navigate to="/" replace />;
+  const { handOver, note, tried, leave } = useHandOver(board);
 
   const preparing = isBeingPrepared(board);
   const gift = giftRoles(board, persona);
   const other = gift ? personaName(board, gift.recipient) : '';
 
-  const give = async () => {
-    try {
-      // The line is part of what is handed over: let it land first.
-      await saveLine.current?.();
-      await useCard.getState().giveCard(board.id);
-      setJustGiven(true);
-    } catch (error) {
-      notify.error(error);
-    }
+  const ask = (open: boolean) => {
+    setConfirming(open);
+    if (!open) leave();
   };
 
   return (
     <>
       {!preparing ? (
-        <Invitation board={board} persona={persona} justGiven={justGiven} />
+        <Invitation board={board} persona={persona} justGiven={tried} />
       ) : gift ? (
-        <Preparing board={board} recipient={gift.recipient} saveLine={saveLine} onGive={() => setConfirming(true)} />
+        <Preparing board={board} recipient={gift.recipient} note={confirming ? null : note} onGive={() => ask(true)} />
       ) : (
         // The card was started before this phone said whose it is.
         <Page title="Give it" className="give-paper">
@@ -273,13 +276,22 @@ export default function GiveScreen() {
 
       {/* Lives outside the two states, so it can close in its own time once the card is given. */}
       <Confirm
-        open={confirming}
-        onOpenChange={setConfirming}
+        open={confirming && preparing}
+        onOpenChange={ask}
         title={`Give the card to ${other}?`}
         body="This cannot be taken back."
         confirmLabel="Give it"
-        onConfirm={give}
+        workingLabel="Giving it"
+        note={note}
+        onConfirm={handOver}
       />
     </>
   );
+}
+
+export default function GiveScreen() {
+  const board = useActiveBoard();
+  if (!board) return <Navigate to="/" replace />;
+  // What is typed and pressed here is about this one card.
+  return <Give key={board.id} board={board} />;
 }

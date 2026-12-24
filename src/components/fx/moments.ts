@@ -31,6 +31,20 @@ export function creditFor(name: string, several = false): string {
   return trimmed === '' ? '' : `${trimmed} daubed ${several ? 'them' : 'it'}.`;
 }
 
+/**
+ * A line or a full house on another card than the one on screen: "Jeff finished the
+ * middle row on the 2026 card." Said in a slip that names the card, because a call as
+ * big as the screen would seem to be about the card under it. `who` is empty when there
+ * is no telling.
+ */
+export function elsewhereMessage(who: string, year: number, lines: readonly BingoLine[], full: boolean): string {
+  const name = who.trim();
+  if (full) return name === '' ? `The whole ${year} card is finished.` : `${name} finished the whole ${year} card.`;
+  const what = `${subtitleFor(lines, false)} on the ${year} card`;
+  if (name !== '') return `${name} finished ${what}.`;
+  return `${capitalise(what)} ${lines.length === 1 ? 'is' : 'are'} finished.`;
+}
+
 /** A sealed square the other person opened. */
 export function unsealedMessage(name: string): string {
   const trimmed = name.trim();

@@ -7,6 +7,7 @@
 //
 // It wears the card's own skin: last year's cream and burgundy for a 2026 card.
 import { useState, type ReactNode } from 'react';
+import { Confirm } from '@/components/Confirm';
 import { Sheet } from '@/components/Sheet';
 import { isSealedFor, nextBoard } from '@/lib/cards';
 import { notify } from '@/lib/notify';
@@ -80,7 +81,6 @@ export function KeptSquareSheet({ board, squareId, onClose }: KeptSquareSheetPro
   };
 
   const lift = () => {
-    setLiftOpen(false);
     if (!square) return;
     useCard
       .getState()
@@ -154,26 +154,15 @@ export function KeptSquareSheet({ board, squareId, onClose }: KeptSquareSheetPro
         onConfirm={did}
       />
 
-      {/* The shared Confirm is always a hall sheet; this question keeps the card's own paper. */}
-      <Sheet
+      <Confirm
         open={open && liftOpen}
         onOpenChange={setLiftOpen}
         title="Lift the daub?"
-        description={liftBody}
+        body={liftBody}
+        confirmLabel="Lift the daub"
         className={paper}
-        footer={
-          <div className="flex gap-3">
-            <button type="button" className="btn btn-outline flex-1" onClick={() => setLiftOpen(false)}>
-              Cancel
-            </button>
-            <button type="button" className="btn btn-printed flex-1" onClick={lift}>
-              Lift the daub
-            </button>
-          </div>
-        }
-      >
-        <p className="t-body">{liftBody}</p>
-      </Sheet>
+        onConfirm={lift}
+      />
     </>
   );
 }

@@ -67,7 +67,7 @@ function card(ideas: number, sealed = 0): Square[] {
 }
 
 const base: GivingInput = {
-  board: { dedication: null },
+  line: 'blank',
   squares: card(17, 3),
   prizes: [],
   previous: { id: 'b26', year: 2026 },
@@ -86,10 +86,13 @@ describe('before you give it', () => {
     expect(link(empty, 'line')).toEqual({ label: 'Write it', field: 'line' });
     expect(empty[0].facts[0].mark).toBe('ball');
 
-    const blank = givingFacts({ ...base, board: { dedication: '   \n ' } });
-    expect(sentences(blank, 'line')).toEqual(['Your line: not written yet']);
+    // Typed, but not on the card: that is not "written".
+    const unsaved = givingFacts({ ...base, line: 'unsaved' });
+    expect(sentences(unsaved, 'line')).toEqual(['Your line: not saved yet']);
+    expect(link(unsaved, 'line')).toEqual({ label: 'Change it', field: 'line' });
+    expect(unsaved[0].facts[0].mark).toBe('ball');
 
-    const written = givingFacts({ ...base, board: { dedication: 'More of these, with you.' } });
+    const written = givingFacts({ ...base, line: 'written' });
     expect(sentences(written, 'line')).toEqual(['Your line: written']);
     expect(link(written, 'line')).toEqual({ label: 'Change it', field: 'line' });
     expect(written[0].facts[0].mark).toBe('blot');

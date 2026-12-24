@@ -91,6 +91,21 @@
   }
 }
 
+/*
+ * A notice never lies over a moment ("Daubed. Undo" would cover the call). It is there
+ * again, with its time still running, when the moment has gone. The second rule is for
+ * what a notice holds: it takes presses even over an open sheet (SheetToast.css).
+ */
+[data-sonner-toaster] {
+  transition: opacity 120ms ease;
+}
+body:has([data-moment]) [data-sonner-toaster] {
+  opacity: 0;
+}
+body:has([data-moment]) [data-sonner-toast] {
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fx-flood,
   .fx-slam,

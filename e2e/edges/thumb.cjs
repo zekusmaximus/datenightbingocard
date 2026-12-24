@@ -99,7 +99,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
 
     await page.goto(ORIGIN);
     await page.getByLabel('Pencil it in').fill('2027-12-30');
-    await page.getByRole('button', { name: 'Add to calendar' }).click();
+    await page.getByRole('button', { name: 'Share the date' }).click();
     await until('the calendar file', async () => /\.ics \(text\/calendar, full\)/.test((await shared())[0]?.[0] ?? ''));
 
     await page.goto(`${ORIGIN}/keepers`);

@@ -45,8 +45,8 @@ export function coachKind(facts: CoachFacts): CoachKind | null {
 }
 
 /**
- * The manifest whose start address carries the couple code. A Home Screen app on an
- * iPhone starts with empty storage, so this is how it finds its card on first launch.
+ * The manifest whose start address carries the couple code. A Home Screen app starts with
+ * empty storage: with this it knows its card, where the browser reads it in time.
  */
 export function joinAwareManifest(code: string): string {
   return `/api/manifest?j=${encodeURIComponent(code)}`;

@@ -3,6 +3,8 @@
 // focus trap, Escape to close).
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Drawer } from 'vaul';
+import { isIos } from '@/lib/device';
+import { useSteadyTap } from '@/lib/steadyTap';
 import { cn } from '@/lib/utils';
 import { Glyph } from './Glyph';
 
@@ -48,12 +50,23 @@ export function Sheet({
   useLayoutEffect(() => {
     if (open) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   }, [open]);
+  const steadyTap = useSteadyTap();
 
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange} shouldScaleBackground={false} dismissible={dismissible}>
+    <Drawer.Root
+      open={open}
+      onOpenChange={onOpenChange}
+      shouldScaleBackground={false}
+      dismissible={dismissible}
+      // iPhones slide the page up by themselves until the field shows above the keyboard.
+      // vaul moving and shrinking the sheet as well left the field underneath it, and the
+      // sheet at the wrong height once the phone was turned.
+      repositionInputs={!isIos()}
+    >
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-50 bg-ink/55" />
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-ink/55" {...steadyTap} />
         <Drawer.Content
+          {...steadyTap}
           // Named text on the sheet, or the hidden sentence below, or nothing at all.
           {...(describedBy ? { 'aria-describedby': describedBy } : description ? {} : { 'aria-describedby': undefined })}
           // Focus goes to the sheet itself, not to its first field: a field would bring the

@@ -5,6 +5,7 @@
 import { coupleNames, numberWord } from '@/lib/cardCopy';
 import { keptDates, openIdeas, photosOf } from '@/lib/cards';
 import { monthName } from '@/lib/dates';
+import { tonightOrToday } from '@/lib/tonight';
 import { otherPersona, personaName, type Board, type Photo, type Prize, type Square } from '@/types';
 import { pickWords, trimWords } from './words';
 
@@ -70,6 +71,8 @@ export interface Lines {
   afterCard: string;
   rest: string;
   back: BackLine;
+  /** "The middle square is tonight.": what the new card asks for. */
+  middle: string;
   /** Null when there is no envelope to show. */
   envelope: string | null;
 }
@@ -97,6 +100,8 @@ export interface ShowInput {
   photos: readonly Photo[];
   /** This card's envelopes. */
   prizes: readonly Prize[];
+  /** When it is being played: "tonight" is only said in the evening. */
+  at: Date;
 }
 
 const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
@@ -169,8 +174,9 @@ function sceneOf(square: Square, photos: readonly Photo[]): DateScene {
   };
 }
 
-export function buildScript({ board, previous, previousSquares, photos, prizes }: ShowInput): Script {
+export function buildScript({ board, previous, previousSquares, photos, prizes, at }: ShowInput): Script {
   const cast = castOf(board);
+  const when = tonightOrToday(at);
   const lastYear = previous && previousSquares.length > 0 ? previous : null;
   const keptSquares = lastYear ? keptDates(previousSquares) : [];
   const scenes = keptSquares.map((square) => sceneOf(square, photos));
@@ -201,9 +207,10 @@ export function buildScript({ board, previous, previousSquares, photos, prizes }
         ? [`${cast.recipient}.`, `${cast.giver} made you something.`]
         : [`${cast.recipient}.`, `Your ${board.year} card is ready.`],
       lastCard: lastYear ? `Your ${lastYear.year} card.` : '',
-      afterCard: quiet ? 'A quiet year on the card. This one starts tonight.' : cameTrueLine(keptSquares.length),
+      afterCard: quiet ? `A quiet year on the card. This one starts ${when}.` : cameTrueLine(keptSquares.length),
       rest: 'The rest are still good.',
       back: backLineOf(board, cast),
+      middle: `The middle square is ${when}.`,
       envelope,
     },
   };

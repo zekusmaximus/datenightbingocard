@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Square } from '@/types';
+import type { Board, Square } from '@/types';
 import {
   broughtTo,
   dayForMonth,
@@ -9,6 +9,7 @@ import {
   landingSquare,
   monthChoices,
   monthIndexOf,
+  nextCard,
   nextYearLine,
   startingDay,
   textToSave,
@@ -122,11 +123,35 @@ describe('roughly when', () => {
 
 describe('the line above "Make the card"', () => {
   it('is only said while it is true', () => {
-    expect(nextYearLine(2026, new Date(2026, 11, 23, 10, 0))).toBe('2027 is almost here.');
-    expect(nextYearLine(2026, new Date(2026, 11, 31, 23, 59, 59))).toBe('2027 is almost here.');
-    expect(nextYearLine(2026, new Date(2027, 0, 1, 0, 0, 0))).toBe("It's 2027.");
-    expect(nextYearLine(2026, new Date(2027, 6, 4))).toBe("It's 2027.");
+    expect(nextYearLine(2026, new Date(2026, 11, 31, 23, 59, 59))).toBeNull();
+    expect(nextYearLine(2026, new Date(2027, 0, 1, 0, 0, 0))).toBe('It’s 2027.');
+    expect(nextYearLine(2026, new Date(2027, 6, 4))).toBe('It’s 2027.');
     expect(nextYearLine(2026, new Date(2028, 0, 1))).toBeNull();
+  });
+});
+
+describe('what a phone may know of the next card', () => {
+  const fresh = { next_started_at: null, next_started_by: null };
+  const gift = { next_started_at: '2026-12-26T19:00:00Z', next_started_by: 'b' as const };
+  const together = { next_started_at: '2026-12-26T19:00:00Z', next_started_by: null };
+  const newer = { id: 'b27' } as Board;
+
+  it('is nothing to tell while nobody has started it', () => {
+    expect(nextCard(fresh, null, 'a')).toBe('none');
+    expect(nextCard(fresh, null, null)).toBe('none');
+  });
+
+  it('is that it is here, once it is', () => {
+    expect(nextCard(fresh, newer, 'a')).toBe('here');
+    expect(nextCard(gift, newer, null)).toBe('here');
+  });
+
+  it('is that a surprise is being prepared only for the one who prepares it', () => {
+    expect(nextCard(gift, null, 'b')).toBe('elsewhere');
+    expect(nextCard(gift, null, 'a')).toBe('hushed');
+    expect(nextCard(gift, null, null)).toBe('hushed');
+    expect(nextCard(together, null, 'b')).toBe('hushed');
+    expect(nextCard(together, null, null)).toBe('hushed');
   });
 });
 

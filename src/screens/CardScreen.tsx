@@ -7,9 +7,11 @@
 //   corner     last year's card peeking in, and "More"
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ClockStrip } from '@/components/ClockStrip';
 import { CallerRack } from '@/components/caller/CallerRack';
 import { BingoGrid } from '@/components/card/BingoGrid';
 import { MoreSheet } from '@/components/card/MoreSheet';
+import { useArrival } from '@/components/card/arrival';
 import { NextEnvelopeLine } from '@/components/envelopes/NextEnvelopeLine';
 import { MiniBlot } from '@/components/ink/Blot';
 import { SquareSheet } from '@/components/square/SquareSheet';
@@ -25,7 +27,7 @@ import { otherPersona, personaName, type Board, type Persona, type Square } from
 function Masthead({ board }: { board: Board }) {
   const boards = useCard((s) => s.boards);
   return (
-    <header className="flex items-end justify-between gap-3 px-4 pb-1.5 pt-3 text-white">
+    <header className="flex items-end justify-between gap-3 px-4 pb-1.5 pt-3 text-white" data-carried="names">
       {/* Set tight and cut to one line: the box reaches down far enough for the tail of a y. */}
       <h1 className="t-names -mb-[0.25em] min-w-0 truncate pb-[0.25em]">{coupleNames(board)}</h1>
       <p className="t-small-label flex-none opacity-90">{cardSerial(cardNumber(boards, board), board.year)}</p>
@@ -190,8 +192,6 @@ export default function CardScreen({ board }: { board: Board }) {
 
   // "?first=1" is how the opening hands over to the card.
   const firstNight = params.get('first') === '1';
-  // Read once: the address forgets it as soon as the offer below is answered.
-  const [arriving] = useState(firstNight);
   const freeSquare = squares.find((s) => s.is_free) ?? null;
   const dismissFirstNight = useCallback(() => {
     const next = new URLSearchParams(params);
@@ -206,9 +206,13 @@ export default function CardScreen({ board }: { board: Board }) {
     openSquare(freeSquare.id, 'first');
   }, [dismissFirstNight, freeSquare, openSquare]);
 
+  const page = useRef<HTMLDivElement>(null);
+  useArrival(page);
+
   return (
     <div className="on-blue flex min-h-dvh flex-col overflow-hidden">
-      <div className={cn('app-column relative flex min-h-dvh flex-col safe-top', arriving && 'card-arrives')}>
+      <ClockStrip />
+      <div ref={page} className="app-column relative flex min-h-dvh flex-col safe-top">
         <Masthead board={board} />
         {isBeingPrepared(board) && <PreparingNotice board={board} />}
         {guest !== null && <LentNotice board={board} holder={guest} />}

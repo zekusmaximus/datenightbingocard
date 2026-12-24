@@ -1,7 +1,7 @@
 // The show's own controls, on top of whatever is playing: the sound switch and the way
 // out ("Skip", as a rule) in the top right, and a quiet, real button at the foot for
 // moving on (the whole screen is a tap target too, but a button is what a keyboard or a
-// screen reader needs).
+// screen reader needs). On a phone held sideways, a word about that in the top left.
 import { forwardRef } from 'react';
 
 /** What the controls sit on: last year's cream or newsprint, then night, pink and hall blue. */
@@ -20,7 +20,12 @@ interface ShowChromeProps {
 export const ShowChrome = forwardRef<HTMLButtonElement, ShowChromeProps>(function ShowChrome({ tone, sound, onSound, leave, go }, goRef) {
   return (
     <>
-      <div className="op-chrome absolute right-2 z-30 flex items-center gap-1" data-tone={tone} style={{ top: 'calc(var(--safe-top) + 0.25rem)' }}>
+      <p className="op-chrome op-turn" data-tone={tone}>
+        Turn the phone upright.
+      </p>
+
+      {/* Well apart: reaching for the sound must not end the show. */}
+      <div className="op-chrome absolute right-2 z-30 flex items-center gap-5" data-tone={tone} style={{ top: 'calc(var(--safe-top) + 0.25rem)' }}>
         <button
           type="button"
           className="op-plain"
@@ -40,7 +45,7 @@ export const ShowChrome = forwardRef<HTMLButtonElement, ShowChromeProps>(functio
             leave.onLeave();
           }}
         >
-          <span className="max-w-[44vw] truncate">{leave.label}</span>
+          <span className="-mb-[0.25em] max-w-[44vw] truncate pb-[0.25em]">{leave.label}</span>
         </button>
       </div>
 

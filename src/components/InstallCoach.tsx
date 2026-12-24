@@ -24,9 +24,10 @@ export function InstallCoach() {
   const ready = phase === 'ready';
   const code = ready && board ? board.couple_code : null;
 
-  // On an iPhone the installed app starts with empty storage. Pointing the manifest at
-  // the one that carries the couple code makes it open on the card, whenever they add
-  // it: now, or weeks after the slip has gone.
+  // On an iPhone the installed app starts with empty storage. This manifest carries the
+  // couple code, for a browser that reads it at the moment of adding. Safari does not: it
+  // keeps the one it read as the page loaded. There the cookie behind /api/session has to
+  // bring the card back.
   useEffect(() => {
     if (!device.ios || device.standalone || !code) return;
     const link = document.getElementById('app-manifest');
@@ -91,7 +92,8 @@ export function InstallCoach() {
               Keep this card on your Home Screen
             </h2>
             <p className="t-caption mt-1">
-              {kind === 'ios' ? 'Tap Share, then Add to Home Screen. The card stays signed in there.' : 'The card stays signed in there.'}
+              {kind === 'ios' && "In Safari's menu tap Share, then Add to Home Screen. "}
+              The card stays signed in there.
             </p>
           </div>
         </div>

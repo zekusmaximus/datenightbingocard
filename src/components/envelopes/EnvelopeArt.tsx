@@ -2,7 +2,7 @@
 // corners, flat. Foil while its contents are not this phone's to know; plain newsprint
 // once they are. The flap is one triangle hinged on the top edge: down over the seam
 // when sealed, flipped up above the body when open.
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { Foil } from '@/components/ink/Foil';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/lib/utils';
@@ -18,13 +18,22 @@ interface EnvelopeArtProps {
 /** Height of the flap, and so of the room kept above the body for it to open into. */
 const FLAP = 34;
 const HALL = 'hsl(var(--hall))';
+/** The flap and the foil take the same time. */
+const OPENS_IN_MS = 480;
 
 export function EnvelopeArt({ foil, flapUp, glint = false, children }: EnvelopeArtProps) {
   const reduced = useReducedMotion();
+  // Foil that has been on the screen fades as the flap lifts, instead of being gone at once.
+  const hadFoil = useRef(foil);
+  if (foil) hadFoil.current = true;
   return (
     <div className="relative" style={{ paddingTop: FLAP }}>
       <div className="relative border-2 border-hall">
-        {foil && <Foil glint={glint} className="absolute inset-0" />}
+        {hadFoil.current && (
+          <div className="absolute inset-0" style={{ opacity: foil ? 1 : 0, transition: reduced ? 'none' : `opacity ${OPENS_IN_MS}ms ease` }}>
+            <Foil glint={glint && foil} className="absolute inset-0" />
+          </div>
+        )}
         {/* The seam the flap closes onto. It stays when the flap is up: the throat of an open envelope. */}
         <svg
           aria-hidden="true"
@@ -53,7 +62,7 @@ export function EnvelopeArt({ foil, flapUp, glint = false, children }: EnvelopeA
           height: FLAP,
           transformOrigin: '50% 0',
           transform: flapUp ? 'scaleY(-1)' : 'scaleY(1)',
-          transition: reduced ? 'none' : 'transform 480ms var(--ease-bloom)',
+          transition: reduced ? 'none' : `transform ${OPENS_IN_MS}ms var(--ease-bloom)`,
         }}
       >
         <polygon
