@@ -97,7 +97,7 @@ export function toDataError(error: unknown, fallback: string): DataError {
   }
   if (/this card is kept|has been opened: its line/i.test(message)) {
     // A kept card took the edit as far as the database and was refused there.
-    return new DataError('forbidden', "That part of the card is kept as it was and can't be changed any more.", error);
+    return new DataError('forbidden', "That part of the card is kept as it was and can't be changed anymore.", error);
   }
   if (/too many cards/i.test(message)) {
     return new DataError('forbidden', 'This phone has started several cards already. Join the one you want with its code instead.', error);

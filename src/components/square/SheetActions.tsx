@@ -50,7 +50,7 @@ export function SheetActions({ open, onOpenChange, title, actions, otherName, on
         )}
         {actions.upNext === 'put' && <Row label="Put it up next" hint="It waits under the card as the next date." onPick={() => onPick('put-up-next')} />}
         {actions.upNext === 'take' && (
-          <Row label="Take it off up next" hint="It stays on the card. Nothing is up next." onPick={() => onPick('take-off-up-next')} />
+          <Row label="Not next after all" hint="It stays on the card. Nothing is up next." onPick={() => onPick('take-off-up-next')} />
         )}
         {actions.lift && <Row label="Lift the daub" hint="The ink comes off. Your photos and lines stay." onPick={() => onPick('lift')} />}
         {actions.clear && <Row label="Clear this square" hint="The idea goes. The square is blank again." danger onPick={() => onPick('clear')} />}

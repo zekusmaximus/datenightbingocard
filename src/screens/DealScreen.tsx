@@ -1,7 +1,7 @@
 // Making next year's card from this year's.
 //
 //   who      whose phone this is, if it has not said (the new card needs to know who made it)
-//   which    the ideas that have not happened yet, each with a tick box, all ticked
+//   which    the ideas that have not happened yet, each with a check box, all checked
 //   how      a gift for the other person, or made together
 //   make     the chosen ideas are dealt over the new card, around the free space
 //
@@ -30,19 +30,19 @@ const FOCUS_RING =
 
 interface IdeaRowProps {
   square: Square;
-  ticked: boolean;
-  /** Ticked a moment ago, by hand. */
+  checked: boolean;
+  /** Checked a moment ago, by hand. */
   fresh: boolean;
   onToggle: (id: string) => void;
 }
 
-function IdeaRow({ square, ticked, fresh, onToggle }: IdeaRowProps) {
+function IdeaRow({ square, checked, fresh, onToggle }: IdeaRowProps) {
   const teaser = (square.teaser ?? '').trim();
   return (
     <li>
       <label className="relative flex min-h-[48px] cursor-pointer items-start gap-3 py-2">
-        <input type="checkbox" className="peer visually-hidden" checked={ticked} onChange={() => onToggle(square.id)} />
-        <TickMark on={ticked} fresh={fresh} className={`mt-0.5 ${FOCUS_RING}`} />
+        <input type="checkbox" className="peer visually-hidden" checked={checked} onChange={() => onToggle(square.id)} />
+        <TickMark on={checked} fresh={fresh} className={`mt-0.5 ${FOCUS_RING}`} />
         <span className="min-w-0 flex-1 pt-0.5">
           <span className="t-label block break-words">{square.title}</span>
           {teaser && <span className="t-caption mt-0.5 block break-words italic text-ink-soft">{teaser}</span>}
@@ -92,8 +92,8 @@ function DealForm({ source, persona, making, onMake }: DealFormProps) {
   const ideas = useMemo(() => open.filter((s) => !(s.is_surprise && !s.revealed_at)), [open]);
   const sealedBehind = open.length - ideas.length;
 
-  // Kept as what was unticked, so everything starts ticked.
-  const [unticked, setUnticked] = useState<ReadonlySet<string>>(() => new Set());
+  // Kept as what was unchecked, so everything starts checked.
+  const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(() => new Set());
   const [fresh, setFresh] = useState<string | null>(null);
   const [asGift, setAsGift] = useState(true);
   const [howChosen, setHowChosen] = useState(false);
@@ -102,24 +102,24 @@ function DealForm({ source, persona, making, onMake }: DealFormProps) {
     setHowChosen(true);
   };
 
-  const chosen = ideas.filter((s) => !unticked.has(s.id));
+  const chosen = ideas.filter((s) => !unchecked.has(s.id));
   const tooMany = Math.max(0, chosen.length - MAX_CARRIED);
 
   const toggle = (id: string) => {
-    setFresh(unticked.has(id) ? id : null);
-    setUnticked((prev) => {
+    setFresh(unchecked.has(id) ? id : null);
+    setUnchecked((prev) => {
       const set = new Set(prev);
       if (!set.delete(id)) set.add(id);
       return set;
     });
   };
-  const tickAll = () => {
+  const checkAll = () => {
     setFresh(null);
-    setUnticked(new Set());
+    setUnchecked(new Set());
   };
-  const untickAll = () => {
+  const uncheckAll = () => {
     setFresh(null);
-    setUnticked(new Set(ideas.map((s) => s.id)));
+    setUnchecked(new Set(ideas.map((s) => s.id)));
   };
 
   const make = () => {
@@ -137,11 +137,11 @@ function DealForm({ source, persona, making, onMake }: DealFormProps) {
           <div aria-live="polite">
             {tooMany > 0 && (
               <p className="t-caption mb-3">
-                More are ticked than the card has room for. It takes {MAX_CARRIED}, because the middle square is the free space. Untick{' '}
+                More are checked than the card has room for. It takes {MAX_CARRIED}, because the middle square is the free space. Uncheck{' '}
                 {numberWord(tooMany)} to go on.
               </p>
             )}
-            {ideas.length > 0 && chosen.length === 0 && <p className="t-caption mb-3 italic">Nothing is ticked, so the {next} card starts blank.</p>}
+            {ideas.length > 0 && chosen.length === 0 && <p className="t-caption mb-3 italic">Nothing is checked, so the {next} card starts blank.</p>}
           </div>
           <button type="button" className="btn btn-printed btn-block" disabled={tooMany > 0 || making} onClick={make}>
             {making ? 'Making the card' : 'Make the card'}
@@ -162,16 +162,16 @@ function DealForm({ source, persona, making, onMake }: DealFormProps) {
                 They come along to {next}. The rest stay on the {source.year} card, still good, and can be brought over later.
               </p>
               <div className="mt-1 flex gap-5">
-                <button type="button" className="btn btn-plain" onClick={tickAll} disabled={chosen.length === ideas.length}>
-                  Tick all
+                <button type="button" className="btn btn-plain" onClick={checkAll} disabled={chosen.length === ideas.length}>
+                  Check all
                 </button>
-                <button type="button" className="btn btn-plain" onClick={untickAll} disabled={chosen.length === 0}>
-                  Untick all
+                <button type="button" className="btn btn-plain" onClick={uncheckAll} disabled={chosen.length === 0}>
+                  Uncheck all
                 </button>
               </div>
               <ul className="mt-1 border-y-2 border-hall py-1">
                 {ideas.map((square) => (
-                  <IdeaRow key={square.id} square={square} ticked={!unticked.has(square.id)} fresh={fresh === square.id} onToggle={toggle} />
+                  <IdeaRow key={square.id} square={square} checked={!unchecked.has(square.id)} fresh={fresh === square.id} onToggle={toggle} />
                 ))}
               </ul>
             </>
@@ -202,7 +202,7 @@ function DealForm({ source, persona, making, onMake }: DealFormProps) {
               fresh={howChosen}
               onChoose={() => chooseHow(false)}
               title="We’re making it together"
-              line="It is on both phones straight away."
+              line="It is on both phones right away."
             />
           </div>
         </section>

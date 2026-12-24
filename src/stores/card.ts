@@ -1572,7 +1572,7 @@ export const useCard = create<CardState>()(
         addPhoto: async (squareId, file, id = crypto.randomUUID()) => {
           const { full, thumb, width, height } = await preparePhoto(file);
           const pressed = get().squares.find((s) => s.id === squareId);
-          if (!pressed) throw new DataError('unknown', "That square isn't on this card any more.");
+          if (!pressed) throw new DataError('unknown', "That square isn't on this card anymore.");
           // Its date may have moved to another square while the picture was being made smaller.
           const square = whereNow(pressed);
           const { photos, waitingPhotos } = get();
@@ -1616,7 +1616,7 @@ export const useCard = create<CardState>()(
           // Once next year's card has been started, this one is what its opening looks back
           // on. (The other person may not know there is a next one yet: say nothing of it.)
           if (!board || board.archived_at !== null || board.next_started_at !== null) {
-            throw new DataError('forbidden', "This card can't be started over any more.");
+            throw new DataError('forbidden', "This card can't be started over anymore.");
           }
           await api.resetCard(boardId);
           confirmed += 1;

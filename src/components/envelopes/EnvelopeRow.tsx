@@ -142,7 +142,7 @@ export function EnvelopeRow({ board, envelope, persona, glint = false }: Envelop
           <p className="t-caption mt-1 text-ink-soft">Done on {formatDay(envelope.prize.done_on)}.</p>
         ) : (
           <div className="mt-2 flex items-center justify-between gap-3">
-            <p className="t-label text-hall">Done it?</p>
+            <p className="t-label text-hall">Did it?</p>
             <button type="button" className="btn btn-outline btn-small min-h-[44px]" onClick={() => void markDone()}>
               We did this
             </button>

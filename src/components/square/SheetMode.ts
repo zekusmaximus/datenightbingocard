@@ -29,7 +29,7 @@ export interface SheetActionSet {
   edit: boolean;
   seal: boolean;
   unseal: boolean;
-  /** "put" offers "Put it up next"; "take" offers "Take it off up next". */
+  /** "put" offers "Put it up next"; "take" offers "Not next after all". */
   upNext: 'put' | 'take' | null;
   /** Let the other person scratch this phone's own sealed square, here. */
   handOver: boolean;
