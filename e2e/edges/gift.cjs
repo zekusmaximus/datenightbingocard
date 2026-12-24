@@ -72,6 +72,29 @@ module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SEC
     expect((await t.board()).opened_at === null, 'the gift was opened');
   });
 
+  check('"Not Ashley?" without a signal says so, and can be pressed again', 'given', async (t) => {
+    const { page } = await t.stranger(`/#j=${t.sb.code2027}&p=a`, { serviceWorkers: 'block' });
+    const notMe = page.getByRole('button', { name: 'Not Ashley?' });
+    await notMe.waitFor({ timeout: 20000 });
+    let asked = 0;
+    await page.route('**/rpc/set_my_persona*', async (route) => {
+      asked += 1;
+      // The first press has no signal; the second gets its answer long after the next one was given.
+      if (asked === 2) await sleep(3000);
+      return asked <= 2 ? route.abort('connectionfailed').catch(() => undefined) : route.continue();
+    });
+    await notMe.click();
+    await page.getByText('Couldn’t reach the card.').waitFor({ timeout: 5000 });
+    await notMe.click({ timeout: 5000 });
+    await whose(page).waitFor();
+    await page.getByRole('button', { name: 'Jeff' }).click();
+    await until('the words the giver wrote', async () => (await tile(page, 3).innerText()).includes('Hot air balloon'), 15000);
+    for (let i = 0; i < 16; i += 1) {
+      await sleep(250);
+      expect((await tile(page, 3).innerText()).includes('Hot air balloon'), 'the late answer turned the phone into the other person’s');
+    }
+  });
+
   check('"Skip" on the cover leaves the gift unopened, and it can still be watched', 'given', async (t) => {
     const { page } = await t.as('ashley', { opening: true, reducedMotion: 'reduce' });
     await page.locator('.op-open').waitFor({ timeout: 15000 });

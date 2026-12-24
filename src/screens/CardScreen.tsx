@@ -123,9 +123,10 @@ function LastYearCorner({ board }: { board: Board }) {
  */
 function FirstNightSlip({ onAdd, onDismiss }: { onAdd: () => void; onDismiss: () => void }) {
   return (
-    // No entrance of its own: it comes in with the rest of the page (useArrival).
-    <div className="paper mx-3 mt-2 flex items-center justify-between gap-3 border-2 border-hall px-3 py-2" role="status">
-      <p className="t-caption min-w-0">{tonightOrToday() === 'tonight' ? 'Tonight' : 'Today'} is your free space. Add a photo of it?</p>
+    // No entrance of its own: it comes in with the rest of the page (useArrival). On the
+    // smallest phones the buttons go under the words, which would be a column of single ones.
+    <div className="paper mx-3 mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-2 border-hall px-3 py-2" role="status">
+      <p className="t-caption min-w-[7.5rem] flex-1">{tonightOrToday() === 'tonight' ? 'Tonight' : 'Today'} is your free space. Add a photo of it?</p>
       <div className="flex flex-none items-center gap-1">
         <button type="button" className="btn btn-printed btn-small" onClick={onAdd}>
           Add a photo

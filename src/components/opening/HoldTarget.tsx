@@ -5,7 +5,7 @@
 // It is a real button. From the keyboard (or a switch, or a screen reader) one press
 // does it, and so does one tap when the phone has asked for less motion.
 import { useEffect, useRef } from 'react';
-import { isMadeUpTouch } from '@/lib/device';
+import { isMadeUpTouch, NO_TOUCH_MS } from '@/lib/device';
 import { cn } from '@/lib/utils';
 import { stepHold, wedge } from './geometry';
 import { useLatest } from './hooks';
@@ -114,7 +114,8 @@ export function HoldTarget({ ring, disabled, instant, onPress, onLetGo, onComple
         press(event.pointerId, event.currentTarget);
       }}
       onPointerUp={(event) => {
-        madeUp.current = isMadeUpTouch(pressedAt.current, event);
+        // Nobody is asked here, so a finger that only brushes the square must never pass for it.
+        madeUp.current = isMadeUpTouch(pressedAt.current, event, NO_TOUCH_MS);
         release(event.pointerId);
       }}
       onPointerCancel={(event) => release(event.pointerId)}

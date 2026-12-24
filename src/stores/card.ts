@@ -341,6 +341,8 @@ let confirmed = 0;
 
 /** Whose phone this is, while the answer is still on its way to the server. */
 let saying: { persona: Persona | null } | null = null;
+/** Counts the answers to "Whose phone is this?": only the last one matters. */
+let answers = 0;
 
 /** Tells the server whose phone this is. Until it knows, its rows may not say otherwise (see load). */
 async function sayWhose(boardId: string, persona: Persona | null): Promise<void> {
@@ -1489,6 +1491,7 @@ export const useCard = create<CardState>()(
           const userId = await api.signInThisPhone();
           set({ userId });
           const boardId = await api.createCard({ personA, personB, year });
+          confirmed += 1;
           clearLeft();
           clearPendingInvitation();
           await load();
@@ -1509,6 +1512,8 @@ export const useCard = create<CardState>()(
           const userId = await api.signInThisPhone();
           set({ userId });
           const joinedId = await api.joinCard(code);
+          // Rows asked for before this phone was on the card do not hold it.
+          confirmed += 1;
           clearLeft();
           clearPendingInvitation();
           await load();
@@ -1572,16 +1577,20 @@ export const useCard = create<CardState>()(
 
         setPersona: async (boardId, persona) => {
           get().takePhoneBack();
+          const answer = (answers += 1);
+          const { members: previous, personaFromLink } = get();
           set({ personaFromLink: null });
           usePrefs.getState().setPersonaHint(persona);
-          const previous = get().members;
           set((s) => ({ members: s.members.map((m) => (m.user_id === s.userId ? { ...m, persona } : m)) }));
           try {
             await sayWhose(boardId, persona);
             persistCookie();
           } catch (error) {
+            // Answered again in the meantime: what became of this one is of no interest.
+            if (answer !== answers) return;
             // Only this phone's own rows: the rest may have been fetched afresh since.
             set((s) => ({
+              personaFromLink,
               members: s.members.map((m) => (m.user_id === s.userId ? { ...m, persona: personaOn(previous, m.user_id, m.board_id) } : m)),
             }));
             throw toDataError(error, "Couldn’t save whose phone this is.");

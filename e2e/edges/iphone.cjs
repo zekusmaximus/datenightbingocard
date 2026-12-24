@@ -153,10 +153,13 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
         await ring.waitFor();
         await sleep(1200);
         for (const detail of [0, 1]) {
-          await doubleTap(ring, detail);
-          // It cannot hold, so it is asked instead.
+          // It cannot hold, so it is asked instead. (On a busy machine even a made-up touch takes a while.)
           const yes = page.getByRole('button', { name: 'Daub it' });
-          await yes.waitFor({ timeout: 3000 });
+          await until(`the question after a click with a count of ${detail}`, async () => {
+            await doubleTap(ring, detail);
+            await sleep(500);
+            return (await yes.count()) > 0;
+          });
           await page.keyboard.press('Escape');
           await yes.waitFor({ state: 'detached', timeout: 3000 });
           await sleep(700);

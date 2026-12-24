@@ -39,12 +39,18 @@ const SANS = fontStack('Nunito', { regular: 400, bold: 600 }, [
   { regular: nunitoExt400, italic: nunitoExt400Italic, bold: nunitoExt600 },
   { regular: nunitoViet400, italic: nunitoViet400Italic, bold: nunitoViet600 },
 ]);
-// Their words are never broken with a hyphen they did not write. Only what no line could
-// hold, like a pasted link, is cut into pieces: the empty ones between them print no hyphen.
-const LONGEST_WHOLE_WORD = 24;
-Font.registerHyphenationCallback((word) =>
-  word.length <= LONGEST_WHOLE_WORD ? [word] : (word.match(/.{1,6}/gsu) ?? [word]).flatMap((piece) => [piece, '']).slice(0, -1),
-);
+// Their words are never broken with a hyphen they did not write. Only what a square of the
+// printed card could not hold may be broken: three places joined by slashes, or a pasted
+// link. It breaks after a slash or a hyphen of their own, and only a part without either
+// is cut in two. The empty pieces in between are what keeps a hyphen from being printed.
+const LONGEST_WHOLE_WORD = 17;
+const LONGEST_PART = 14;
+Font.registerHyphenationCallback((word) => {
+  if (word.length <= LONGEST_WHOLE_WORD) return [word];
+  const parts = word.match(/[^/-]*[/-]+|[^/-]+/gu) ?? [word];
+  const pieces = parts.flatMap((part) => (part.length <= LONGEST_PART ? [part] : (part.match(/.{1,10}/gsu) ?? [part])));
+  return pieces.flatMap((piece) => [piece, '']).slice(0, -1);
+});
 
 const CREAM = '#FDF8F6';
 const BURGUNDY = '#8B2942';

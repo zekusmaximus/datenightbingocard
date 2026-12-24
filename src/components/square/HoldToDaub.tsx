@@ -13,6 +13,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
 } from 'react';
 import { Confirm } from '@/components/Confirm';
@@ -155,14 +156,15 @@ export function HoldToDaub({ onDaub, label = 'Hold to daub', disabled = false, s
     letGo();
   };
 
-  const onClick = () => {
+  const onClick = (e: MouseEvent<HTMLButtonElement>) => {
     if (disabled || phaseRef.current !== 'idle') return;
     if (reduced) {
       setAsking(true);
       return;
     }
-    // A click that no press led up to comes from a screen reader or a switch: it cannot hold.
-    if (performance.now() - pressEndedAt.current > CLICK_AFTER_PRESS_MS) setAsking(true);
+    // A click that no finger led up to (it says so with a count of 0, or came by itself)
+    // is a screen reader's or a switch's: it cannot hold.
+    if (e.detail === 0 || performance.now() - pressEndedAt.current > CLICK_AFTER_PRESS_MS) setAsking(true);
   };
 
   const seed = useMemo(() => hashSeed(`hold:${label}`), [label]);
