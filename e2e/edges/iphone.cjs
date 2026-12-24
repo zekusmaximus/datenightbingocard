@@ -1,6 +1,6 @@
 // An iPhone in the hand: a finger that is never quite still, a first visit, a clock over the
 // top of the page, squares narrower than a long word, and a cage the eye can follow.
-module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing, ORIGIN }) => {
+module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn, daubRing, watchOpening, ORIGIN }) => {
   const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
   /** The height of the clock and the camera in the app from the Home Screen. */
   const CLOCK = 59;
@@ -131,6 +131,29 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing, 
     await sleep(3000);
     const loads = await page.evaluate(() => sessionStorage.getItem('loads'));
     expect(loads === '1', `the page was loaded ${loads} times`);
+  });
+
+  check('the opening and the card go on when the page has lost its message channels', 'given', async (t) => {
+    // What Safari 26.6 and 27 leave behind when an iPhone short of memory ends their network
+    // process (see index.html). Nothing says so: messages are taken and never arrive.
+    const before = (context) =>
+      context.addInitScript(() => {
+        const post = MessagePort.prototype.postMessage;
+        MessagePort.prototype.postMessage = function (...args) {
+          if (!window.channelsAreDead) post.apply(this, args);
+        };
+      });
+    const { page } = await t.as('ashley', { opening: true, before });
+    await page.locator('.op-open:not([disabled])').waitFor({ timeout: 15000 });
+    await page.evaluate(() => void (window.channelsAreDead = true));
+    await watchOpening(page);
+    await tile(page, 20).click();
+    await page.getByLabel('The date').fill('Night market');
+    await closeSheet(page);
+    await until('the idea to be saved', async () => (await t.square(20)).title === 'Night market');
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await sheet(page).getByText('Settings', { exact: true }).click();
+    await page.getByRole('button', { name: 'Take this phone off' }).waitFor({ timeout: 8000 });
   });
 
   check('a page scrolls under a strip, not under the clock', 'played', async (t) => {

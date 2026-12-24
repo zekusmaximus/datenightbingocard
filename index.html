@@ -26,6 +26,37 @@
     <link rel="alternate icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" id="app-manifest" href="/manifest.webmanifest" />
+
+    <!-- React works in short turns and calls each one over a message channel. Safari 26.6 and
+         27 can lose every channel of a page for good, without a word, when an iPhone short of
+         memory ends their network process: the app would stand still, in the middle of the
+         opening if it comes to that. (https://bugs.webkit.org/show_bug.cgi?id=327470)
+         React prefers setImmediate where there is one. This one calls each turn twice, over a
+         channel and by a timer, and the first call counts. It has to be here before React is. -->
+    <script>
+      (function () {
+        if (window.setImmediate || !window.MessageChannel) return;
+        var channel = new MessageChannel();
+        var waiting = new Map();
+        var last = 0;
+        function run(id) {
+          var turn = waiting.get(id);
+          if (!turn) return;
+          waiting.delete(id);
+          clearTimeout(turn.timer);
+          turn.work();
+        }
+        channel.port1.onmessage = function (event) {
+          run(event.data);
+        };
+        window.setImmediate = function (work) {
+          var id = ++last;
+          waiting.set(id, { work: work, timer: setTimeout(run, 0, id) });
+          channel.port2.postMessage(id);
+          return id;
+        };
+      })();
+    </script>
   </head>
 
   <body>
