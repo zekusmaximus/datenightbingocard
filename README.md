@@ -8,13 +8,14 @@ This is the 2027 edition. The 2026 card is still here, kept as it was.
 
 - **The card.** A 5x5 sheet. Write a date idea in a square, press and hold to daub it when it has happened, then keep a photo and a line each about it. The foot of the card shows one blot per date; nothing counts what is left.
 - **Lines.** Rows, columns and diagonals are detected. A finished line gets a streak of ink and is called out on both phones.
-- **Sealed squares.** Either person can write an idea as a surprise for the other. It sits under foil until it is scratched open. While a new idea is being written, the other phone is told only that someone is writing in that square; the words follow when the form is closed.
+- **Sealed squares.** Either person can write an idea as a surprise for the other. It sits under foil until it is scratched open. While a new idea is being written, the other phone is told only that someone is writing in that square; the words follow when the form is closed. An app closed halfway through opens again on the same form, with everything in it and nothing given away.
 - **The caller.** "Call a date" rolls out a bingo ball that names a square. It can be pencilled in and added to a calendar. It never sends reminders.
 - **Envelopes.** Five small prizes the two write for each other, opened by patterns on the card: the first date, three in a row, a line, two lines, a full house.
 - **A new card each year.** In December one person makes next year's card, carrying over the ideas that still sound good. It can be prepared in secret and handed over with an invitation (a link, a QR code or a printed ticket). The first time it is opened it plays an opening that looks back at the year before.
 - **Last year's card is kept.** Once the new card is handed over, the old one becomes a keepsake: late dates and memories can still be added and corrected, one square at a time, but its ideas and photos can no longer be removed, and nothing can change many of its squares at once. This is enforced by the database, so neither an old copy of the app nor a bug can wipe a year that is over.
 - **The keepers.** The dates that happened, as a book, with a PDF export. On an iPhone every download (the book, the photos, a full copy, a calendar entry) goes through the share sheet, because a Home Screen app cannot save files any other way.
-- **Two phones in step.** A change on one phone shows on the other within a second or so; if the live connection is down, the app catches up when it comes back to the foreground. Changes made without a connection are kept and sent later.
+- **Two phones in step.** A change on one phone shows on the other within a second or so; while the live connection is down, the app looks for news every 25 seconds and whenever it comes back to the foreground. Words and photos added without a connection are kept on the phone and go by themselves later.
+- **Room for both.** If both write in the same blank square, the first idea to be saved stays and the other moves, whole, to the next free square. With no square free it waits on its writer's phone for one. If both change the same words of an idea while one of them has no signal, that phone asks which to keep.
 
 ## How a phone gets on a card
 
@@ -38,11 +39,11 @@ Vite, React 18, TypeScript (strict), Tailwind, Zustand, Supabase (Postgres, anon
 
 ```
 api/                     Vercel functions
-e2e/                     database tests, API tests, browser helpers, upgrade rehearsal
+e2e/                     database tests, API tests, browser checks (e2e/edges/, by topic), upgrade rehearsal
 public/                  icons, service-worker takeover script
 src/lib/                 the rules: lines, envelopes, dates, links, ink geometry (unit tested)
 src/data/                everything the app asks of the server; live updates; photo preparation
-src/stores/              the card store (optimistic saves, offline outbox) and per-phone preferences
+src/stores/              the card store (optimistic saves; what waits for a signal) and per-phone preferences
 src/components/          the card, ink, sheets, and each feature's parts
 src/screens/             one file per screen
 supabase/migrations/     the schema
@@ -87,12 +88,12 @@ e2e/rehearse-upgrade.sh        # resets the local database to the 2026 schema, s
 npm run test:db                # row-level security, hand-over, kept cards, live sync, against that database
 npm run build && node e2e/serve.mjs --dir dist --port 4173 &
 node e2e/ritual.cjs --origin=http://127.0.0.1:4173   # the whole yearly ritual on two phones in a real browser
-node e2e/edges.cjs --origin=http://127.0.0.1:4173    # the awkward moments: no signal, a borrowed phone, an app closed mid-save
+node e2e/edges.cjs --origin=http://127.0.0.1:4173    # the awkward moments: no signal, two people on one square, a borrowed phone, an app closed mid-save
 node e2e/sw-update.cjs dist                          # a newer build waits for the end of a sentence, or of the opening
 node e2e/sw-takeover.cjs <2026-build-dir> <new-build-dir>   # a phone on the 2026 build moves to the new one by itself
 ```
 
-The browser checks need [Playwright](https://playwright.dev) with Chromium, which is not a dependency of the app. They have only ever run in Chromium: sound, vibration, the share sheet and the Home Screen behave differently on a real iPhone and need a look there.
+The browser checks need [Playwright](https://playwright.dev) with Chromium, which is not a dependency of the app. With `--browser=webkit` they run in WebKit instead, the engine of every browser on an iPhone (once: `npx playwright install webkit`). That is Safari's engine, not an iPhone: sound, vibration, the keyboard, the share sheet and the Home Screen need a look on a real one. `edges.cjs` also takes `--in=signal,together` (files in `e2e/edges/`), `--only=<words from the name>` and `--at-once=<how many side by side>`.
 
 Two read-only helpers for a live database:
 
@@ -146,6 +147,8 @@ With only one phone at hand, the giver taps **Play it on this phone** and passes
 **A phone opens to "Couple code" instead of the card.** It has lost its sign-in. Open the invitation link on it, or type the code shown on the other phone under More, then Invitation.
 
 **"The database is missing the 2027 update."** The build is newer than the schema. Apply the migration.
+
+**A photo says it hasn't been sent yet.** It is safe on the phone that took it and goes by itself once there is a connection, also after the app was closed. "Try now" sends it at once.
 
 **A phone still shows the 2026 app.** Close it and open it again; the new version takes over on the next launch at the latest.
 
