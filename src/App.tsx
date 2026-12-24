@@ -41,12 +41,11 @@ function Splash({ message = 'Finding your card' }: { message?: string }) {
     const timer = setTimeout(() => setSlow(true), SAY_TRYING_AFTER_MS);
     return () => clearTimeout(timer);
   }, []);
-  // In the last weeks of a year the ball already shows the year to come.
-  const year = now().getMonth() >= 10 ? now().getFullYear() + 1 : now().getFullYear();
   return (
     <div className="on-blue flex min-h-dvh flex-col items-center justify-center gap-6 p-8 text-center" role="status">
+      {/* The year it is, never the one to come: a card for that may still be a secret. */}
       <Ball size={84} pink sway>
-        {yearDigits(year)}
+        {yearDigits(now().getFullYear())}
       </Ball>
       <p className="t-label">
         {message}

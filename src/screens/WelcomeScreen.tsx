@@ -1,6 +1,6 @@
 // The way in: what a phone shows when it is on no card yet.
 //
-//   the ball   the year to come, waiting at the top of its pole
+//   the ball   the year it is, waiting at the top of its pole
 //   the code   join the card your partner's phone is on
 //   the rule   under it, much smaller: start a card when neither of you has one
 //
@@ -21,8 +21,7 @@ export default function WelcomeScreen() {
   const notice = useCard((s) => s.notice);
   const reduced = useReducedMotion();
   const [starting, setStarting] = useState(false);
-  // The same year the splash showed a moment ago, and the year a new card would be for.
-  const [year] = useState(() => defaultCardYear(now()));
+  const [today] = useState(now);
 
   return (
     <div className="on-night min-h-dvh">
@@ -35,7 +34,8 @@ export default function WelcomeScreen() {
         <div className="flex-1" />
         <div className="flex flex-col items-center text-center">
           <Ball size={96} pink sway={!reduced}>
-            {yearDigits(year)}
+            {/* As on the splash: a card for the year to come may still be a secret. */}
+            {yearDigits(today.getFullYear())}
           </Ball>
           <h1 className="t-title mt-7">Date Bingo</h1>
           <p className="t-teaser mt-2 text-balance">A year of dates for two, played as a bingo card.</p>
@@ -60,7 +60,7 @@ export default function WelcomeScreen() {
         </div>
       </main>
 
-      <StartCardSheet open={starting} onOpenChange={setStarting} year={year} />
+      <StartCardSheet open={starting} onOpenChange={setStarting} year={defaultCardYear(today)} />
     </div>
   );
 }
