@@ -1,5 +1,5 @@
 // Whose phone it is, and whose gift: a borrowed phone, the giver's own link, the opening.
-module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SECRETS, ORIGIN }) => {
+module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SECRETS, ORIGIN, ENGINE }) => {
   /** New Year's Eve, for the words that go by the clock. */
   const EVE = 'clock=2026-12-31T21:00:00';
   const middle = (page) => page.locator('button[aria-label="Daub it"]');
@@ -143,9 +143,16 @@ module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SEC
   });
 
   check('a thumb that stays on the middle square does not skip what comes next', 'given', async (t) => {
-    const { page } = await t.as('jeff', { at: `/opening?rehearse=1&${EVE}`, reducedMotion: 'reduce' });
+    const { page, context } = await t.as('jeff', { at: `/opening?rehearse=1&${EVE}` });
     await watchOpening(page, { stopAt: (now) => now === 'daub' });
-    await holdOn(page, middle(page), 3000);
+    if (ENGINE === 'chromium') {
+      // A real finger: lifting it can count as a tap where a mouse button would not.
+      const { x, y, width, height } = await middle(page).boundingBox();
+      const finger = await context.newCDPSession(page);
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] });
+      await sleep(3000);
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else await holdOn(page, middle(page), 3000);
     await sleep(500);
     expect((await page.locator('.on-blue p', { hasText: /That.s the first one/ }).count()) === 1, 'the show went on without them');
   });

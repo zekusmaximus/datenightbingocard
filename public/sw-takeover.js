@@ -29,9 +29,11 @@ function pageHandlesUpdates(page) {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      // navigate() only works on pages this worker controls.
-      await self.clients.claim();
+      // The pages that were running on the worker before this one. The page of a first visit
+      // is not among them: it came fresh from the network, and must not be loaded again in
+      // the middle of the opening because it was too busy to answer.
       const pages = await self.clients.matchAll({ type: 'window' });
+      await self.clients.claim();
       const silent = [];
       await Promise.all(
         pages.map(async (page) => {

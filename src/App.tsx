@@ -131,7 +131,7 @@ function ScreenError() {
     return () => window.removeEventListener('online', online);
   }, [tryAgain]);
 
-  return <CantReach body={`This page didn’t open. ${CHECK_SIGNAL}`} onTry={() => void tryAgain()} trying={trying} back={pathname !== '/'} />;
+  return <CantReach body={`This page didn't open. ${CHECK_SIGNAL}`} onTry={() => void tryAgain()} trying={trying} back={pathname !== '/'} />;
 }
 
 /** Catches a screen that cannot be shown. Another address is another screen, and gets its own chance. */
