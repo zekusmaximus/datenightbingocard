@@ -96,7 +96,7 @@ describe('bookContent', () => {
 
   it('never prints the words of a square that is still sealed, for either person', () => {
     const squares = card({
-      5: { is_surprise: true, author: 'b', title: 'Hot air balloon', teaser: 'Bring a jumper' },
+      5: { is_surprise: true, author: 'b', title: 'Hot air balloon', teaser: 'Bring a sweater' },
       6: { is_surprise: true, author: 'b', title: 'Opera', revealed_at: '2027-03-01T00:00:00Z' },
       7: { is_surprise: true, author: 'b', title: 'Secret picnic', teaser: 'Outdoors', status: 'completed', completed_at: '2027-04-01' },
     });

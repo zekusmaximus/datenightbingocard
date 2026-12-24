@@ -59,11 +59,11 @@ describe('keepersOf', () => {
   it('names a date with no title, and keeps a sealed title from the other phone', () => {
     const squares = [
       square(1, { status: 'completed', completed_at: '2027-01-01', title: '  ' }),
-      square(2, { status: 'completed', completed_at: '2027-01-02', title: 'Hot air balloon', teaser: 'Bring a jumper', is_surprise: true, author: 'b' }),
+      square(2, { status: 'completed', completed_at: '2027-01-02', title: 'Hot air balloon', teaser: 'Bring a sweater', is_surprise: true, author: 'b' }),
     ];
-    expect(keepersOf(board(), squares, [], 'a').map((k) => k.title)).toEqual(['A date', 'Bring a jumper']);
+    expect(keepersOf(board(), squares, [], 'a').map((k) => k.title)).toEqual(['A date', 'Bring a sweater']);
     expect(keepersOf(board(), squares, [], 'b')[1].title).toBe('Hot air balloon');
-    expect(keepersOf(board(), squares, [], null)[1].title).toBe('Bring a jumper');
+    expect(keepersOf(board(), squares, [], null)[1].title).toBe('Bring a sweater');
   });
 });
 

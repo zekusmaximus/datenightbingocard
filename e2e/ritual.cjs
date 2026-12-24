@@ -343,7 +343,7 @@ const prefsFor = (persona, extra = {}) => ({
       await shot(ap, 'sealed-sheet');
       await ap.getByRole('button', { name: /Show it without scratching/ }).click();
       const confirm = ap.getByRole('button', { name: /^(Show it|Open it|Yes)/ });
-      await sleep(400);
+      await sleep(1100);
       if (await confirm.count()) await confirm.last().click();
       await ap.getByText('Lighthouse walk at dusk').first().waitFor({ timeout: 8000 });
       await shot(ap, 'unsealed');

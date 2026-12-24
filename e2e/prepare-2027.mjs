@@ -59,7 +59,7 @@ ok('w18', await write(18, { title: 'Road trip, no map', tags: ['adventure'] }));
 ok('w21', await write(21, { title: 'Paint and sip', tags: ['creative'] }));
 ok('w24', await write(24, { title: 'Pottery class, round two', tags: ['creative'] }));
 // Three surprises for Ashley.
-ok('s3', await write(3, { title: 'Hot air balloon at dawn', teaser: 'Bring a jumper. No heels.', is_surprise: true }));
+ok('s3', await write(3, { title: 'Hot air balloon at dawn', teaser: 'Bring a sweater. No heels.', is_surprise: true }));
 ok('s16', await write(16, { title: 'The restaurant from our first date', teaser: 'You have been here before.', is_surprise: true }));
 ok('s22', await write(22, { title: 'Night train to the coast', teaser: 'Pack for one night.', is_surprise: true }));
 // 20 stays blank: "Add an idea".
