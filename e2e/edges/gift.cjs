@@ -41,15 +41,35 @@ module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SEC
     await until('the words written here to be back', async () => (await tile(page, 3).innerText()).includes('Hot air balloon'));
   });
 
+  const whose = (page) => page.getByRole('heading', { name: 'Whose phone is this?' });
+  /** Everything there is to read or to hear on the page. */
+  const everything = (page) => page.evaluate(() => document.body.innerText + document.body.innerHTML);
+
   check('the giver trying their own link gets out without opening the gift', 'given', async (t) => {
-    const link = `/#j=${t.sb.code2027}&p=a`;
-    const tester = await t.stranger(link);
-    await tester.page.getByRole('button', { name: 'Not Ashley?' }).click({ timeout: 20000 });
-    await tester.page.getByText("This phone is Jeff's now.").waitFor();
-    await tile(tester.page, 12).waitFor();
+    const { page } = await t.stranger(`/#j=${t.sb.code2027}&p=a`);
+    await page.getByRole('button', { name: 'Not Ashley?' }).click({ timeout: 20000 });
+    await whose(page).waitFor();
+    await page.getByRole('button', { name: 'Jeff' }).click();
+    await until('the words the giver wrote', async () => (await tile(page, 3).innerText()).includes('Hot air balloon'), 15000);
     expect((await t.board()).opened_at === null, 'the gift was opened');
     const ashley = await t.as('ashley', { opening: true });
     await ashley.page.locator('.op-open').waitFor({ timeout: 15000 });
+  });
+
+  check('"Not Ashley?" pressed by Ashley gives nothing away, and the present is still there', 'given', async (t) => {
+    const { page } = await t.stranger(`/#j=${t.sb.code2027}&p=a`);
+    await page.getByRole('button', { name: 'Not Ashley?' }).click({ timeout: 20000 });
+    await whose(page).waitFor();
+    await sleep(700);
+    const seen = await everything(page);
+    expect(!SECRETS.some((secret) => seen.includes(secret)), 'a surprise can be read');
+    // The app is closed and opened again, and still asks.
+    await page.reload();
+    await whose(page).waitFor({ timeout: 15000 });
+    expect((await tile(page, 12).count()) === 0, 'the card is on screen');
+    await page.getByRole('button', { name: 'Ashley' }).click();
+    await page.locator('.op-open').waitFor({ timeout: 15000 });
+    expect((await t.board()).opened_at === null, 'the gift was opened');
   });
 
   check('"Skip" on the cover leaves the gift unopened, and it can still be watched', 'given', async (t) => {
@@ -57,6 +77,9 @@ module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SEC
     await page.locator('.op-open').waitFor({ timeout: 15000 });
     await page.getByRole('button', { name: 'Skip' }).click();
     await tile(page, 12).waitFor();
+    // A wrong tap: where it went is said at once, with the way back to it.
+    await page.getByText('The opening stays in Settings.').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Watch it' }).waitFor();
     await sleep(700);
     expect((await t.board()).opened_at === null, 'the gift was opened');
     await page.goto(`${ORIGIN}/settings`);
@@ -64,6 +87,49 @@ module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SEC
     await watchOpening(page);
     await until('the gift to be opened', async () => (await t.board()).opened_at !== null);
     expect((await t.square(12)).status === 'completed', 'the first daub was not saved');
+  });
+
+  check('no notice lies across the cover', 'given', async (t) => {
+    const notices = (page) => page.locator('[data-sonner-toast]:not([data-removed="true"])').count();
+    await Promise.all([
+      // The giver has just copied the link, and hands the phone over.
+      (async () => {
+        const { page } = await t.as('jeff', { at: '/give' });
+        await page.getByRole('button', { name: 'Copy the link' }).click();
+        await until('a notice about the link', async () => (await notices(page)) > 0, 5000);
+        await page.getByRole('button', { name: 'Play it on this phone' }).click();
+        await page.locator('.op-open').waitFor({ timeout: 15000 });
+        await sleep(600);
+        expect((await notices(page)) === 0, 'the notice about the link is still there');
+      })(),
+      // The last date of the year was daubed on the other phone while this one was closed.
+      (async () => {
+        const { page } = await t.as('ashley', {
+          opening: true,
+          before: (context) =>
+            context.addInitScript((board) => {
+              const kept = JSON.parse(localStorage.getItem('datebingo.prefs'));
+              kept.state.seenDone = { [board]: [12] };
+              localStorage.setItem('datebingo.prefs', JSON.stringify(kept));
+            }, t.sb.boardId),
+        });
+        await page.locator('.op-open').waitFor({ timeout: 15000 });
+        await sleep(600);
+        expect((await notices(page)) === 0, 'the news from last year is lying across the cover');
+      })(),
+    ]);
+  });
+
+  check('going back from the cover on a phone that was lent leads to where it can be given back', 'given', async (t) => {
+    const { page } = await t.as('jeff', { reducedMotion: 'reduce' });
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByText('Put another phone on the card.').click();
+    await page.getByRole('button', { name: 'Play it on this phone' }).click();
+    await page.locator('.op-open').waitFor({ timeout: 15000 });
+    await page.goBack();
+    await until('a way on from here', async () => (await page.getByRole('button', { name: 'Give it back' }).count()) + (await page.locator('.op-open').count()) > 0);
+    const seen = await everything(page);
+    expect(!SECRETS.some((secret) => seen.includes(secret)), 'a surprise can be read');
   });
 
   check('a reload after the first daub goes to the card, not back to the cover', 'given', async (t) => {

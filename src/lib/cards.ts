@@ -108,6 +108,17 @@ export function nextBoard(boards: readonly Board[], board: Board | null | undefi
   return boards.find((b) => b.previous_board_id === board.id) ?? null;
 }
 
+/**
+ * The card whose code may be read out or sent: this one, or while it is still being
+ * prepared the last one before it that both of them have. A code leads straight onto its
+ * card, so the code of a gift nobody has been given yet would give all of it away.
+ */
+export function cardToJoin(boards: readonly Board[], board: Board): Board | null {
+  const chain = lineageOf(boards, board.id);
+  const upToHere = chain.slice(0, chain.findIndex((b) => b.id === board.id) + 1);
+  return upToHere.reverse().find((b) => b.released_at !== null) ?? null;
+}
+
 /** True while one person is still preparing the card as a gift. */
 export function isBeingPrepared(board: Board | null | undefined): boolean {
   return Boolean(board) && board!.released_at === null;

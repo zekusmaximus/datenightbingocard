@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Confirm } from '@/components/Confirm';
 import { dropDrafts, useAnyDraft } from '@/components/give/drafts';
-import { isSealedFor } from '@/lib/cards';
+import { cardToJoin, isSealedFor } from '@/lib/cards';
 import { isIos } from '@/lib/device';
 import { spokenCode } from '@/lib/links';
 import { notify } from '@/lib/notify';
@@ -133,12 +133,15 @@ export function KeepCopySection() {
 }
 
 export function NewCodeSection({ board }: { board: Board }) {
+  const boards = useCard((s) => s.boards);
   const [asking, setAsking] = useState(false);
-  const [code, setCode] = useState<string | null>(null);
+  const [made, setMade] = useState(false);
+  const toJoin = cardToJoin(boards, board);
 
   const make = async () => {
     try {
-      setCode(await useCard.getState().regenerateCode(board.id));
+      await useCard.getState().regenerateCode(board.id);
+      setMade(true);
     } catch (error) {
       notify.error(error, "Couldn’t make a new code. Check your connection and try again.");
     }
@@ -152,15 +155,13 @@ export function NewCodeSection({ board }: { board: Board }) {
       <button type="button" className="btn btn-outline" onClick={() => setAsking(true)}>
         Make a new code
       </button>
-      {code && (
+      {made && toJoin && (
         <div className="border-2 border-hall px-3 py-2 animate-fade-in" role="status">
-          <p className="t-caption text-ink-soft">The new code</p>
-          <p className="t-heading tabular mt-1 select-all break-words">{spokenCode(code)}</p>
-          {board.released_at !== null && (
-            <Link to="/give" className="btn btn-plain -mb-1 mt-1">
-              Open the invitation
-            </Link>
-          )}
+          <p className="t-caption text-ink-soft">{toJoin.id === board.id ? 'The new code' : `The new code for the ${toJoin.year} card`}</p>
+          <p className="t-heading tabular mt-1 select-all break-words">{spokenCode(toJoin.couple_code)}</p>
+          <Link to={`/give?card=${toJoin.id}`} className="btn btn-plain -mb-1 mt-1">
+            Open the invitation
+          </Link>
         </div>
       )}
       <Confirm
@@ -215,8 +216,10 @@ export function StartOverSection({ board, hasEarlierCard }: { board: Board; hasE
 export function LeaveSection({ board }: { board: Board }) {
   const navigate = useNavigate();
   const unsent = useCard((s) => s.unsent > 0);
+  const boards = useCard((s) => s.boards);
   const draft = useAnyDraft();
   const [asking, setAsking] = useState(false);
+  const toJoin = cardToJoin(boards, board) ?? board;
 
   const leave = async () => {
     try {
@@ -228,10 +231,12 @@ export function LeaveSection({ board }: { board: Board }) {
     }
   };
 
-  // The code is the way back, so it is in front of them at the moment they need it.
+  // The code is the way back, so it is in front of them at the moment they need it. A card
+  // still being prepared comes along with the one before it (see BringItOver).
   const body = [
     'It forgets the card. The card itself stays as it is.',
-    `To join again you need the link or the code: ${spokenCode(board.couple_code)}.`,
+    `To join again you need the link or the code: ${spokenCode(toJoin.couple_code)}.`,
+    toJoin.id === board.id ? '' : `After joining, it offers to bring back the ${board.year} card too.`,
     unsent || draft ? 'Changes that have not been sent yet will not be kept.' : '',
   ]
     .filter(Boolean)

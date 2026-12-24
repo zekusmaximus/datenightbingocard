@@ -170,7 +170,9 @@ export function Effects() {
     const landedAt = (boardId: string) => (lastDaub && lastDaub.boardId === boardId ? lastDaub : null);
 
     const onWhileAway = ({ boardId, squareIds, lines }: WhileAway) => {
-      if (path.current === OPENING_PATH) return;
+      // The home page may be about to hand over to the opening, which shows last year's
+      // dates itself. A notice about one of them would lie across its cover.
+      if (inOpening.current) return;
       const { squares } = useCard.getState();
       const me = personaNow(useCard.getState(), boardId);
       const titles = squareIds.map((id) => {

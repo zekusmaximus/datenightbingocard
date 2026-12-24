@@ -4,13 +4,15 @@
 // Supabase Realtime message) and this phone fetches the cards again; the message
 // itself is never trusted for data. If the doorbell is not working (bad signal, a
 // blocked websocket), the app still catches up: it refetches whenever it comes back
-// to the foreground or back online, and every 25 seconds while it is on screen.
+// to the foreground or back online, and every 25 seconds while it is on screen. While
+// an answer is missing and the screen shows the saved copy, every ten.
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { useCard } from '@/stores/card';
 
 const POLL_WHEN_QUIET_MS = 25_000;
 const POLL_WHEN_LIVE_MS = 120_000;
+const POLL_WHEN_OFFLINE_MS = 10_000;
 const DOORBELL_DEBOUNCE_MS = 250;
 
 let channel: RealtimeChannel | null = null;
@@ -34,15 +36,22 @@ function ring(): void {
   }, DOORBELL_DEBOUNCE_MS);
 }
 
+/**
+ * How long until the next look. A doorbell that works says nothing about an answer that
+ * got lost: on New Year's Eve the card may have been given, with last year's still on
+ * screen, and nobody will ring again.
+ */
+function pause(): number {
+  if (useCard.getState().offline) return POLL_WHEN_OFFLINE_MS;
+  return live ? POLL_WHEN_LIVE_MS : POLL_WHEN_QUIET_MS;
+}
+
 function schedulePoll(): void {
   if (pollTimer) clearTimeout(pollTimer);
-  pollTimer = setTimeout(
-    () => {
-      refresh();
-      schedulePoll();
-    },
-    live ? POLL_WHEN_LIVE_MS : POLL_WHEN_QUIET_MS,
-  );
+  pollTimer = setTimeout(() => {
+    refresh();
+    schedulePoll();
+  }, pause());
 }
 
 function closeChannel(): void {
@@ -115,7 +124,12 @@ export function startLiveUpdates(): void {
   };
   sync();
   let lastKey = '';
+  let wasOffline = useCard.getState().offline;
   unsubscribeStore = useCard.subscribe((state) => {
+    if (state.offline !== wasOffline) {
+      wasOffline = state.offline;
+      schedulePoll();
+    }
     const key = state.phase + ':' + state.boards.map((b) => b.id).join(',');
     if (key !== lastKey) {
       lastKey = key;

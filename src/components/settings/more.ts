@@ -1,6 +1,6 @@
 // What the card's one menu offers, and when. Each row is there only when it applies,
 // so the list never shows a way that leads nowhere.
-import { lineageOf } from '@/lib/cards';
+import { cardToJoin, lineageOf } from '@/lib/cards';
 import { skinFor } from '@/lib/skin';
 import { otherPersona, personaName, type Board, type Persona } from '@/types';
 
@@ -64,7 +64,7 @@ export function moreRows({
     });
     // Until then every other phone is on the card before it, and one that has lost its way
     // needs that card's code.
-    const given = earlier.find((b) => b.released_at !== null);
+    const given = cardToJoin(boards, board);
     if (given) {
       rows.push({ key: 'invitation', title: 'Invitation', caption: `Put another phone on the ${given.year} card.`, to: `/give?card=${given.id}` });
     }

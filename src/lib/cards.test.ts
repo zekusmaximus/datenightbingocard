@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cardNumber,
+  cardToJoin,
   isSealedByMe,
   isSealedFor,
   keptDates,
@@ -122,6 +123,30 @@ describe('years', () => {
     const older = board('older', 2027, null, { created_at: '2026-12-01T00:00:00Z' });
     const newer = board('newer', 2027, null, { created_at: '2026-12-20T00:00:00Z' });
     expect(pickActiveBoard([older, newer], [], null)?.id).toBe('newer');
+  });
+});
+
+describe('the card whose code may be read out', () => {
+  const given25 = board('b25', 2025);
+  const given26 = board('b26', 2026, 'b25');
+  const prepared = board('b27', 2027, 'b26', { released_at: null, given_by: 'b' });
+
+  it('is the card itself once it has been given', () => {
+    expect(cardToJoin([given25, given26], given26)?.id).toBe('b26');
+    expect(cardToJoin([given25, given26, { ...prepared, released_at: '2026-12-31T23:00:00Z' }], { ...prepared, released_at: '2026-12-31T23:00:00Z' })?.id).toBe('b27');
+  });
+
+  it('is the one before it while it is still a secret', () => {
+    expect(cardToJoin([given25, given26, prepared], prepared)?.id).toBe('b26');
+  });
+
+  it('never points on to a later card', () => {
+    expect(cardToJoin([given25, given26, prepared], given25)?.id).toBe('b25');
+  });
+
+  it('is none when nothing has been given yet', () => {
+    const alone = { ...prepared, previous_board_id: null };
+    expect(cardToJoin([alone], alone)).toBeNull();
   });
 });
 

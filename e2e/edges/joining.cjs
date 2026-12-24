@@ -88,6 +88,35 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, ORIGIN, API, KEY }
     expect(!/2027/.test(await page.locator('body').innerText()), 'the card says 2027');
   });
 
+  check('until the next card is given, every code to be found leads onto the one before it', 'prepared', async (t) => {
+    const spoken = (code) => code.replace(/-/g, ' ');
+    const { page } = await t.as('jeff', { at: '/?clock=2026-12-28T10:00' });
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await sheet(page).getByText('Put another phone on the 2026 card.').click();
+    const code = page.getByLabel('The ticket').getByText(new RegExp(spoken(t.sb.code2026).slice(0, 4)));
+    await code.first().waitFor({ timeout: 15000 });
+    const secret = new RegExp(spoken(t.sb.code2027).split(' ').join('\\s*[- ]?\\s*'));
+    const look = async (where) => {
+      const text = await page.locator('body').innerText();
+      expect(!secret.test(text), `${where} shows the code of the card that is still a secret`);
+      return text;
+    };
+    await look('the invitation');
+    await page.goto(`${ORIGIN}/ticket`);
+    await page.waitForURL('**/give', { timeout: 15000 });
+    await page.goto(`${ORIGIN}/settings`);
+    await page.getByRole('button', { name: 'Take this phone off' }).click();
+    await page.getByRole('button', { name: 'Take it off' }).waitFor();
+    expect((await look('the question')).includes(spoken(t.sb.code2026)), 'the question does not say how to come back');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    // A phone that has forgotten everything finds this year's card, and nothing about the next.
+    const other = await t.stranger(`/?clock=2026-12-28T10:00#j=${t.sb.code2026}&p=a`);
+    await other.page.locator('[data-kept-position="20"]').getByText('Fondue at home').waitFor({ timeout: 20000 });
+    await sleep(1200);
+    expect(!/2027/.test(await other.page.locator('body').innerText()), 'the other phone hears of 2027');
+  });
+
   check('a phone taken off the card stays off it, until a new invitation', 'played', async (t) => {
     // Not one of the two ready-made phones: those are signed in again at every page load.
     const { page } = await t.stranger(`/#j=${t.sb.code2027}&p=b`);

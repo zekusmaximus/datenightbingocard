@@ -207,6 +207,27 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
     expect(took < 4000, `it took ${took}ms`);
   });
 
+  check("one lost answer does not leave last year's card up for minutes", 'prepared', async (t) => {
+    const { page, context } = await t.as('ashley', { opening: true, serviceWorkers: 'block' });
+    await page.locator('[data-kept-position="12"]').waitFor({ timeout: 15000 });
+    await sleep(1200);
+    await page.close();
+    await t.rest('jeff', 'POST', 'rpc/give_board', { p_board_id: t.sb.nextId });
+    // Everything arrives but one answer, once. The live line works, and says nothing about it.
+    let lost = 0;
+    await context.route('**/rest/v1/prizes?**', (route) => {
+      lost += 1;
+      return lost === 1 ? undefined : route.continue();
+    });
+    const again = await context.newPage();
+    const began = Date.now();
+    await again.goto(`${ORIGIN}/`);
+    await again.locator('[data-kept-position="12"]').waitFor({ timeout: 15000 });
+    await again.locator('.op-open').waitFor({ timeout: 45000 });
+    expect(lost > 1, 'the check is not checking anything');
+    expect(Date.now() - began < 40000, `it took ${Math.round((Date.now() - began) / 1000)}s`);
+  });
+
   check('an envelope written on one phone reaches the other', 'played', async (t) => {
     const { page } = await t.as('ashley');
     await sleep(1200);

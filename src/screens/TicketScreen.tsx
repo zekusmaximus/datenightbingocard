@@ -11,6 +11,8 @@ export default function TicketScreen() {
   const board = useInvitedCard();
   const [params] = useSearchParams();
   if (!board) return <Navigate to="/" replace />;
+  // A ticket leads straight onto its card: none for one that has not been given.
+  if (board.released_at === null) return <Navigate to="/give" replace />;
 
   // Whose phone the ticket is for, chosen on the invitation screen.
   const p = params.get('p');

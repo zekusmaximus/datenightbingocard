@@ -118,6 +118,73 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
     }
   });
 
+  /**
+   * VoiceOver's double tap: a touch that is over the moment it begins, then a click. iOS up
+   * to 26 sends that click without a count (detail 0), later ones with a count of one.
+   */
+  const doubleTap = (locator, detail) =>
+    locator.evaluate(async (el, count) => {
+      // A browser only captures pointers of its own making.
+      const capture = Element.prototype.setPointerCapture;
+      Element.prototype.setPointerCapture = function (id) {
+        if (id !== 77) capture.call(this, id);
+      };
+      const box = el.getBoundingClientRect();
+      const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, bubbles: true, cancelable: true, composed: true };
+      const touch = { ...at, pointerId: 77, pointerType: 'touch', isPrimary: true, button: 0 };
+      const events = [
+        ...['pointerover', 'pointerenter', 'pointerdown', 'pointerup', 'pointerout', 'pointerleave'].map((type) => new PointerEvent(type, { ...touch, buttons: type === 'pointerdown' ? 1 : 0 })),
+        ...['mousedown', 'mouseup', 'click'].map((type) => new MouseEvent(type, { ...at, detail: count })),
+      ];
+      for (const event of events) {
+        el.dispatchEvent(event);
+        // Between two events of its own the browser lets what they set off finish.
+        await null;
+      }
+      Element.prototype.setPointerCapture = capture;
+    }, detail);
+
+  check('with VoiceOver a date can be daubed, and the first one too', 'given', async (t) => {
+    await Promise.all([
+      (async () => {
+        const { page } = await t.as('jeff');
+        await tile(page, 0).click();
+        const ring = daubRing(page);
+        await ring.waitFor();
+        await sleep(1200);
+        for (const detail of [0, 1]) {
+          await doubleTap(ring, detail);
+          // It cannot hold, so it is asked instead.
+          const yes = page.getByRole('button', { name: 'Daub it' });
+          await yes.waitFor({ timeout: 3000 });
+          await page.keyboard.press('Escape');
+          await yes.waitFor({ state: 'detached', timeout: 3000 });
+          await sleep(700);
+        }
+      })(),
+      (async () => {
+        const { page } = await t.as('ashley', { opening: true, reducedMotion: 'no-preference' });
+        await watchOpening(page, { stopAt: (now) => now === 'daub' });
+        await doubleTap(page.locator('button[aria-label="Daub it"]'), 0);
+        await until('the first ink', async () => (await t.square(12)).status === 'completed', 8000);
+      })(),
+    ]);
+  });
+
+  check('a screen reader finds every square of the card', 'played', async (t) => {
+    const { page } = await t.as('ashley');
+    // Safari leaves out everything in a "grid" that is not made of rows and cells.
+    const wrong = await page.evaluate(() => {
+      const tiles = [...document.querySelectorAll('[data-position]')];
+      const card = document.querySelector('[data-squares]');
+      const list = tiles.length === 25 ? [] : [`${tiles.length} squares`];
+      if (card?.getAttribute('role') !== 'group' || !card.getAttribute('aria-label')) list.push(`the card is a ${card?.getAttribute('role')}`);
+      if (document.querySelector('[role="grid"], [role="table"]')) list.push('there is a table or a grid');
+      return [...list, ...tiles.filter((el) => el.tagName !== 'BUTTON' || (el.getAttribute('aria-label') ?? el.textContent).trim() === '').map((el) => `square ${el.dataset.position} has no name`)];
+    });
+    expect(wrong.length === 0, wrong.join(', '));
+  });
+
   check('a first visit is not loaded a second time', 'given', async (t) => {
     // The brand-new worker asks the pages it finds whether they keep themselves up to date.
     // This one never answers, as if it were busy with the opening.
