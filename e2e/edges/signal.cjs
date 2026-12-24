@@ -273,6 +273,14 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
     await page.goto(`${ORIGIN}/#j=${t.sb.code2027}&p=a`, { waitUntil: 'commit' });
     return { page, line, stuck };
   };
+  /** The cover of the card, and with its style sheet. */
+  const coverInItsType = (page) => {
+    const dressed = () => {
+      const button = document.querySelector('.op-open');
+      return button !== null && getComputedStyle(button).fontFamily.includes('Nunito');
+    };
+    return until('the cover to be seen, in its own type', () => page.evaluate(dressed).catch(() => false), 25000);
+  };
   /** Whether anything of a page has been on the screen, and not only in the page. */
   const isSeen = (page) => page.evaluate(() => performance.getEntriesByName('first-contentful-paint').length > 0);
 
@@ -288,28 +296,32 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
 
   check('a style sheet that stands still does not hold the app back for good', 'given', async (t) => {
     const { page, line, stuck } = await stuckStart(t, /\/assets\/index-.*css$/);
-    await until('the cover to be seen, in its own type', () => page.evaluate(() => {
-      const button = document.querySelector('.op-open');
-      return button !== null && getComputedStyle(button).fontFamily.includes('Nunito');
-    }), 25000);
+    await coverInItsType(page);
     await until('it to be seen', () => isSeen(page), 5000);
     expect(stuck.size === 1, 'the check is not checking anything');
     line.close();
   });
 
-  check('a new version that comes out while a start file is broken does not end at "Try again"', 'given', async (t) => {
-    const { page } = await t.stranger('/robots.txt', { serviceWorkers: 'block' });
-    const start = /<script[^>]*type="module"[^>]*src="([^"]+)"/.exec(await (await fetch(ORIGIN)).text())[1];
-    let gone = 0;
-    await page.route(`${ORIGIN}${start}`, (route) => {
-      gone += 1;
-      if (gone === 1) return route.abort('connectionreset');
-      // The page has asked for it by its old name. Loaded again, it knows the new one (here they are the same).
-      return route.request().resourceType() === 'fetch' ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue();
-    });
-    await page.goto(`${ORIGIN}/#j=${t.sb.code2027}&p=a`, { waitUntil: 'commit' });
-    await page.locator('.op-open:not([disabled])').waitFor({ timeout: 25000 });
-    expect(gone > 2, 'the check is not checking anything');
+  check('a new version that comes out while a start file is broken is the one that starts', 'given', async (t) => {
+    const html = await (await fetch(ORIGIN)).text();
+    for (const tag of [/<script[^>]*type="module"[^>]*src="([^"]+)"/, /<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/]) {
+      const { page } = await t.stranger('/robots.txt', { serviceWorkers: 'block' });
+      let loads = 0;
+      let asked = 0;
+      page.on('request', (request) => {
+        if (request.isNavigationRequest()) loads += 1;
+      });
+      // By the time it is asked for again it is not there anymore. The new names are in the page,
+      // and this one knows them only once it has been loaded again. (Here they are the same.)
+      await page.route(`${ORIGIN}${tag.exec(html)[1]}`, (route) => {
+        if (loads > 1) return route.continue();
+        asked += 1;
+        return asked === 1 ? route.abort('connectionreset') : route.fulfill({ status: 404, body: 'Not found' });
+      });
+      await page.goto(`${ORIGIN}/#j=${t.sb.code2027}&p=a`, { waitUntil: 'commit' });
+      await coverInItsType(page);
+      expect(asked > 1 && asked < 5 && loads === 2, `asked for ${asked} times, and the page loaded ${loads} times`);
+    }
   });
 
   check('an answer that breaks off half way is asked for again', 'given', async (t) => {

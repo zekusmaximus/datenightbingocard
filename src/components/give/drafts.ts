@@ -226,6 +226,9 @@ async function attempt(key: string): Promise<void> {
 
   const draft = find(key);
   if (!draft?.due) return;
+  // Opened on this phone meanwhile: the line goes ahead of that news (see startDrafts), and may
+  // be on its way right now. Until it has arrived the store shows it as if the card had it.
+  if (!draft.rung && draft.boardId in usePrefs.getState().openedUnsent) return wait(key);
   const words = wordsOf(draft);
   const stands = standing(draft, onCard(draft));
   // Nothing typed here to choose: what the card says stays.
@@ -362,20 +365,19 @@ export function startDrafts(): () => void {
     }
     // No card at all is what a phone sees whose new sign-in is not back on it yet.
     if (phase !== 'ready' || boards.length === 0) return;
-    const { openedUnsent } = usePrefs.getState();
-    const never = (draft: Draft) => outlived(draft, boards, prizes, openedUnsent);
-    for (const [key, draft] of Object.entries(drafts)) {
-      // (Of one that is on its way it is not known yet. Until then the store shows it as if the
-      // card had it, and that is no reason to let go of the only copy.)
-      if (!never(draft) || jobs.has(key)) continue;
-      if (!draft.rung && boards.some((b) => b.id === draft.boardId)) tooLate(key, draft);
-      else drop(key);
-    }
+    // Only cards that have just been fetched say how things stand: words on their way are shown,
+    // and even kept with the card on this phone, as if they had got there. That is no reason to
+    // let go of the only copy.
     if (syncedAt === null || syncedAt === fetchedAt) return;
     fetchedAt = syncedAt;
-    // (One that is being sent has just had the cards fetched itself.)
-    for (const [key, draft] of Object.entries(useDrafts.getState().drafts)) {
-      if (draft.waiting && !never(draft) && !jobs.has(key)) void sendDraft(draft);
+    const { openedUnsent } = usePrefs.getState();
+    for (const [key, draft] of Object.entries(drafts)) {
+      // (One that is being sent has just had the cards fetched itself, and will know.)
+      if (jobs.has(key)) continue;
+      if (!outlived(draft, boards, prizes, openedUnsent)) {
+        if (draft.waiting) void sendDraft(draft);
+      } else if (!draft.rung && boards.some((b) => b.id === draft.boardId)) tooLate(key, draft);
+      else drop(key);
     }
   };
 

@@ -290,6 +290,48 @@ describe('the line', () => {
     else expect(notify.ask).not.toHaveBeenCalled();
   });
 
+  it('that goes ahead of the opening on this phone is not taken for one the card has', async () => {
+    const before = vi.mocked(beforeOpened).mock.lastCall![0];
+    patchBoard.mockRejectedValueOnce(offline);
+    keepDraft(LINE, 'For next year.', null);
+    await sendDraft(LINE);
+    // It is being sent once more, and that has the cards fetched first.
+    let seen = (_heard: boolean) => {};
+    vi.mocked(lookAgain).mockReturnValueOnce(new Promise((resolve) => (seen = resolve)));
+    const sent = sendDraft(LINE);
+    await settled();
+    // At this moment the card is opened here. The line goes ahead, and gets lost.
+    usePrefs.setState({ openedUnsent: { b27: opened } });
+    let lose = () => {};
+    patchBoard.mockImplementationOnce((_id, patch) => {
+      useCard.setState({ boards: [board({ ...patch, opened_at: opened })] });
+      return new Promise((_, reject) => (lose = () => reject(offline)));
+    });
+    const ahead = before('b27');
+    await settled();
+    seen(true);
+    expect(await sent).toBe(false);
+    lose();
+    expect(await ahead).toBe(false);
+    useCard.setState({ boards: [board({ opened_at: opened })] });
+    expect(await before('b27')).toBe(true);
+    expect(line()).toBe('For next year.');
+  });
+
+  it('that was on its way when the app was closed is not taken for one the card has either', async () => {
+    patchBoard.mockRejectedValueOnce(offline);
+    keepDraft(LINE, 'For next year.', null);
+    await sendDraft(LINE);
+    stop();
+    // The card is kept on this phone as it was last shown, with the words. It has been opened elsewhere.
+    useCard.setState({ phase: 'starting', boards: [board({ dedication: 'For next year.', opened_at: opened })] });
+    stop = startDrafts();
+    useCard.setState({ phase: 'ready' });
+    await settled();
+    await fetchCards({ boards: [board({ opened_at: opened })] });
+    expect(question().description).toBe('“For next year.”');
+  });
+
   it('that comes after the card was opened is not lost without a word', async () => {
     patchBoard.mockRejectedValueOnce(refused);
     keepDraft(LINE, 'Too late.', null);

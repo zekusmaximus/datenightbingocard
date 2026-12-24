@@ -97,15 +97,19 @@
           }, LIMIT);
           return fetch(address, { cache: 'reload', signal: stop.signal })
             .then(function (answer) {
-              // (A file that is not there anymore was one of an older version. The page that is
-              // loaded next has the names of the new ones.)
-              if (!answer.ok && (address === '/' || answer.status !== 404)) throw answer;
+              if (!answer.ok) throw answer;
               // To the last byte: it may break off halfway again.
               return answer.blob();
             })
             .finally(function () {
               clearTimeout(timer);
             });
+        }
+
+        // A file that is not there anymore was one of an older version. The names of the new ones
+        // are in the page, so it has to be loaded again.
+        function isGone(reason) {
+          return reason.status === 404;
         }
 
         function say(title, text) {
@@ -119,18 +123,15 @@
               'box-sizing:border-box;min-height:100vh;min-height:100dvh;padding:32px;display:flex;flex-direction:column;align-items:center;' +
                 'justify-content:center;gap:20px;background:#1F3FCC;color:#fff;font:17px/1.5 system-ui,sans-serif;text-align:center'
             );
+            // Safari shows nothing of a page that is still loading until there is a picture in it,
+            // or more words than these. An empty one will do.
             face.innerHTML =
               '<h1 style="margin:0;font:800 30px/1.1 system-ui,sans-serif"></h1><p style="margin:0"></p>' +
+              '<canvas style="position:absolute;top:0;left:0;pointer-events:none"></canvas>' +
               '<button type="button" style="min-height:48px;padding:8px 24px;border:0;border-radius:0;background:#fff;color:#15123F;font:700 18px/1.2 system-ui,sans-serif"></button>';
             face.lastChild.onclick = function () {
               again(true);
             };
-            // Safari shows nothing of a page that is still loading until there is a picture in it,
-            // or more words than these. An empty one will do.
-            face.insertBefore(document.createElement('canvas'), face.lastChild).setAttribute(
-              'style',
-              'position:absolute;top:0;left:0;pointer-events:none'
-            );
             root.appendChild(face);
           }
           face.children[0].textContent = title;
@@ -151,10 +152,12 @@
           busy = true;
           showBusy();
           var files = [].map.call(document.querySelectorAll(FILES), function (file) {
-            return file.src || file.href;
+            return fetchAnew(file.src || file.href).catch(function (reason) {
+              if (!isGone(reason)) throw reason;
+            });
           });
           // The page itself too: without it, loading it again would leave nothing to press.
-          Promise.all(['/'].concat(files).map(fetchAnew)).then(
+          Promise.all([fetchAnew('/')].concat(files)).then(
             function () {
               if (!running()) location.reload();
             },
@@ -182,8 +185,10 @@
                 place.replaceWith(link.cloneNode());
                 undressed = false;
               },
-              function () {
-                setTimeout(fetchIt, pause, Math.min(pause * 2, 30000));
+              function (reason) {
+                if (!isGone(reason) || tries() >= MOST) return setTimeout(fetchIt, pause, Math.min(pause * 2, 30000));
+                tries(tries() + 1);
+                location.reload();
               }
             );
           })(1000);
@@ -207,8 +212,8 @@
         setTimeout(function () {
           var sheet = document.querySelector('link[rel="stylesheet"]');
           if (sheet && !sheet.sheet && !undressed) dress(sheet);
-          if (running()) tries(0);
-          else if (!face) say('Finding your card', 'The signal is weak. Still trying.');
+          if (running() && !undressed) tries(0);
+          if (!running() && !face) say('Finding your card', 'The signal is weak. Still trying.');
         }, SAY_AFTER);
       })();
     </script>
