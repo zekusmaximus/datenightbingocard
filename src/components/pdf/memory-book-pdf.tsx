@@ -92,7 +92,8 @@ const styles = StyleSheet.create({
 
   when: { fontFamily: SANS, fontWeight: 600, fontSize: 10.5, color: SOFT },
   entryTitle: { marginTop: 6, fontFamily: SERIF, fontWeight: 700, fontSize: 32, lineHeight: 1.08, color: BURGUNDY },
-  entryTitleLarge: { fontSize: 46, lineHeight: 1.04 },
+  // The room below is for the tails of its letters.
+  entryTitleLarge: { marginBottom: 7, fontSize: 46, lineHeight: 1.04 },
   teaser: { marginTop: 8, fontFamily: SERIF, fontStyle: 'italic', fontWeight: 500, fontSize: 16, lineHeight: 1.3, color: SOFT },
   rating: { marginTop: 12, flexDirection: 'row' },
   ratingHeart: { marginRight: 4 },
