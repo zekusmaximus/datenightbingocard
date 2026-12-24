@@ -20,21 +20,13 @@ const FACES = [
   '400 22px "Besley"',
 ];
 
-/** A photo that has arrived. */
-export interface Picture {
-  /** The signed link it came by. */
-  src: string;
-  /** Width over height. */
-  ratio: number;
-}
-
 export interface ShowAssets {
   /** The type has arrived, or waiting was given up: text can be set without it changing shape. */
   typeReady: boolean;
   /** Type and photos are in hand, or four seconds have passed. */
   ready: boolean;
   /** The photos by storage path, as they arrive. Null for one that would not load. */
-  pictures: Record<string, Picture | null>;
+  pictures: Record<string, HTMLImageElement | null>;
 }
 
 /**
@@ -44,10 +36,9 @@ export interface ShowAssets {
 export function useShowAssets(paths: readonly string[], urls: Record<string, string>): ShowAssets {
   const [fonts, setFonts] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
-  const [pictures, setPictures] = useState<Record<string, Picture | null>>({});
+  const [pictures, setPictures] = useState<Record<string, HTMLImageElement | null>>({});
   const [round, setRound] = useState(0);
-  // Held on to so the browser keeps the decoded pictures until the scenes ask for them.
-  const images = useRef(new Map<string, HTMLImageElement>());
+  const asked = useRef(new Set<string>());
 
   useEffect(() => {
     let live = true;
@@ -69,18 +60,18 @@ export function useShowAssets(paths: readonly string[], urls: Record<string, str
   useEffect(() => {
     for (const path of wanted ? wanted.split('\n') : []) {
       const url = urls[path];
-      if (!url || images.current.has(path)) continue;
+      if (!url || asked.current.has(path)) continue;
+      asked.current.add(path);
       const image = new Image();
-      // The same request the scene's <img> makes, so the picture is fetched once.
+      // Asked for as everywhere else in the app, so that the photo is kept for later.
       image.crossOrigin = 'anonymous';
       image.decoding = 'async';
-      const settle = (picture: Picture | null) => setPictures((prev) => (prev[path] === picture ? prev : { ...prev, [path]: picture }));
-      image.onload = () => settle({ src: url, ratio: image.naturalWidth / image.naturalHeight });
+      const settle = (picture: HTMLImageElement | null) => setPictures((prev) => (prev[path] === picture ? prev : { ...prev, [path]: picture }));
+      image.onload = () => settle(image);
       image.onerror = () => {
-        images.current.delete(path);
+        asked.current.delete(path);
         settle(null);
       };
-      images.current.set(path, image);
       image.src = url;
     }
   }, [wanted, urls, round]);

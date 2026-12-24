@@ -2,7 +2,7 @@
 import { now } from '@/lib/clock';
 import { newYearInstant } from '@/lib/dates';
 
-/** True from midnight on 1 January of the card's year, by this phone's clock. */
+/** True from midnight on January 1 of the card's year, by this phone's clock. */
 export function newYearHasCome(year: number, at: Date = now()): boolean {
   return at.getTime() >= newYearInstant(year).getTime();
 }

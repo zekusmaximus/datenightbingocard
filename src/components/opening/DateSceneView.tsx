@@ -9,7 +9,6 @@ import { cn } from '@/lib/utils';
 import type { DateScene } from './beats';
 import { fitBox, titleStep } from './geometry';
 import { Mark } from './Mark';
-import type { Picture } from './useShowAssets';
 
 interface DateSceneViewProps {
   scene: DateScene;
@@ -17,7 +16,7 @@ interface DateSceneViewProps {
   /** Which scene this is: snapshots lean one way, then the other. */
   index: number;
   /** The date's photo: undefined while it is on its way, null when there is none to show. */
-  picture: Picture | null | undefined;
+  picture: HTMLImageElement | null | undefined;
   /** On its way out, under the next scene. */
   leaving?: boolean;
 }
@@ -28,6 +27,22 @@ const FRAME_Y = 22;
 const MAX_PHOTO_WIDTH = 360;
 
 const delay = (ms: number): CSSProperties => ({ animationDelay: `${ms}ms` });
+
+/**
+ * The photo inside its white border, which is empty for as long as the photo is on its way.
+ * It is the picture that was loaded, and not a second <img> of it: Safari can ask for that one
+ * again just as the scene comes up, and by then the signal may be gone.
+ */
+function Photo({ picture, alt }: { picture: HTMLImageElement | undefined; alt: string }) {
+  const frame = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (!picture) return;
+    picture.alt = alt;
+    picture.draggable = false;
+    frame.current?.replaceChildren(picture);
+  }, [picture, alt]);
+  return <span ref={frame} className="op-photo" />;
+}
 
 export function DateSceneView({ scene, skin, index, picture, leaving = false }: DateSceneViewProps) {
   const zoneRef = useRef<HTMLDivElement>(null);
@@ -84,7 +99,7 @@ export function DateSceneView({ scene, skin, index, picture, leaving = false }: 
   }
 
   // Photos from the 2026 app were stored without their size.
-  const known = scene.photo.width && scene.photo.height ? scene.photo.width / scene.photo.height : picture?.ratio;
+  const known = scene.photo.width && scene.photo.height ? scene.photo.width / scene.photo.height : picture && picture.naturalWidth / picture.naturalHeight;
   // Leave a little air: a tilted print reaches past its own box.
   const box = zone ? fitBox(known ?? 4 / 3, Math.min(zone.width, MAX_PHOTO_WIDTH) - FRAME_X - 12, zone.height - FRAME_Y - 16) : null;
   const tilt = index % 2 === 0 ? 2 : -2;
@@ -107,13 +122,7 @@ export function DateSceneView({ scene, skin, index, picture, leaving = false }: 
               ['--op-from-tilt' as string]: `${-3 * tilt}deg`,
             }}
           >
-            {picture ? (
-              // crossOrigin comes first: Safari starts asking as soon as there is a src, and only
-              // the very request the photo came by finds it already here.
-              <img crossOrigin="anonymous" src={picture.src} alt={`A photo from ${scene.title}`} decoding="async" draggable={false} />
-            ) : (
-              <span className="block h-full w-full" style={{ background: 'var(--op-line)' }} />
-            )}
+            <Photo picture={picture} alt={`A photo from ${scene.title}`} />
           </figure>
         )}
       </div>

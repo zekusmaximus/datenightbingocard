@@ -17,7 +17,7 @@ const NONE = {};
 const midnight = at(2027, 1, 1, 0, 0, 0).getTime();
 
 describe('yearBeginningTonight', () => {
-  it('is the coming year for the whole of 31 December, and no other day', () => {
+  it('is the coming year for the whole of December 31, and no other day', () => {
     expect(yearBeginningTonight(at(2026, 12, 31, 0, 0, 0))).toBe(2027);
     expect(yearBeginningTonight(at(2026, 12, 31, 23, 59, 59, 999))).toBe(2027);
     expect(yearBeginningTonight(at(2026, 12, 30, 23, 59, 59))).toBeNull();
@@ -27,7 +27,7 @@ describe('yearBeginningTonight', () => {
 });
 
 describe('yearBeingWaitedFor', () => {
-  it('is the coming year only in the last minutes of 31 December', () => {
+  it('is the coming year only in the last minutes of December 31', () => {
     expect(yearBeingWaitedFor(at(2026, 12, 31, 23, 59, 52))).toBe(2027);
     expect(yearBeingWaitedFor(at(2026, 12, 31, 23, 60 - WATCH_MINUTES, 0))).toBe(2027);
     expect(yearBeingWaitedFor(at(2026, 12, 31, 23, 60 - WATCH_MINUTES - 1, 59))).toBeNull();
@@ -74,7 +74,7 @@ describe('midnightTick', () => {
     expect(secondsToMidnight(next)).toBeGreaterThan(COUNTDOWN_SECONDS);
   });
 
-  it('counts any look at the app on 31 December as being there', () => {
+  it('counts any look at the app on December 31 as being there', () => {
     expect(midnightTick(at(2026, 12, 31, 9, 0, 0), null, NONE, 'here')).toMatchObject({ armed: 2027, countdown: null, fire: null });
     expect(midnightTick(at(2026, 12, 31, 20, 15, 0), null, NONE, 'opening').armed).toBe(2027);
     // Not a phone that lay in a pocket with the app open behind the dark screen.

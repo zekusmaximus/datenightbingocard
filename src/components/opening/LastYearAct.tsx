@@ -19,7 +19,6 @@ import { DateSceneView } from './DateSceneView';
 import { useLatest } from './hooks';
 import { LIFT_STAGGER_MS, LastYearCard, type CardStage } from './LastYearCard';
 import { timeline } from './timeline';
-import type { Picture } from './useShowAssets';
 
 /** How long the whole card is held before anything lifts: time to recognize it. */
 const CARD_HOLD_MS = 2300;
@@ -41,7 +40,7 @@ interface LastYearActProps {
   /** Signed links by storage path. */
   photoUrls: Record<string, string>;
   /** The photos that have arrived, by storage path; null for one that would not load. */
-  pictures: Record<string, Picture | null>;
+  pictures: Record<string, HTMLImageElement | null>;
   reduced: boolean;
   onOpen: () => void;
   /** The beat has finished moving and can be tapped past. */

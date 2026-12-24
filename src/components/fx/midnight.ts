@@ -22,12 +22,12 @@ function msIntoYear(at: Date): number {
   return at.getTime() - new Date(at.getFullYear(), 0, 1, 0, 0, 0, 0).getTime();
 }
 
-/** The year that begins tonight, on 31 December. */
+/** The year that begins tonight, on December 31. */
 export function yearBeginningTonight(at: Date): number | null {
   return at.getMonth() === 11 && at.getDate() === 31 ? at.getFullYear() + 1 : null;
 }
 
-/** The year about to begin, if `at` is in the last minutes of 31 December. */
+/** The year about to begin, if `at` is in the last minutes of December 31. */
 export function yearBeingWaitedFor(at: Date): number | null {
   const left = nextMidnight(at).getTime() - at.getTime();
   return left > 0 && left <= WATCH_MINUTES * 60_000 ? at.getFullYear() + 1 : null;
@@ -38,7 +38,7 @@ export function secondsToMidnight(at: Date): number {
   return Math.ceil((nextMidnight(at).getTime() - at.getTime()) / 1000);
 }
 
-/** The year that has only just begun, if `at` is in the first minutes of 1 January. */
+/** The year that has only just begun, if `at` is in the first minutes of January 1. */
 export function yearJustBegun(at: Date): number | null {
   return msIntoYear(at) < GRACE_MS ? at.getFullYear() : null;
 }

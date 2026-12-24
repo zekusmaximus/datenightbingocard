@@ -115,6 +115,8 @@ export function NewYearAct({ board, squares, cast, middleLine, envelopeLine, bea
   /** The middle square is waiting for their thumbs. */
   const asking = phase === 'prompt' && free !== null;
   const digits = yearDigits(board.year);
+  /** "Happy New Year,": if the greeting takes two rows, the name has the second. */
+  const wish = greeting.slice(0, greeting.indexOf(',') + 1);
   // Until the card has been measured (or if it has no middle square to find), the middle of the screen.
   const point = center ?? { x: viewport.width / 2, y: viewport.height * 0.4, size: 72 };
   const ballOnSquare = Math.round(point.size * 0.78);
@@ -369,7 +371,8 @@ export function NewYearAct({ board, squares, cast, middleLine, envelopeLine, bea
                 {board.year}
               </p>
               <p key={greeting} className="t-greeting op-in-fade mt-5 [text-wrap:balance]" style={{ animationDelay: turned ? '0ms' : '640ms' }}>
-                {greeting}
+                <span className="whitespace-nowrap">{wish}</span>
+                {greeting.slice(wish.length)}
               </p>
             </div>
           )}

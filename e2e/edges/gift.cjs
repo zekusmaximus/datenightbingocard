@@ -260,6 +260,9 @@ module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SEC
       return pathname === lost ? route.abort() : route.continue();
     });
     await page.goto(`${ORIGIN}/opening?rehearse=1`);
+    // The signal goes once the show has what it needs. The photo that did load stays.
+    await page.locator('.op-open:not([disabled])').waitFor({ timeout: 15000 });
+    await context.setOffline(true);
     const photos = [];
     await watchOpening(page, {
       stopAt: async (now, said) => {
