@@ -108,7 +108,9 @@ export function DateSceneView({ scene, skin, index, picture, leaving = false }: 
             }}
           >
             {picture ? (
-              <img src={picture.src} alt={`A photo from ${scene.title}`} crossOrigin="anonymous" decoding="async" draggable={false} />
+              // crossOrigin comes first: Safari starts asking as soon as there is a src, and only
+              // the very request the photo came by finds it already here.
+              <img crossOrigin="anonymous" src={picture.src} alt={`A photo from ${scene.title}`} decoding="async" draggable={false} />
             ) : (
               <span className="block h-full w-full" style={{ background: 'var(--op-line)' }} />
             )}

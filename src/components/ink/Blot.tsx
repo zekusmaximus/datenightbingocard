@@ -136,11 +136,12 @@ export function PhotoBlot({ seed, src, radius = 41, className, bloom = false }: 
       <g clipPath={`url(#${clipId})`}>
         <rect width="100" height="100" fill={INK_PINK} />
         <image
+          // Before href: Safari starts asking as soon as it has one, and would ask again.
+          crossOrigin="anonymous"
           href={src}
           width="100"
           height="100"
           preserveAspectRatio="xMidYMid slice"
-          crossOrigin="anonymous"
           filter={`url(#${INK_DUOTONE_FILTER})`}
         />
       </g>

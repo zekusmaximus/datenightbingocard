@@ -301,4 +301,27 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
       await tile(page, 12).waitFor();
     }
   });
+
+  check('every photo is asked for once', 'played', async (t) => {
+    // Safari asks as soon as a picture has its address, and again if it learns more later.
+    for (const at of ['/', '/keepers', `/kept/${t.sb.boardId}`, '/opening?replay=1']) {
+      const asked = {};
+      const { page, context } = await t.as('ashley', {
+        at,
+        // Its cache would answer the second time, and nobody would know.
+        serviceWorkers: 'block',
+        before: (c) =>
+          c.on('request', (request) => {
+            const { pathname } = new URL(request.url());
+            if (request.method() === 'GET' && pathname.includes('/object/sign/')) asked[pathname] = (asked[pathname] ?? 0) + 1;
+          }),
+      });
+      await until(`the photos on ${at}`, () => Object.keys(asked).length > 1);
+      if (at.startsWith('/opening')) await watchOpening(page, { stopAt: (_, said) => said.includes('The rest are still good') });
+      await sleep(1500);
+      const often = Object.values(asked).filter((times) => times > 1);
+      expect(often.length === 0, `on ${at} photos were asked for ${often.join(' and ')} times`);
+      await context.close();
+    }
+  });
 };

@@ -246,10 +246,11 @@ function Slide({ photo, copy, alt, current, style }: SlideProps) {
       )}
       {soft && (!full || (layered && !sharp)) && (
         <img
-          src={soft}
-          alt={full ? '' : alt}
+          // Before src: Safari starts asking as soon as it has one, and would ask again.
           crossOrigin="anonymous"
           loading="lazy"
+          src={soft}
+          alt={full ? '' : alt}
           decoding="async"
           draggable={false}
           {...size}
@@ -259,10 +260,10 @@ function Slide({ photo, copy, alt, current, style }: SlideProps) {
       )}
       {full && (
         <img
-          src={full}
-          alt={alt}
           crossOrigin="anonymous"
           loading="lazy"
+          src={full}
+          alt={alt}
           decoding="async"
           draggable={false}
           {...size}

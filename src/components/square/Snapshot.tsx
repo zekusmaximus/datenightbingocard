@@ -46,10 +46,11 @@ export function Snapshot({ seed, src, alt, width, height, pending, label, onOpen
         <span className="relative block overflow-hidden bg-muted" style={{ aspectRatio: String(aspect) }}>
           {src && (
             <img
-              src={src}
-              alt={alt}
+              // Before src: Safari starts asking as soon as it has one, and would ask again.
               crossOrigin="anonymous"
               loading="lazy"
+              src={src}
+              alt={alt}
               decoding="async"
               width={width ?? undefined}
               height={height ?? undefined}

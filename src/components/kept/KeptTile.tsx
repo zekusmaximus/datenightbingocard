@@ -54,10 +54,11 @@ function KeptTileImpl({ square, label, photoUrl, fresh, writable, onOpen }: Kept
 
       {done && photoUrl && (
         <img
-          src={photoUrl}
+          // Before src: Safari starts asking as soon as it has one, and would ask again.
           crossOrigin="anonymous"
-          alt=""
           loading="lazy"
+          src={photoUrl}
+          alt=""
           decoding="async"
           draggable={false}
           className="absolute inset-0 h-full w-full object-cover opacity-40"
