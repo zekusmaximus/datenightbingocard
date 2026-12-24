@@ -64,10 +64,12 @@ const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
 
 /**
  * A browser context that is already signed in as one of the seeded devices.
- * options.prefs is merged into the app's own remembered preferences.
+ * options.prefs is merged into the app's own remembered preferences. options.proxy is an
+ * address everything the phone asks for goes through (for a line that breaks).
  */
-async function phone(browser, { session = null, prefs = null, scale = 2, viewport = PHONE.viewport, reducedMotion = 'no-preference', timezoneId = 'America/New_York', locale = 'en-US', serviceWorkers = 'allow' } = {}) {
-  const context = await browser.newContext({ ...PHONE, viewport, deviceScaleFactor: scale, reducedMotion, timezoneId, locale, serviceWorkers });
+async function phone(browser, { session = null, prefs = null, scale = 2, viewport = PHONE.viewport, reducedMotion = 'no-preference', timezoneId = 'America/New_York', locale = 'en-US', serviceWorkers = 'allow', proxy = null } = {}) {
+  const line = proxy ? { proxy: { server: proxy } } : {};
+  const context = await browser.newContext({ ...PHONE, viewport, deviceScaleFactor: scale, reducedMotion, timezoneId, locale, serviceWorkers, ...line });
   await context.addInitScript(
     ({ key, session, prefs }) => {
       try {

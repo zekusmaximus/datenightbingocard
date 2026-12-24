@@ -21,6 +21,7 @@ import { nextCard, nextYearLine } from '@/components/kept/kept';
 import { useYearHasCome } from '@/components/kept/useYearHasCome';
 import '@/components/kept/kept.css';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { on } from '@/lib/bus';
 import { coupleNames, yearDigits } from '@/lib/cardCopy';
 import { lineageOf, nextBoard } from '@/lib/cards';
 import { now } from '@/lib/clock';
@@ -134,6 +135,19 @@ function KeptCard({ board, atHome }: { board: Board; atHome: boolean }) {
       setParams(next, { replace: true });
     }
   }, [navigate, params, setParams]);
+
+  // The idea in the open sheet had to go to another square: the sheet goes along. What is
+  // pressed in it next is meant for that idea, not for the one that has the old square now.
+  useEffect(
+    () =>
+      on('ideaMoved', ({ from, to }) => {
+        if (from !== requested) return;
+        const next = new URLSearchParams(params);
+        next.set('sq', to);
+        setParams(next, { replace: true });
+      }),
+    [requested, params, setParams],
+  );
 
   if (overtaken) return null;
 

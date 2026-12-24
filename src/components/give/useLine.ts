@@ -1,6 +1,7 @@
 // The giver's line as a field: typed here, kept on this phone with every keystroke, and
 // saved to the card a moment after they stop or leave the field (see drafts.ts).
 import { useState } from 'react';
+import { cut } from '@/lib/cut';
 import type { Board } from '@/types';
 import { dropDraft, insistOnDraft, keepDraft, sendDraft, standing, useDraft } from './drafts';
 import { LINE_MAX, storedLine } from './line';
@@ -35,7 +36,7 @@ export function useLine(board: Pick<Board, 'id' | 'dedication'>): LineField {
   return {
     text,
     onChange: (value) => {
-      const next = value.slice(0, LINE_MAX);
+      const next = cut(value, LINE_MAX);
       setTyping(next);
       keepDraft(line, next, storedLine(text));
     },

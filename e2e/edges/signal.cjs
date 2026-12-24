@@ -1,4 +1,5 @@
 // No signal, a bad signal, and two phones at once: nothing written is lost.
+const http = require('node:http');
 const path = require('node:path');
 
 module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSheet, editIdea, holdOn, daubRing, ORIGIN, API, KEY, ROOT, ENGINE }) => {
@@ -205,6 +206,60 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
     await tile(page, 12).waitFor({ timeout: 15000 });
     const took = Date.now() - started;
     expect(took < 4000, `it took ${took}ms`);
+  });
+
+  check('a file the app starts with that does not get through is asked for again, without a tap', 'given', async (t) => {
+    for (const times of [1, 2]) {
+      let lost = 0;
+      const { page } = await t.stranger('/robots.txt', { serviceWorkers: 'block' });
+      const start = /<script[^>]*type="module"[^>]*src="([^"]+)"/.exec(await (await fetch(ORIGIN)).text())[1];
+      await page.route(`${ORIGIN}${start}`, (route) => {
+        lost += 1;
+        return lost <= times ? route.abort('connectionreset') : route.continue();
+      });
+      await page.goto(`${ORIGIN}/#j=${t.sb.code2027}&p=a`, { waitUntil: 'commit' });
+      await page.locator('.op-open:not([disabled])').waitFor({ timeout: 25000 });
+      expect(lost > times, 'the check is not checking anything');
+    }
+  });
+
+  check('when they do not get through at all it says so, and a tap helps once they do', 'given', async (t) => {
+    const { page } = await t.stranger('/robots.txt', { serviceWorkers: 'block' });
+    const start = /<script[^>]*type="module"[^>]*src="([^"]+)"/.exec(await (await fetch(ORIGIN)).text())[1];
+    await page.route(`${ORIGIN}${start}`, (route) => route.abort('connectionreset'));
+    await page.goto(`${ORIGIN}/#j=${t.sb.code2027}&p=a`, { waitUntil: 'commit' });
+    await page.getByRole('heading', { name: 'Can’t reach the card' }).waitFor({ timeout: 25000 });
+    await page.unroute(`${ORIGIN}${start}`);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await page.locator('.op-open:not([disabled])').waitFor({ timeout: 25000 });
+  });
+
+  check('an answer that breaks off half way is asked for again', 'given', async (t) => {
+    // Everything this phone asks for goes through here, and the first answer to each of its
+    // questions about the card is cut off in the middle.
+    const cut = new Set();
+    const line = http.createServer((request, response) => {
+      const { pathname, protocol } = new URL(request.url);
+      // (The live line of the card. It is not needed here.)
+      if (protocol !== 'http:') return request.socket.destroy();
+      const onward = http.request(request.url, { method: request.method, headers: request.headers }, (answer) => {
+        response.writeHead(answer.statusCode, answer.headers);
+        if (request.method !== 'GET' || !pathname.startsWith('/rest/') || cut.has(pathname)) return answer.pipe(response);
+        cut.add(pathname);
+        return answer.once('data', (start) => {
+          response.write(start.subarray(0, start.length / 2));
+          setTimeout(() => request.socket.destroy(), 100);
+        });
+      });
+      onward.on('error', () => request.socket.destroy());
+      return request.pipe(onward);
+    });
+    await new Promise((resolve) => line.listen(0, '127.0.0.1', resolve));
+    const { page } = await t.stranger(`/#j=${t.sb.code2027}&p=a`, { serviceWorkers: 'block', proxy: `http://127.0.0.1:${line.address().port}` });
+    await page.locator('.op-open:not([disabled])').waitFor({ timeout: 25000 });
+    line.close();
+    line.closeAllConnections();
+    expect(cut.has('/rest/v1/squares') && cut.has('/rest/v1/boards'), `only ${[...cut].join(', ')} broke off`);
   });
 
   check("one lost answer does not leave last year's card up for minutes", 'prepared', async (t) => {

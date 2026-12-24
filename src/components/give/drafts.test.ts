@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataError } from '@/data/errors';
 import { leftCodes } from '@/lib/links';
 import { notify } from '@/lib/notify';
-import { useCard } from '@/stores/card';
+import { beforeOpened, useCard } from '@/stores/card';
+import { usePrefs } from '@/stores/prefs';
 import type { Board, Prize } from '@/types';
 import {
   draftKey,
@@ -20,15 +21,17 @@ import {
   wordsOf,
 } from './drafts';
 import { lookAgain } from './lookAgain';
+import { copyText } from './share';
 
 // The real store talks to the database. This one holds the card and nothing else.
 vi.mock('@/stores/card', async () => {
   const { create } = await import('zustand');
-  return { useCard: create(() => ({})) };
+  return { useCard: create(() => ({})), beforeOpened: vi.fn() };
 });
-vi.mock('@/lib/notify', () => ({ notify: { error: vi.fn() } }));
+vi.mock('@/lib/notify', () => ({ notify: { error: vi.fn(), ask: vi.fn(), settle: vi.fn(), done: vi.fn() } }));
 vi.mock('@/lib/links', () => ({ leftCodes: vi.fn(() => null) }));
 vi.mock('./lookAgain', () => ({ lookAgain: vi.fn(async () => true) }));
+vi.mock('./share', () => ({ copyText: vi.fn(async () => true) }));
 
 const LINE = { boardId: 'b27' };
 const ENVELOPE = { boardId: 'b27', rung: 'full' as const };
@@ -64,7 +67,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
-  useCard.setState({ phase: 'ready', boards: [board()], prizes: [], syncedAt: 0, patchBoard, sealPrize } as never);
+  useCard.setState({ phase: 'ready', guest: null, boards: [board()], prizes: [], syncedAt: 0, patchBoard, sealPrize } as never);
+  usePrefs.setState({ openedUnsent: {} });
   stop = startDrafts();
 });
 afterEach(() => {
@@ -99,6 +103,8 @@ describe('how a draft stands against the card', () => {
     expect(outlived(LINE, [board()], [])).toBe(false);
     expect(outlived(LINE, [], [])).toBe(true);
     expect(outlived(LINE, [board({ opened_at: '2027-01-01T05:00:00Z' })], [])).toBe(true);
+    // Opened on this phone, and the server has not heard of it: it still takes the line.
+    expect(outlived(LINE, [board({ opened_at: '2027-01-01T05:00:00Z' })], [], { b27: '2027-01-01T05:00:00Z' })).toBe(false);
     // An envelope is written long after the card was opened, until it is opened itself.
     expect(outlived(ENVELOPE, [board({ opened_at: '2027-01-01T05:00:00Z' })], [envelope('A weekend.')])).toBe(false);
     expect(outlived(ENVELOPE, [board()], [envelope('A weekend.', { opened_at: '2027-02-01T05:00:00Z' })])).toBe(true);
@@ -205,11 +211,85 @@ describe('the line', () => {
     expect(await sendDrafts('b27')).toBe(true);
   });
 
-  it('that the card will not take any more is said once and let go', async () => {
-    patchBoard.mockRejectedValueOnce(new DataError('forbidden', 'That part of the card is kept as it was.', { message: 'This card has been opened: its line stays' }));
+  const opened = '2027-01-01T05:00:00Z';
+  const refused = new DataError('forbidden', 'That part of the card is kept as it was.', { message: 'The card has been opened: its line stays as it was' });
+  /** What was asked about a line that came too late, and the two answers there are. */
+  const question = () => {
+    expect(notify.ask).toHaveBeenCalledOnce();
+    const [, message, choices] = vi.mocked(notify.ask).mock.lastCall!;
+    return { message, ...choices };
+  };
+
+  it('goes out before a card opened on this phone counts as opened', async () => {
+    const before = vi.mocked(beforeOpened).mock.lastCall![0];
+    patchBoard.mockRejectedValueOnce(offline);
+    keepDraft(LINE, 'For next year.', null);
+    await sendDraft(LINE);
+    // The show has been played here, without a signal.
+    usePrefs.setState({ openedUnsent: { b27: opened } });
+    await fetchCards({ boards: [board({ opened_at: opened })], phase: 'loading' as never });
+    useCard.setState({ phase: 'ready' });
+    patchBoard.mockRejectedValueOnce(offline);
+    // No way through yet: then nor is the card said to be open.
+    expect(await before('b27')).toBe(false);
+    expect(await before('b27')).toBe(true);
+    expect(line()).toBe('For next year.');
+    expect(await sendDrafts('b27')).toBe(true);
+    // Nothing is waiting: nothing is sent.
+    patchBoard.mockClear();
+    expect(await before('b27')).toBe(true);
+    expect(patchBoard).not.toHaveBeenCalled();
+    expect(notify.ask).not.toHaveBeenCalled();
+  });
+
+  it('that the card shows already, but nobody has confirmed, goes out before it counts as opened', async () => {
+    const before = vi.mocked(beforeOpened).mock.lastCall![0];
+    // The store shows the words before they are sent.
+    patchBoard.mockImplementationOnce(async (_id, patch) => {
+      useCard.setState({ boards: [board(patch)] });
+      throw offline;
+    });
+    keepDraft(LINE, 'For next year.', null);
+    await sendDraft(LINE);
+    expect(line()).toBe('For next year.');
+    patchBoard.mockClear();
+    expect(await before('b27')).toBe(true);
+    expect(patchBoard).toHaveBeenCalledOnce();
+  });
+
+  it('that comes after the card was opened is not lost without a word', async () => {
+    patchBoard.mockRejectedValueOnce(refused);
     keepDraft(LINE, 'Too late.', null);
+    expect(await sendDraft(LINE)).toBe(false);
+    expect(question()).toMatchObject({ message: 'The card was opened before your line got there.', description: '“Too late.”', act: 'Copy it', end: 'Let it go' });
+    // It is not sent again, nor asked about again, and the giving does not wait for it.
+    patchBoard.mockClear();
+    await fetchCards({ boards: [board({ opened_at: opened })] });
+    await fetchCards();
+    expect(patchBoard).not.toHaveBeenCalled();
+    expect(notify.ask).toHaveBeenCalledOnce();
+    expect(await sendDrafts('b27')).toBe(true);
+    question().onEnd();
     expect(await sendDraft(LINE)).toBe(true);
+  });
+
+  it('that came too late can be copied, and stays when that does not work', async () => {
+    patchBoard.mockRejectedValueOnce(offline);
+    keepDraft(LINE, 'Late as well.', null);
+    await sendDraft(LINE);
+    // Not while the other person has this phone in their hands.
+    await fetchCards({ boards: [board({ opened_at: opened })], guest: 'a' });
+    expect(notify.ask).not.toHaveBeenCalled();
+    await fetchCards({ guest: null });
+    vi.mocked(copyText).mockResolvedValueOnce(false);
+    expect(question().onAct?.()).toBe('stay');
+    await settled();
     expect(notify.error).toHaveBeenCalledOnce();
+    expect(await sendDraft(LINE)).toBe(false);
+    question().onAct?.();
+    await settled();
+    expect(copyText).toHaveBeenLastCalledWith('Late as well.');
+    expect(await sendDraft(LINE)).toBe(true);
   });
 
   it('is sent when the page goes out of sight, without waiting for the typing to rest', async () => {

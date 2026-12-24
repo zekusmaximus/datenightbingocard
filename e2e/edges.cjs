@@ -4,7 +4,7 @@
 // side by side (four at a time) and in any order. The checks are in e2e/edges/, by topic.
 //
 //   node e2e/edges.cjs --origin=http://127.0.0.1:4199 [--browser=webkit]
-//                      [--in=signal,gift] [--only=text] [--shots=/some/dir] [--at-once=4]
+//                      [--in=signal,gift] [--only='text|other text'] [--shots=/some/dir] [--at-once=4]
 //
 // The origin is a running app: `npm run dev`, or a build served by e2e/serve.mjs.
 // Needs the local stack with the 2027 migration applied (e2e/rehearse-upgrade.sh).
@@ -19,7 +19,7 @@ const get = (name, fallback) => {
   return hit ? hit.slice(name.length + 3) : fallback;
 };
 const ORIGIN = get('origin', 'http://127.0.0.1:8080');
-const ONLY = get('only', '').toLowerCase();
+const ONLY = get('only', '').toLowerCase().split('|');
 const IN = get('in', '').split(',').filter(Boolean);
 const SHOTS = get('shots', path.join(STATE, 'edges'));
 const AT_ONCE = Number(get('at-once', '4'));
@@ -211,7 +211,7 @@ for (const file of fs.readdirSync(path.join(__dirname, 'edges')).filter((f) => f
 }
 
 (async () => {
-  const wanted = checks.filter((c) => c.name.toLowerCase().includes(ONLY) && (IN.length === 0 || IN.includes(c.topic)));
+  const wanted = checks.filter((c) => ONLY.some((text) => c.name.toLowerCase().includes(text)) && (IN.length === 0 || IN.includes(c.topic)));
   const browser = await launch();
   const failed = [];
   const started = Date.now();

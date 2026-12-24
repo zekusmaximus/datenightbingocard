@@ -5,7 +5,7 @@
 // itself is never trusted for data. If the doorbell is not working (bad signal, a
 // blocked websocket), the app still catches up: it refetches whenever it comes back
 // to the foreground or back online, and every 25 seconds while it is on screen. While
-// an answer is missing and the screen shows the saved copy, every ten.
+// an answer is missing, every ten.
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { useCard } from '@/stores/card';
@@ -22,10 +22,20 @@ let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let bellTimer: ReturnType<typeof setTimeout> | null = null;
 let started = false;
 let unsubscribeStore: (() => void) | null = null;
+/** The last look brought nothing, though the line is up: a server that was busy for a moment. */
+let missed = false;
 
 function refresh(): void {
   if (document.visibilityState !== 'visible') return;
-  void useCard.getState().refresh({ quiet: true });
+  const { refresh: fetchCards, syncedAt: before } = useCard.getState();
+  void fetchCards({ quiet: true })
+    .catch(() => undefined)
+    .then(() => {
+      const { phase, syncedAt } = useCard.getState();
+      const again = missed;
+      missed = phase === 'ready' && syncedAt === before;
+      if (missed && !again) schedulePoll();
+    });
 }
 
 function ring(): void {
@@ -42,7 +52,7 @@ function ring(): void {
  * screen, and nobody will ring again.
  */
 function pause(): number {
-  if (useCard.getState().offline) return POLL_WHEN_OFFLINE_MS;
+  if (useCard.getState().offline || missed) return POLL_WHEN_OFFLINE_MS;
   return live ? POLL_WHEN_LIVE_MS : POLL_WHEN_QUIET_MS;
 }
 
@@ -155,6 +165,7 @@ export function stopLiveUpdates(): void {
   if (bellTimer) clearTimeout(bellTimer);
   pollTimer = null;
   bellTimer = null;
+  missed = false;
   closeChannel();
 }
 

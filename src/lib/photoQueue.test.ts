@@ -144,6 +144,16 @@ describe('photos on their way', () => {
     expect(answers.map((a) => a.id)).toEqual(['old@s1']);
   });
 
+  it('go along with an idea that had moved before they were read back', async () => {
+    const { queue, answers, stashed } = setUp();
+    queue.restore([photo('one'), photo('two', { squareId: 's2' })], (squareId) => (squareId === 's1' ? 's9' : squareId));
+    void queue.send();
+    expect(answers.map((a) => a.id)).toEqual(['one@s9']);
+    await settle();
+    // Written down again, or the next start would look for the first one on its old square.
+    expect([...stashed].map(([id, { squareId }]) => `${id}@${squareId}`)).toEqual(['one@s9']);
+  });
+
   it('are shown at once, and crossed off only after the phone has written them down', async () => {
     const { answers, seen, options } = setUp();
     const log: string[] = [];

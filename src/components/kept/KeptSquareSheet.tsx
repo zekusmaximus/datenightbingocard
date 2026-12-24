@@ -69,6 +69,7 @@ export function KeptSquareSheet({ board, squareId, onClose }: KeptSquareSheetPro
   const did = (day: string) => {
     if (!square) return;
     const id = square.id;
+    const since = performance.now();
     const { daub, liftDaub } = useCard.getState();
     daub(id, day).catch((error: unknown) => notify.error(error));
     play('thock');
@@ -76,7 +77,7 @@ export function KeptSquareSheet({ board, squareId, onClose }: KeptSquareSheetPro
     setWhenOpen(false);
     // A slip of the thumb can be taken back for a few seconds.
     notify.undo('Daubed.', () => {
-      liftDaub(id).catch((error: unknown) => notify.error(error));
+      liftDaub(id, { since }).catch((error: unknown) => notify.error(error));
     });
   };
 

@@ -175,9 +175,11 @@ export function Effects() {
       if (inOpening.current) return;
       const { squares } = useCard.getState();
       const me = personaNow(useCard.getState(), boardId);
-      const titles = squareIds.map((id) => {
+      const titles = squareIds.flatMap((id) => {
         const square = squares.find((s) => s.id === id);
-        return square && !square.is_free && !isSealedFor(square, me) ? (square.title ?? '') : '';
+        // The free space gets its ink when the card is opened. That is no date they went on.
+        if (square?.is_free) return [];
+        return [square && !isSealedFor(square, me) ? (square.title ?? '') : ''];
       });
       const message = whileAwayMessage(titles);
       if (message !== '') notify.info(message);

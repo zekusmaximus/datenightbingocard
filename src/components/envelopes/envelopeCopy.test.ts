@@ -164,6 +164,19 @@ describe('nextEnvelopeLine', () => {
     expect(nextEnvelopeLine(envelopes(gifted, [opened], squares, 'a'), false)).toBe('Next envelope: three in a row.');
   });
 
+  it('never calls one that was won before it was written the next one', () => {
+    const squares = card([12, 3]);
+    // The one who writes it is asked for its words. The other one is not told that it is blank.
+    expect(nextEnvelopeLine(envelopes(gifted, [], squares, 'b'), false, 'b')).toBe('An envelope is won. Write what’s inside.');
+    expect(nextEnvelopeLine(envelopes(gifted, [], squares, 'a'), false, 'a')).toBe('Next envelope: three in a row.');
+    expect(nextEnvelopeLine(envelopes(gifted, [], squares, null), false, null)).toBe('Next envelope: three in a row.');
+    // On a card nobody gave, either of them writes it.
+    expect(nextEnvelopeLine(envelopes({ given_by: null }, [], squares, 'a'), false, 'a')).toBe('An envelope is won. Write what’s inside.');
+    // One that can be opened goes before one that wants writing.
+    const three = card([0, 1, 2, 12]);
+    expect(nextEnvelopeLine(envelopes(gifted, [prize('three')], three, 'b'), false, 'b')).toBe('An envelope is ready to open.');
+  });
+
   it('goes quiet once every envelope is open', () => {
     const all = (['first', 'three', 'line', 'two', 'full'] as const).map((rung) => prize(rung, { opened_at: '2027-12-01T00:00:00.000Z' }));
     expect(nextEnvelopeLine(envelopes(gifted, all, card(Array.from({ length: 25 }, (_, i) => i)), 'a'), false)).toBeNull();

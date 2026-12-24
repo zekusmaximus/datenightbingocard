@@ -1,6 +1,6 @@
 // The evening the card is given, on a thumb that is too quick and a signal that is not
 // there: it is never given by accident, never twice, and never without a word of it.
-module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSheet, ORIGIN }) => {
+module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSheet, watchOpening, ORIGIN }) => {
   const giveIt = (page) => page.getByRole('button', { name: 'Give it', exact: true });
   const ticket = (page) => page.getByText('Given. Now hand Ashley the ticket.');
   const notices = (page) => page.locator('[data-sonner-toast]').count();
@@ -126,6 +126,39 @@ module.exports = ({ check, expect, until, sleep, goOffline, tile, sheet, closeSh
     expect(!(await given(t)), 'it was given without the last change');
     await press(page);
     await ticket(page).waitFor({ timeout: 15000 });
+  });
+
+  check('a line written without a signal is in the show all the same, and on the card after it', 'prepared', async (t) => {
+    const { page } = await t.as('jeff', plain);
+    const LINE = 'You planned every date this year. The next ones are on me.';
+    // The card can be given. Only the line does not get there.
+    const boards = '**/rest/v1/boards?**';
+    await between(page, boards, (route) => (route.request().method() === 'PATCH' ? route.abort('connectionreset') : route.continue()));
+    await page.getByLabel('Your line').fill(LINE);
+    await sleep(900);
+    await until(
+      'the ticket',
+      async () => {
+        if ((await ticket(page).count()) > 0) return true;
+        await press(page);
+        await sleep(1500);
+        return false;
+      },
+      60000,
+    );
+    expect((await t.board()).dedication !== LINE, 'the check is not checking anything');
+    await page.getByRole('button', { name: 'Play it on this phone' }).click();
+    let heard = false;
+    await watchOpening(page, {
+      stopAt: async (now, said) => {
+        heard ||= said.includes('The next ones are on me.');
+        // The signal is back before the card is opened, and nobody has done anything about the line.
+        if (now === 'daub') await page.unroute(boards);
+        return false;
+      },
+    });
+    expect(heard, 'the line was not in the show');
+    await until('the line on the card', async () => (await t.board()).dedication === LINE, 15000);
   });
 
   check('a change that is only slow to arrive lands before the card is given', 'prepared', async (t) => {

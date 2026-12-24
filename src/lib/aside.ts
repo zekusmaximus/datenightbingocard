@@ -6,6 +6,7 @@
 //   gave-way    an edit to an idea the other phone had changed in the meantime. Theirs is
 //               on the card; the person can put their own words back.
 //   refused     an edit to an idea on a card that had been kept in the meantime.
+import { cut } from './cut';
 import { hasWords, isBlank, wordsOf } from './outbox';
 import type { SquarePatch } from '@/types';
 
@@ -78,7 +79,7 @@ export function quoteOf(patch: SquarePatch, before?: SquarePatch): string {
   while (same < text.length && text[same] === old[same]) same += 1;
   const from = same < text.length ? text.lastIndexOf(' ', same) + 1 : 0;
   const rest = from > 0 ? `…${text.slice(from)}` : text;
-  return rest.length > QUOTE_MAX ? `${rest.slice(0, QUOTE_MAX - 1).trimEnd()}…` : rest;
+  return rest.length > QUOTE_MAX ? `${cut(rest, QUOTE_MAX - 1).trimEnd()}…` : rest;
 }
 
 export interface AsideNotice {

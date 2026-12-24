@@ -17,7 +17,7 @@ export function NextEnvelopeLine({ board, squares }: NextEnvelopeLineProps) {
   const prizes = usePrizes(board.id);
   const persona = useMyPersona(board.id);
   const line = useMemo(
-    () => nextEnvelopeLine(envelopes(board, prizes, squares, persona), isBeingPrepared(board)),
+    () => nextEnvelopeLine(envelopes(board, prizes, squares, persona), isBeingPrepared(board), persona),
     [board, prizes, squares, persona],
   );
   if (!line) return null;

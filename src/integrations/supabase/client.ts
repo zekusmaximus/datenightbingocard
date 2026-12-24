@@ -16,24 +16,61 @@ export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE
 const REQUEST_LIMIT_MS = 15_000;
 const UPLOAD_LIMIT_MS = 120_000;
 
-async function fetchWithLimit(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+/** A line that loses a request now and then is not a line that is gone: how long to wait before asking again. */
+const ASK_AGAIN_AFTER_MS = [400, 1200];
+
+/**
+ * Reading may be tried again, and so may the few calls that come to the same thing however
+ * often they arrive, and in whatever order. A save may not: it could be older by then than
+ * the one after it. (Those are kept and sent again by the store.)
+ */
+function mayAskAgain(url: string, method: string): boolean {
+  if (method === 'GET' || method === 'HEAD') return true;
+  return /\/storage\/v1\/object\/sign|\/auth\/v1\/signup|\/rest\/v1\/rpc\/(sync_my_cards|join_board_by_code|mark_board_opened)\b/.test(url);
+}
+
+export async function fetchWithLimit(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const method = (init.method ?? 'GET').toUpperCase();
   // Asking for the links to the photos is a POST to the same place, and the card waits for it.
   const upload =
     url.includes('/storage/v1/object') && !url.includes('/storage/v1/object/sign') && method !== 'GET' && method !== 'HEAD' && method !== 'DELETE';
+  const limit = upload ? UPLOAD_LIMIT_MS : REQUEST_LIMIT_MS;
   const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(new DOMException('The server took too long to answer.', 'TimeoutError')),
-    upload ? UPLOAD_LIMIT_MS : REQUEST_LIMIT_MS,
-  );
+  const giveUp = () => controller.abort(new DOMException('The server took too long to answer.', 'TimeoutError'));
+  let timer = setTimeout(giveUp, limit);
   const outer = init.signal;
   if (outer) {
     if (outer.aborted) controller.abort(outer.reason);
     else outer.addEventListener('abort', () => controller.abort(outer.reason), { once: true });
   }
-  const answer = await fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
-  return isRenewal(url) && (answer.status === 429 || answer.status >= 500) ? new Response(null, { status: 503 }) : answer;
+
+  const ask = async (tried: number): Promise<Response> => {
+    try {
+      const answer = await fetch(input, { ...init, signal: controller.signal });
+      // An answer that breaks off halfway never ends by itself either. What follows its first
+      // word gets as long again, so that a line that is only slow is not cut off.
+      clearTimeout(timer);
+      timer = setTimeout(giveUp, limit);
+      const { status, statusText, headers } = answer;
+      const body = [204, 205, 304].includes(status) ? null : await answer.arrayBuffer();
+      return new Response(body, { status, statusText, headers });
+    } catch (error) {
+      const pause = ASK_AGAIN_AFTER_MS[tried];
+      const over = () => controller.signal.aborted || !navigator.onLine;
+      if (pause === undefined || !mayAskAgain(url, method) || over()) throw error;
+      await new Promise((resolve) => setTimeout(resolve, pause));
+      if (over()) throw error;
+      return ask(tried + 1);
+    }
+  };
+
+  try {
+    const answer = await ask(0);
+    return isRenewal(url) && (answer.status === 429 || answer.status >= 500) ? new Response(null, { status: 503 }) : answer;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

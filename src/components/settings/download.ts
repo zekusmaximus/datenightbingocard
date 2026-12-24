@@ -7,9 +7,11 @@ import { exportFileName, type NamedPhoto } from './copy';
 /** Every card, square, photo record and envelope as one JSON file. */
 export async function everythingFile(): Promise<File> {
   const data = await exportCards();
+  // That next year's card has been started, and by whom, is not for a file the other person can open.
+  const boards = data.boards.map(({ next_started_at: _at, next_started_by: _by, ...board }) => board);
   // The real day, not the rehearsal clock: a backup's name should say when it was made.
   const name = exportFileName(toDay(new Date()));
-  return new File([JSON.stringify(data, null, 2)], name, { type: 'application/json' });
+  return new File([JSON.stringify({ ...data, boards }, null, 2)], name, { type: 'application/json' });
 }
 
 /**

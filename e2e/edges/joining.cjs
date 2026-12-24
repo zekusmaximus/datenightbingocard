@@ -18,7 +18,9 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, ORIGIN, API, KEY }
   }
 
   check('an invitation survives a failed first try', 'given', async (t) => {
-    const { page, context } = await t.stranger(`/#j=${t.sb.code2027}&p=a`, { before: (c) => c.route(`${API}/**`, (route) => route.abort('connectionfailed')) });
+    // Without the service worker: a request that is asked again later goes through it, past the route.
+    const lost = (c) => c.route(`${API}/**`, (route) => route.abort('connectionfailed'));
+    const { page, context } = await t.stranger(`/#j=${t.sb.code2027}&p=a`, { serviceWorkers: 'block', before: lost });
     await page.getByRole('heading', { name: 'Can’t reach the card' }).waitFor({ timeout: 25000 });
     expect(!page.url().includes(t.sb.code2027), 'the code is still in the address');
     await context.unroute(`${API}/**`);

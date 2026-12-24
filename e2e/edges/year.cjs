@@ -90,6 +90,22 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing, 
     await page.locator('[data-moment="midnight"]').waitFor({ timeout: 3000 });
   });
 
+  check('the middle square is no date that was daubed while you were away', 'given', async (t) => {
+    const { page, context } = await t.as('jeff', { at: '/?clock=2026-12-31T21:40:00', wait: false });
+    await tile(page, 12).waitFor({ timeout: 15000 });
+    await sleep(1200);
+    await page.close();
+    // The opening on Ashley's phone daubs it. After that nothing happens until the next day.
+    await t.rest('ashley', 'POST', 'rpc/mark_board_opened', { p_board_id: t.sb.nextId });
+    await t.change('ashley', 12, { status: 'completed', completed_at: '2026-12-31' });
+    const again = await context.newPage();
+    await again.goto(`${ORIGIN}/${JANUARY}`);
+    await until('the ink on the middle square', async () => (await tile(again, 12).getAttribute('data-state').catch(() => '')) === 'free-done', 15000);
+    await sleep(2500);
+    const said = await again.locator('[data-sonner-toast]').allInnerTexts();
+    expect(!said.some((one) => /while you were away/.test(one)), `it says ${JSON.stringify(said)}`);
+  });
+
   check('a sentence sealed by the other one does not take the envelope out of your hands', 'played', async (t) => {
     const [jeff, ashley] = await Promise.all(['jeff', 'ashley'].map((who) => t.as(who, { at: '/envelopes' })));
     const both = (page) => page.locator('[data-envelope="full"]');

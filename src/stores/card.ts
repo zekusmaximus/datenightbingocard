@@ -54,6 +54,7 @@ import {
   markHeld,
   moveEntry,
   noteSending,
+  onTheOld,
   parseOutbox,
   putIdea,
   replaceEdit,
@@ -62,8 +63,10 @@ import {
   sameIdea,
   settleFields,
   standing,
+  takesAll,
   type Move,
   type Outbox,
+  type OutboxEntry,
 } from '@/lib/outbox';
 import { PhotoQueue, type WaitingPhoto } from '@/lib/photoQueue';
 import { quietStorage } from '@/lib/quietStorage';
@@ -142,6 +145,8 @@ interface CardState {
    * person it was made for, and whoever made it may be trying it out themselves.
    */
   personaFromLink: Persona | null;
+  /** The app is still getting its cards: an answer to whose phone this is may come with them. */
+  settling: boolean;
 
   start: () => Promise<void>;
   refresh: (options?: { quiet?: boolean }) => Promise<void>;
@@ -172,8 +177,13 @@ interface CardState {
   claimSquare: (squareId: string, writing: boolean) => void;
   /** Mark a date as done. `day` is a local calendar day, today by default. */
   daub: (squareId: string, day?: string) => Promise<void>;
-  /** Undo a daub. Notes, lines and photos stay. With `reseal`, foil goes back over it too. */
-  liftDaub: (squareId: string, options?: { reseal?: boolean }) => Promise<void>;
+  /**
+   * Undo a daub. Notes, lines and photos stay. With `reseal`, foil goes back over it too,
+   * and with `upNext` it is up next again, unless something else is by now. `since` is when
+   * the daub was made (a performance.now()), for an Undo that comes later: the date may have
+   * had to go to another square in between.
+   */
+  liftDaub: (squareId: string, options?: { reseal?: boolean; upNext?: boolean; since?: number }) => Promise<void>;
   /** Open a sealed square. */
   unseal: (squareId: string) => Promise<void>;
   setUpNext: (boardId: string, squareId: string | null) => Promise<void>;
@@ -183,9 +193,10 @@ interface CardState {
   sealPrize: (boardId: string, rung: PrizeRung, patch: PrizePatch, over: string | null) => Promise<boolean>;
   /**
    * Puts a photo on a square. Resolves once it is safe on this phone; it goes to the card
-   * from there by itself (see waitingPhotos). `id` is the photo's id from now on.
+   * from there by itself (see waitingPhotos). `id` is the photo's id from now on, `since`
+   * when it was chosen (a performance.now()), if that was a moment ago.
    */
-  addPhoto: (squareId: string, file: Blob, id?: string) => Promise<void>;
+  addPhoto: (squareId: string, file: Blob, id?: string, since?: number) => Promise<void>;
   removePhoto: (photo: Photo) => Promise<void>;
   regenerateCode: (boardId: string) => Promise<string>;
   resetCard: (boardId: string) => Promise<void>;
@@ -244,8 +255,23 @@ const finished = new Set<string>();
 let flushAgain = false;
 /** "Someone is writing here" messages, sent one after the other so that the last one stands. */
 let claims: Promise<void> = Promise.resolve();
-/** Where a new idea went that could not stay in the square it was written in. */
-const wentTo = new Map<string, string>();
+/**
+ * Every move of a new idea that could not stay where it was written, oldest first. What was
+ * begun on its old square (a daub that is taken back, a photo still being made smaller, photos
+ * left from the last time) follows it by this list: the old square is somebody else's by now.
+ */
+const moves: Array<{ from: string; to: string; at: number }> = [];
+
+/**
+ * Where a thing is now that was on this square at `since` (a performance.now()). Moves made
+ * before that were not its own. The answer is a square, or besideAside() while there is none.
+ */
+function whereNow(squareId: string, since: number): string {
+  return moves.reduce((here, move) => (move.from === here && move.at >= since ? move.to : here), squareId);
+}
+
+/** The square of an idea that was put up next on this phone while it was still on its way to the card. */
+let putUpHere: string | null = null;
 
 /**
  * True while a new idea is being written in this square: its form is open (or was, when
@@ -290,18 +316,22 @@ const photoQueue = new PhotoQueue<Photo>({
     sayUnsent();
   },
   isRefusal: (error) => isOnTheCard() && error instanceof DataError && (error.kind === 'photo-refused' || error.kind === 'forbidden'),
-  // A photo goes after its date, which may still have to go to another square. And only for
-  // a phone that is on the card: from any other its photos are turned down for good.
-  mayGo: (photo) => {
-    const entry = outbox[photo.squareId];
-    return !entry?.fresh && entry?.patch.status !== 'completed' && isOnTheCard() && useCard.getState().squares.some((s) => s.id === photo.squareId);
-  },
+  // A photo goes after everything else that waits for its square: the date may still have to
+  // go to another one. And only for a phone that is on the card: from any other its photos
+  // are turned down for good.
+  mayGo: (photo) => !outbox[photo.squareId] && isOnTheCard() && useCard.getState().squares.some((s) => s.id === photo.squareId),
   stash: stashPhoto,
   unstash: unstashPhoto,
   makeUrl: (blob) => URL.createObjectURL(blob),
 });
 /** Photos left waiting when the app last went away are read back once. */
 let stashRead: Promise<void> | null = null;
+
+/** An idea goes to another square, or beside the card until there is one. Its photos go along. */
+function noteMove(from: string, to: string): void {
+  moves.push({ from, to, at: performance.now() });
+  photoQueue.move(from, to);
+}
 
 /** A photo is on the card. The phone's own copy goes on showing it. */
 async function showStored(photo: Photo, url: string): Promise<void> {
@@ -343,17 +373,39 @@ let confirmed = 0;
 let saying: { persona: Persona | null } | null = null;
 /** Counts the answers to "Whose phone is this?": only the last one matters. */
 let answers = 0;
+/** How long a lost answer waits before it is given a second time. */
+const SAY_AGAIN_MS = 600;
 
 /** Tells the server whose phone this is. Until it knows, its rows may not say otherwise (see load). */
 async function sayWhose(boardId: string, persona: Persona | null): Promise<void> {
   const said = { persona };
   saying = said;
   try {
-    await api.setMyPersona(boardId, persona);
+    try {
+      await api.setMyPersona(boardId, persona);
+    } catch (error) {
+      // One lost request must not leave a phone without a person. But not after another
+      // answer: the older one would be the last to arrive.
+      if (toDataError(error, '').kind !== 'offline') throw error;
+      await new Promise((resolve) => setTimeout(resolve, SAY_AGAIN_MS));
+      if (saying !== said) throw error;
+      await api.setMyPersona(boardId, persona);
+    }
     confirmed += 1;
   } finally {
     if (saying === said) saying = null;
   }
+}
+
+/**
+ * What this phone still holds of a card that has to get there before the card counts as
+ * opened, because nothing is taken after that: the giver's line. False when it could not.
+ */
+let sendFirst: (boardId: string) => Promise<boolean> = async () => true;
+
+/** Says how that is sent. (The line is kept by the drafts, which know the store, and not the other way round.) */
+export function beforeOpened(send: (boardId: string) => Promise<boolean>): void {
+  sendFirst = send;
 }
 
 /**
@@ -364,12 +416,12 @@ async function sayWhose(boardId: string, persona: Persona | null): Promise<void>
 const madeTo = new Map<string, string>();
 
 const squareWrites = new WriteQueue<SquarePatch, Square>(async (id, patch) => {
-  setOutbox(noteSending(outbox, id, patch));
+  setOutbox(onTheOld(outbox, id, (box) => noteSending(box, id, patch)));
   const row = await api.updateSquare(id, patch, madeTo.get(id) ?? '');
   if (!row) throw new ChangedSince();
   // Only this phone's own change came in between: what waits behind it can follow.
   madeTo.set(id, row.updated_at);
-  setOutbox(settleFields(outbox, id, patch));
+  setOutbox(onTheOld(outbox, id, (box) => settleFields(box, id, patch)));
   confirmed += 1;
   return row;
 });
@@ -619,10 +671,15 @@ interface News {
   /** Ideas and dates that had been cleared meanwhile, and are back where they were. */
   back: Square[];
   /** Squares that were not cleared, because the idea had been changed or daubed since. */
-  stays: Square[];
+  stays: Array<{ on: Square; daubed: boolean }>;
   /** Dates on a kept card whose words went into the notes. */
   noted: Square[];
   refused: DataError | null;
+}
+
+/** A clear that did not go through: what the square holds instead, and whether it was daubed since (and not all along). */
+function notCleared(on: Square, clear: OutboxEntry): News['stays'][number] {
+  return { on, daubed: on.status === 'completed' && clear.base.status !== 'completed' };
 }
 
 /** The words among some fields of an edit, or null when there are none. */
@@ -828,6 +885,8 @@ export const useCard = create<CardState>()(
 
         // Written down before anything else, so nothing typed is ever only in the air.
         const wasHeld = isBeingWritten(id);
+        /** Something about this square is still to be sent, by a round that is at it right now: this must not get there first. */
+        const waiting = Boolean(outbox[id]) && squareWrites.pending(id) === null;
         setOutbox(markHeld(addEdit(outbox, id, patch, { ...from, ...typed }, rawPatch, about), id, hold));
         const squaresBefore = get().squares;
         set((s) => ({ squares: replaceById(s.squares, { ...from, ...patch }) }));
@@ -835,8 +894,11 @@ export const useCard = create<CardState>()(
         rememberSeen(get().squares, get().boards);
         if (hold) return;
 
+        // Photos of what was in the square go with it, also if it never got to the card.
+        if (takesAll(rawPatch)) photoQueue.drop((photo) => photo.squareId === id);
+
         const entry = outbox[id];
-        if (from === before && !about && !behind && !wasHeld && !stuck.has(id) && !(entry && (entry.fresh || isClear(entry)))) {
+        if (from === before && !about && !behind && !wasHeld && !waiting && !stuck.has(id) && !(entry && (entry.fresh || isClear(entry)))) {
           await sendSquare(id, patch, before.updated_at);
           return;
         }
@@ -844,7 +906,6 @@ export const useCard = create<CardState>()(
         // these go by what the square holds on the server at that moment, not by what this
         // phone last saw of it.
         const clearing = Boolean(entry && isClear(entry));
-        if (entry && isWiped(entry)) photoQueue.drop((photo) => photo.squareId === id);
         finished.add(id);
         await flush();
         if (clearing) houseTheHomeless();
@@ -858,6 +919,9 @@ export const useCard = create<CardState>()(
         set((s) => ({ saving: s.saving + 1 }));
         try {
           const saved = await pushSquare(squareId, patch, seen);
+          // More was done to the square while this was on its way, and the round that was to
+          // send that came to nothing. It can go now.
+          if (isForgotten(squareId)) stuck.add(squareId);
           applySquares([saved]);
           // The line works again: anything left from before can follow.
           if (get().offline) void get().refresh({ quiet: true });
@@ -954,7 +1018,7 @@ export const useCard = create<CardState>()(
           if (now === 'taken') {
             // This phone had cleared what was in the square, and that has been changed or
             // daubed since: it stays.
-            if (entry.after) news.stays.push(row);
+            if (entry.after) news.stays.push(notCleared(row, entry.after));
             if (!hasWords(entry.patch)) {
               // A seal over nothing: nobody loses a word if it goes.
               setOutbox(dropEntry(outbox, id));
@@ -970,14 +1034,15 @@ export const useCard = create<CardState>()(
               const patch = { ...latest.patch };
               if (latest.statusFollowsTitle) delete patch.status;
               setAsides(putAside(get().asides, { kind: 'homeless', boardId: row.board_id, squareId: id, patch }, asideId));
-              photoQueue.move(id, besideAside(asideId));
+              noteMove(id, besideAside(asideId));
+              moveUpNext(row, null);
               setOutbox(dropEntry(outbox, id));
               applySquares([row], 'me');
               return;
             }
             setOutbox(moveEntry(outbox, id, home));
-            wentTo.set(id, home.id);
-            photoQueue.move(id, home.id);
+            noteMove(id, home.id);
+            moveUpNext(row, home.id);
             applySquares([row, home], 'me');
             emit('ideaMoved', { boardId: row.board_id, from: id, to: home.id });
             row = home;
@@ -1018,6 +1083,17 @@ export const useCard = create<CardState>()(
         }
       }
 
+      /** An idea put up next here goes to another square (null: to none yet), and stays up next there. */
+      function moveUpNext(from: Square, to: string | null): void {
+        if (putUpHere !== from.id) return;
+        putUpHere = to;
+        const board = get().boards.find((b) => b.id === from.board_id);
+        if (board?.up_next_square_id !== from.id) return;
+        void get()
+          .patchBoard(board.id, to ? { up_next_square_id: to } : { up_next_square_id: null, up_next_at: null })
+          .catch(() => undefined);
+      }
+
       /**
        * Sends what a waiting edit may still change in a square, going by what the server
        * holds now (`start`), and by what it holds then if that changes on the way.
@@ -1028,6 +1104,11 @@ export const useCard = create<CardState>()(
         for (let round = 1; ; round += 1) {
           const entry = outbox[id];
           if (!entry || isBeingWritten(id)) return;
+          if (entry.fresh) {
+            // The square was cleared here meanwhile, and another idea has been written in it.
+            await placeIdea(row, news);
+            return;
+          }
           const me = personaNow(get(), row.board_id);
           const { send, overtaken, stays, gone } = resolveEdit(entry, row, me);
           if (gone) {
@@ -1038,7 +1119,7 @@ export const useCard = create<CardState>()(
             return;
           }
           if (stays) {
-            news.stays.push(row);
+            news.stays.push(notCleared(row, entry));
             setOutbox(dropEntry(outbox, id));
             applySquares([row]);
             return;
@@ -1053,6 +1134,8 @@ export const useCard = create<CardState>()(
           setOutbox(dropFields(outbox, id, rest));
           if (sending.length === 0) {
             applySquares([row]);
+            // A clear that had arrived, and only the answer was lost.
+            if (isWiped(entry) && row.status === 'empty') clearPhotos(id);
             return;
           }
           // Ink on a sealed square opens it, also when the foil went on after the date.
@@ -1128,7 +1211,7 @@ export const useCard = create<CardState>()(
           if (!home) continue;
           setAsides(takeAside(get().asides, aside.id));
           setOutbox(putIdea(outbox, home, aside.patch, aside.patch.status !== 'completed', 'waited'));
-          photoQueue.move(besideAside(aside.id), home.id);
+          noteMove(besideAside(aside.id), home.id);
           applySquares([home], 'me');
           finished.add(home.id);
         }
@@ -1154,9 +1237,12 @@ export const useCard = create<CardState>()(
         try {
           const rows = new Map((await api.fetchSquares(ids)).map((row) => [row.id, row]));
           for (const id of ids) {
+            let row = rows.get(id);
+            // Read before the last change from this very phone had arrived: look again, or that
+            // change would pass for one of somebody else's.
+            if (outbox[id] && row && savedAfter(madeTo.get(id), row.updated_at)) row = (await api.fetchSquares([id]))[0];
             // Settled by another save in the meantime, or being written on again.
             if (!outbox[id] || isBeingWritten(id)) continue;
-            const row = rows.get(id);
             if (row) {
               await (outbox[id].fresh ? placeIdea(row, news) : sendEdit(row, news));
             } else if (get().boards.length > 0 && !get().squares.some((s) => s.id === id)) {
@@ -1171,14 +1257,20 @@ export const useCard = create<CardState>()(
           if (kind === 'offline') set({ offline: true });
           if (kind === 'signed-out' && !refreshPromise && !startPromise) void get().refresh({ quiet: true });
         } finally {
-          // Every edit is being written, on its way, just finished, or waiting: never none of these.
-          for (const id of Object.keys(outbox)) {
-            if (!isBeingWritten(id) && !finished.has(id) && squareWrites.pending(id) === null) stuck.add(id);
-          }
+          listForgotten();
           set((s) => ({ saving: Math.max(0, s.saving - 1) }));
           sayUnsent();
         }
         tell(news);
+      }
+
+      /** Every edit is being written, on its way, just finished, or waiting. This one is none of these. */
+      function isForgotten(id: string): boolean {
+        return Boolean(outbox[id]) && !isBeingWritten(id) && !finished.has(id) && squareWrites.pending(id) === null;
+      }
+
+      function listForgotten(): void {
+        for (const id of Object.keys(outbox)) if (isForgotten(id)) stuck.add(id);
       }
 
       /** Rounds of flushOnce until nothing has been added meanwhile, then the photos. */
@@ -1216,9 +1308,9 @@ export const useCard = create<CardState>()(
           say(`${reason}${name(s)} is in the ${callNumber(s.board_id, s.position).letter} column${why === 'replaced' ? '.' : ' now.'}`);
         }
         for (const s of news.back) say(`${otherOn(s)} had cleared ${name(s)}. It is back on the card.`);
-        for (const s of news.stays) {
+        for (const { on: s, daubed } of news.stays) {
           const sealed = isSealedFor(s, personaNow(get(), s.board_id));
-          const what = s.status === 'completed' ? 'daubed it' : sealed ? 'sealed something there' : 'changed it';
+          const what = daubed ? 'daubed it' : sealed ? 'sealed something there' : 'changed it';
           say(`${sealed || isBlank(s.title) ? 'That square' : name(s)} was not cleared. ${otherOn(s)} has ${what} since.`);
         }
         for (const s of news.noted) {
@@ -1247,29 +1339,20 @@ export const useCard = create<CardState>()(
         stashRead ??= stashedPhotos().then((left) => {
           const stored = new Set(get().photos.map((p) => p.id));
           for (const photo of left) if (stored.has(photo.id)) void unstashPhoto(photo.id);
-          photoQueue.restore(left.filter((photo) => !stored.has(photo.id)));
+          // Safari's store can take its time. By then their ideas may have been sent already,
+          // and have had to move.
+          photoQueue.restore(
+            left.filter((photo) => !stored.has(photo.id)),
+            (squareId) => whereNow(squareId, 0),
+          );
           if (get().phase === 'ready') void photoQueue.send();
         });
-      }
-
-      /**
-       * The square an idea is on now, for something that was started on another one: a new
-       * idea may have had to move between a daub and the tap on Undo.
-       */
-      function whereNow(square: Square): Square {
-        const seen = new Set<string>();
-        let here: Square | undefined = square;
-        while (here && here.status !== 'completed' && !seen.has(here.id)) {
-          seen.add(here.id);
-          const next = wentTo.get(here.id);
-          here = next ? get().squares.find((s) => s.id === next) : undefined;
-        }
-        return here?.status === 'completed' ? here : square;
       }
 
       /** Tells the server about cards first opened on this phone, if it does not know yet. */
       async function sendOpened(): Promise<void> {
         for (const boardId of Object.keys(usePrefs.getState().openedUnsent)) {
+          if (!(await sendFirst(boardId))) return;
           try {
             await api.markCardOpened(boardId);
             confirmed += 1;
@@ -1303,9 +1386,11 @@ export const useCard = create<CardState>()(
         unsent: stuck.size,
         guest: readGuest(),
         personaFromLink: null,
+        settling: false,
 
         start: () => {
           if (startPromise) return startPromise;
+          set({ settling: true });
           const invitation = pendingInvitation();
           const invited = invitation?.from === 'link';
 
@@ -1352,12 +1437,10 @@ export const useCard = create<CardState>()(
                 }
               };
 
-              if (invited && invitation) {
-                await join(invitation.code);
-                // Used, or no use: either way it has had its answer. (No answer, for want
-                // of a connection, has thrown by now, and it is kept for the next try.)
-                clearPendingInvitation();
-              }
+              // One that leads nowhere has had its answer. One that worked is kept until the card
+              // is here (below), and so is one that got no answer, which has thrown by now: the
+              // next try still has to know whose phone the link said this is.
+              if (invited && invitation && !(await join(invitation.code))) clearPendingInvitation();
 
               // The ways back onto a card this phone was on before: the last copy saved on
               // it, the start address of the Home Screen app, and the cookie.
@@ -1430,6 +1513,7 @@ export const useCard = create<CardState>()(
             } finally {
               for (const timer of timers) clearTimeout(timer);
               startPromise = null;
+              set({ settling: false });
             }
           })();
           return startPromise;
@@ -1568,10 +1652,11 @@ export const useCard = create<CardState>()(
           const board = get().boards.find((b) => b.id === boardId);
           if (!board || board.opened_at) return;
           const at = new Date().toISOString();
-          set((s) => ({ boards: s.boards.map((b) => (b.id === boardId ? { ...b, opened_at: at } : b)) }));
           // Remembered until the server knows: a card opened without a connection must not
-          // open again, as if for the first time, on the same person's other phone.
+          // open again, as if for the first time, on the same person's other phone. And noted
+          // before the card says so: the giver's line may still go to one that is only open here.
           usePrefs.getState().rememberOpened(boardId, at);
+          set((s) => ({ boards: s.boards.map((b) => (b.id === boardId ? { ...b, opened_at: at } : b)) }));
           await sendOpened();
         },
 
@@ -1668,6 +1753,7 @@ export const useCard = create<CardState>()(
 
         flushOutbox: () => {
           void photoQueue.send(true);
+          listForgotten();
           return flush();
         },
 
@@ -1709,13 +1795,26 @@ export const useCard = create<CardState>()(
         },
 
         liftDaub: async (squareId, options) => {
-          const pressed = get().squares.find((s) => s.id === squareId);
-          if (!pressed) return;
-          const square = whereNow(pressed);
+          const since = options?.since ?? performance.now();
+          const here = whereNow(squareId, since);
+          const waiting = get().asides.find((a) => besideAside(a.id) === here);
+          if (waiting) {
+            // The card was full, so the date is on no square yet. It waits on as an idea.
+            const { status: _status, completed_at: _day, revealed_at: opened, ...idea } = waiting.patch;
+            const patch = options?.reseal || opened === undefined ? idea : { ...idea, revealed_at: opened };
+            setAsides(get().asides.map((a) => (a === waiting ? { ...a, patch } : a)));
+            return;
+          }
+          const square = get().squares.find((s) => s.id === here);
+          if (!square) return;
           const patch: SquarePatch = { status: square.is_free || !isBlank(square.title) ? 'filled' : 'empty', completed_at: null };
           // In one save, so there is no moment when the words lie open on the other phone.
           if (options?.reseal) patch.revealed_at = null;
           await get().patchSquare(square.id, patch);
+          if (!options?.upNext) return;
+          const now = whereNow(squareId, since);
+          const board = get().boards.find((b) => b.id === square.board_id);
+          if (board?.up_next_square_id === null && get().squares.some((s) => s.id === now)) await get().setUpNext(board.id, now);
         },
 
         unseal: async (squareId) => {
@@ -1725,6 +1824,7 @@ export const useCard = create<CardState>()(
         },
 
         setUpNext: async (boardId, squareId) => {
+          putUpHere = squareId && outbox[squareId]?.fresh ? squareId : null;
           await get().patchBoard(boardId, {
             up_next_square_id: squareId,
             up_next_at: squareId ? new Date().toISOString() : null,
@@ -1775,22 +1875,21 @@ export const useCard = create<CardState>()(
           }
         },
 
-        addPhoto: async (squareId, file, id = crypto.randomUUID()) => {
+        addPhoto: async (squareId, file, id = crypto.randomUUID(), since = performance.now()) => {
           const { full, thumb, width, height } = await preparePhoto(file);
-          const pressed = get().squares.find((s) => s.id === squareId);
-          if (!pressed) throw new DataError('unknown', "That square isn’t on this card anymore.");
           // Its date may have moved to another square while the picture was being made smaller.
-          const square = whereNow(pressed);
-          const { photos, waitingPhotos } = get();
-          const here = photosOf(photos, square.id).length + waitingPhotos.filter((p) => p.squareId === square.id).length;
-          if (here >= MAX_PHOTOS_PER_SQUARE) {
+          const here = whereNow(squareId, since);
+          const { photos, waitingPhotos, squares, asides } = get();
+          const boardId = squares.find((s) => s.id === here)?.board_id ?? asides.find((a) => besideAside(a.id) === here)?.boardId;
+          if (!boardId) throw new DataError('unknown', "That square isn’t on this card anymore.");
+          if (photosOf(photos, here).length + waitingPhotos.filter((p) => p.squareId === here).length >= MAX_PHOTOS_PER_SQUARE) {
             throw new DataError('photo-refused', `A date keeps up to ${MAX_PHOTOS_PER_SQUARE} photos. Remove one to add another.`);
           }
-          const onTheWay = waitingPhotos.filter((p) => p.boardId === square.board_id).reduce((sum, p) => sum + p.bytes, 0);
-          if (storageUsed(photos, square.board_id) + onTheWay + full.size + thumb.size > STORAGE_LIMIT_BYTES) {
+          const onTheWay = waitingPhotos.filter((p) => p.boardId === boardId).reduce((sum, p) => sum + p.bytes, 0);
+          if (storageUsed(photos, boardId) + onTheWay + full.size + thumb.size > STORAGE_LIMIT_BYTES) {
             throw new DataError('photo-refused', "This card’s photo storage is full (250 MB). Remove a few photos to add more.");
           }
-          await photoQueue.add({ id, boardId: square.board_id, squareId: square.id, full, thumb, width, height, addedAt: Date.now() });
+          await photoQueue.add({ id, boardId, squareId: here, full, thumb, width, height, addedAt: Date.now() });
         },
 
         removePhoto: async (photo) => {
@@ -1845,7 +1944,8 @@ export const useCard = create<CardState>()(
           await api.signOutThisPhone();
           finished.clear();
           stuck.clear();
-          wentTo.clear();
+          moves.length = 0;
+          putUpHere = null;
           setOutbox({});
           setAsides([]);
           set({ news: [] });

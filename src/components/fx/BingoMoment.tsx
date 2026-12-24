@@ -51,6 +51,8 @@ export function BingoMoment({ boardId, lines, full, daubedBy, together, origin, 
   done.current = onDone;
 
   const leave = useCallback(() => setLeaving(true), []);
+  /** Whether the finger came down on this moment, and not on what was there before it. */
+  const pressed = useRef(false);
 
   useEffect(() => {
     if (!leaving) return;
@@ -156,7 +158,17 @@ export function BingoMoment({ boardId, lines, full, daubedBy, together, origin, 
         </p>
       )}
 
-      <button type="button" className="absolute inset-0 h-full w-full cursor-default" aria-label="Carry on" onClick={leave} />
+      {/* It can come up under a finger that is just lifting off something else, and that would
+          press it away unseen. A press without a finger (`detail` is 0 then) always counts. */}
+      <button
+        type="button"
+        className="absolute inset-0 h-full w-full cursor-default"
+        aria-label="Carry on"
+        onPointerDown={() => (pressed.current = true)}
+        onClick={(event) => {
+          if (pressed.current || event.detail === 0) leave();
+        }}
+      />
     </div>
   );
 }

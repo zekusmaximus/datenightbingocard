@@ -2,6 +2,7 @@
 // tidied, and what filling a square from the deck or from last year's card writes.
 import type { CalledIdea } from '@/components/caller/IdeaCaller';
 import { isSealedFor, openIdeas, squaresOf } from '@/lib/cards';
+import { cut } from '@/lib/cut';
 import { NOTHING_IN_IT, isBlank } from '@/lib/outbox';
 import type { Persona, Square, SquarePatch } from '@/types';
 
@@ -14,7 +15,7 @@ export const LABELS_MAX = 6;
 
 /** Text as it is saved: trimmed and cut to length, or null when nothing is left. */
 export function cleanText(text: string | null | undefined, max: number): string | null {
-  const clean = (text ?? '').trim().slice(0, max).trim();
+  const clean = cut((text ?? '').trim(), max).trim();
   return clean === '' ? null : clean;
 }
 
@@ -25,7 +26,7 @@ export function singleLine(text: string): string {
 
 /** A label as it is stored: lower case, single spaces, at most twenty characters. */
 export function cleanLabel(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, LABEL_MAX).trim();
+  return cut(text.toLowerCase().replace(/\s+/g, ' ').trim(), LABEL_MAX).trim();
 }
 
 /**
@@ -83,12 +84,12 @@ export function fromCalledIdea(idea: CalledIdea): Omit<IdeaFields, 'description'
   };
 }
 
-/** What bringing an idea back from last year's card fills in. */
+/** What bringing an idea back from last year's card fills in: all of it, however long it is (see useRoom.ts). */
 export function fromLastYear(idea: Square): IdeaFields {
   return {
-    title: cleanText(singleLine(idea.title ?? ''), TITLE_MAX),
-    teaser: cleanText(singleLine(idea.teaser ?? ''), TEASER_MAX),
-    description: cleanText(idea.description, PLAN_MAX),
+    title: cleanText(singleLine(idea.title ?? ''), Infinity),
+    teaser: cleanText(singleLine(idea.teaser ?? ''), Infinity),
+    description: cleanText(idea.description, Infinity),
     tags: tidyLabels(idea.tags),
     carried_from: idea.id,
   };

@@ -179,6 +179,10 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
   // it): what was being written goes to the card, and whatever was open on top goes too.
   useEffect(() => {
     if (open) return;
+    // The field with the cursor in it is left first. A label counts once its field is left,
+    // and a finger's swipe or the back button closes the sheet without that.
+    const field = document.activeElement;
+    if (field instanceof HTMLElement && header.current?.parentElement?.contains(field)) field.blur();
     saver.finish();
     setActionsOpen(false);
     setAsking(null);
@@ -216,10 +220,9 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
     // Words still on their way to the card go first, so the ink lands on a titled square.
     saver.flush();
     const squareId = square.id;
-    const boardId = board.id;
-    const wasUpNext = board.up_next_square_id === squareId;
-    // The ink breaks the seal. Taking the ink back has to put the seal back with it.
-    const reseal = isSealedByMe(square, persona);
+    // Daubing breaks the seal and takes the date off "up next". Taking the daub back has to
+    // put both back.
+    const asBefore = { reseal: isSealedByMe(square, persona), upNext: board.up_next_square_id === squareId, since: performance.now() };
 
     play('thock');
     buzz();
@@ -237,16 +240,10 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
       });
 
     notify.undo('Daubed.', () => {
-      void (async () => {
-        try {
-          await useCard.getState().liftDaub(squareId, { reseal });
-          // Daubing took it off "up next"; taking the daub back puts it there again.
-          const now = useCard.getState().boards.find((b) => b.id === boardId);
-          if (wasUpNext && now && now.up_next_square_id === null) await useCard.getState().setUpNext(boardId, squareId);
-        } catch (error) {
-          notify.error(error);
-        }
-      })();
+      useCard
+        .getState()
+        .liftDaub(squareId, asBefore)
+        .catch((error: unknown) => notify.error(error));
     });
   };
 
@@ -358,8 +355,9 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
 
   // The thumb zone: the ring, wherever there is something to daub. While the keyboard
   // is up it steps aside, because the sheet has half its height and someone is typing.
+  // Nothing can have happened yet on a card that is still being prepared.
   const landing = held !== null && held !== 'sealed';
-  const daubable = view === 'free' ? landing || !isBeingPrepared(board) : (view === 'idea' || view === 'form') && (landing || mode === 'idea');
+  const daubable = landing || (!isBeingPrepared(board) && (view === 'free' || ((view === 'idea' || view === 'form') && mode === 'idea')));
   const footer =
     daubable && (landing || !keyboardUp) ? (
       <div className="flex items-center gap-4">
@@ -383,6 +381,8 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
   const photos = useSquarePhotos(square.id).length;
   const photosOnTheWay = useCard((s) => s.waitingPhotos.some((p) => p.squareId === square.id));
   const wasDaubed = hasMemories(square) || photos > 0 || photosOnTheWay;
+  // The daub broke its seal, and lifting the daub does not close it again.
+  const ownSurprise = square.is_surprise && persona !== null && square.author === persona;
 
   return (
     <>
@@ -395,7 +395,7 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
         }}
         title={title}
         hideTitle
-        description={SPOKEN[view]}
+        description={view === 'idea' && !daubable ? 'An idea on the card.' : SPOKEN[view]}
         tall
         className="square-sheet"
         footer={footer}
@@ -429,7 +429,7 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
         open={asking?.what === 'lift'}
         onOpenChange={(next) => !next && setAsking(null)}
         title="Lift the daub?"
-        body="The ink comes off. Your photos and lines stay."
+        body={`The ink comes off. Your photos and lines stay.${ownSurprise ? ` It was a surprise: ${otherName} can read it until you seal it again.` : ''}`}
         confirmLabel="Lift the daub"
         onConfirm={liftDaub}
       />

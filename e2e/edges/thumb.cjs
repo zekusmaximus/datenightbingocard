@@ -1,5 +1,7 @@
-// Under the thumb: taps, focus, the date picker, and files on an iPhone.
-module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn, daubRing, ORIGIN }) => {
+// Under the thumb: taps, focus, the date picker, the camera, and files on an iPhone.
+const path = require('node:path');
+
+module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn, daubRing, ORIGIN, ROOT }) => {
   check('a tap on "Bingo!" does not press what is underneath it', 'played', async (t) => {
     const { page } = await t.as('ashley');
     let choosers = 0;
@@ -73,6 +75,65 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
     await tile(page, 12).waitFor();
     await sleep(400);
     expect((await page.getByText('is your free space').count()) === 0, 'it was made again');
+  });
+
+  check('a photo taken while the page underneath goes away is kept all the same', 'prepared', async (t) => {
+    const { page } = await t.as('ashley', { opening: true });
+    const old = await t.square(20, t.sb.boardId);
+    const photos = async () => (await t.rest('ashley', 'GET', `photos?square_id=eq.${old.id}&select=id`)).length;
+    const before = await photos();
+    await page.locator('[data-kept-position="20"]').click({ timeout: 15000 });
+    const [camera] = await Promise.all([page.waitForEvent('filechooser'), sheet(page).getByRole('button', { name: 'Add a photo' }).click()]);
+    // The camera is open when Jeff gives the 2027 card, and Ashley's phone goes to the present.
+    await t.rest('jeff', 'POST', 'rpc/give_board', { p_board_id: t.sb.nextId });
+    await page.waitForURL('**/opening**', { timeout: 15000 });
+    await sleep(600);
+    await camera.setFiles(path.join(ROOT, 'e2e/fixtures/photo-4.jpg'));
+    await until('the photo to arrive', async () => (await photos()) === before + 1, 15000);
+  });
+
+  check('a question stays up while the answer to the last one is still on its way', 'played', async (t) => {
+    const { page } = await t.as('jeff', { serviceWorkers: 'block' });
+    await page.route('**/rest/v1/squares?**', async (route) => {
+      await sleep(2500);
+      return route.continue().catch(() => undefined);
+    });
+    const ask = async (row) => {
+      await sheet(page).getByRole('button', { name: 'More for this square' }).click();
+      await page.getByRole('button', { name: row }).click();
+    };
+    await tile(page, 11).click();
+    await ask('Lift the daub');
+    await sleep(1100);
+    await page.getByRole('button', { name: 'Lift the daub' }).last().click();
+    await until('the ink to come off', async () => (await tile(page, 11).getAttribute('data-state')) === 'idea', 5000);
+    await sleep(600);
+    await ask('Clear this square');
+    // By now the card has heard of the daub.
+    await until('the daub to be off the card, too', async () => (await t.square(11)).status === 'filled', 15000);
+    await sleep(1500);
+    await page.getByRole('button', { name: 'Clear it' }).click({ timeout: 3000 });
+    await until('the square to be blank', async () => (await t.square(11)).status === 'empty', 15000);
+  });
+
+  check('a label nobody pressed return after is kept, however the sheet is left', 'played', async (t) => {
+    const { page } = await t.as('jeff');
+    const ways = {
+      Escape: () => page.keyboard.press('Escape'),
+      back: () => page.goBack(),
+      'the X': () => sheet(page).getByRole('button', { name: 'Close' }).first().click(),
+    };
+    for (const [n, [way, leave]] of Object.entries(ways).entries()) {
+      await tile(page, 18).click();
+      await sheet(page).getByRole('button', { name: 'More for this square' }).click();
+      await page.getByRole('button', { name: /Edit the idea/ }).click();
+      await page.getByLabel('Labels').pressSequentially(`candles ${n + 1}`, { delay: 30 });
+      // The menu is a sheet of its own, and hears Escape for as long as it is on its way out.
+      await until('the menu to be gone', async () => (await page.locator('[role="dialog"]').count()) === 1, 5000);
+      await leave();
+      await sheet(page).waitFor({ state: 'detached', timeout: 5000 });
+      await until(`the label after ${way}`, async () => (await t.square(18)).tags.includes(`candles ${n + 1}`), 5000);
+    }
   });
 
   check('on an iPhone, files go through the share sheet', 'played', async (t) => {

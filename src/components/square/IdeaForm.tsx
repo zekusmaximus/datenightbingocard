@@ -8,7 +8,7 @@
 // written since.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { IdeaCaller, type CalledIdea } from '@/components/caller/IdeaCaller';
-import { isSealedByMe, previousBoard, writingHere } from '@/lib/cards';
+import { isBeingPrepared, isSealedByMe, previousBoard, writingHere } from '@/lib/cards';
 import { isIos } from '@/lib/device';
 import { hasWords, isBlank } from '@/lib/outbox';
 import { cn } from '@/lib/utils';
@@ -28,6 +28,7 @@ import {
   singleLine,
 } from './IdeaWords';
 import type { SquareSaver } from './SheetSaver';
+import { useRoom } from './useRoom';
 
 export type IdeaField = 'title' | 'teaser' | 'plan';
 
@@ -99,6 +100,9 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
   const title = typed.title ?? square.title ?? '';
   const teaser = typed.teaser ?? square.teaser ?? '';
   const plan = typed.plan ?? square.description ?? '';
+  const titleRoom = useRoom(TITLE_MAX, square.title);
+  const teaserRoom = useRoom(TEASER_MAX, square.teaser);
+  const planRoom = useRoom(PLAN_MAX, square.description);
   const labels = square.tags;
   // An idea on the card is sealed or it is not. On a new one the switch may be on before
   // there is a word to seal.
@@ -191,7 +195,7 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
   const titleBefore = useRef(square.title);
   const writeTitle = (next: string) => {
     type('title', next);
-    const clean = cleanText(next, TITLE_MAX);
+    const clean = cleanText(next, titleRoom);
     // An idea is what its title says. While that is being retyped the card keeps the old
     // one: without any the square would be blank, and lose its seal and its place up next.
     if (clean === null && !fresh) save({ title: titleBefore.current }, true);
@@ -254,7 +258,7 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
           ref={titleBox}
           className="field scroll-mb-6 scroll-mt-28"
           value={title}
-          maxLength={TITLE_MAX}
+          maxLength={titleRoom}
           required
           placeholder="A night at the drive-in"
           enterKeyHint="done"
@@ -265,7 +269,7 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
           onBlur={() => leave('title')}
           onKeyDown={leaveOnEnter}
         />
-        <Count length={title.length} max={TITLE_MAX} />
+        <Count length={title.length} max={titleRoom} />
         {!fresh && title.trim() === '' && <p className="field-hint">It keeps its old title until there is a new one.</p>}
       </div>
 
@@ -289,7 +293,7 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
           ref={teaserBox}
           className="field scroll-mb-6 scroll-mt-28"
           value={teaser}
-          maxLength={TEASER_MAX}
+          maxLength={teaserRoom}
           placeholder="Bring the good thermos"
           enterKeyHint="done"
           autoComplete="off"
@@ -297,12 +301,12 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
           onChange={(e) => {
             const next = singleLine(e.target.value);
             type('teaser', next);
-            save({ teaser: cleanText(next, TEASER_MAX) });
+            save({ teaser: cleanText(next, teaserRoom) });
           }}
           onBlur={() => leave('teaser')}
           onKeyDown={leaveOnEnter}
         />
-        <Count length={teaser.length} max={TEASER_MAX} />
+        <Count length={teaser.length} max={teaserRoom} />
         <p className="field-hint">A line to look forward to. On a sealed square it is all they see.</p>
       </div>
 
@@ -318,17 +322,17 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
               className="field scroll-mb-6 scroll-mt-28"
               rows={4}
               value={plan}
-              maxLength={PLAN_MAX}
+              maxLength={planRoom}
               placeholder="Where, when, what to bring."
               autoCapitalize="sentences"
               autoFocus={planJustOpened}
               onChange={(e) => {
                 type('plan', e.target.value);
-                save({ description: cleanText(e.target.value, PLAN_MAX) });
+                save({ description: cleanText(e.target.value, planRoom) });
               }}
               onBlur={() => leave('plan')}
             />
-            <Count length={plan.length} max={PLAN_MAX} />
+            <Count length={plan.length} max={planRoom} />
           </div>
           <div className="mt-4">
             <IdeaLabels id={labelsId} labels={labels} onChange={(next) => save({ tags: next }, true)} />
@@ -349,7 +353,9 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
 
       {!fresh && sealBlock}
 
-      {fresh && <p className="t-caption mt-6 text-ink-soft">Did something that wasn’t on the card? Write it here and daub it.</p>}
+      {fresh && !isBeingPrepared(board) && (
+        <p className="t-caption mt-6 text-ink-soft">Did something that wasn’t on the card? Write it here and daub it.</p>
+      )}
 
       {!fresh && onBack && (
         <button type="button" className="btn btn-outline btn-block mt-6" onClick={onBack}>

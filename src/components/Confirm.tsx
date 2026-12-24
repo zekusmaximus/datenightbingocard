@@ -58,9 +58,10 @@ export function Confirm({
     }
   }, [open]);
 
+  /** When this question came up. 0 while it is not up. */
   const openedAt = useRef(0);
   useLayoutEffect(() => {
-    if (open) openedAt.current = performance.now();
+    openedAt.current = open ? performance.now() : 0;
   }, [open]);
 
   const ready = !typeToConfirm || typed.trim().toUpperCase() === typeToConfirm.toUpperCase();
@@ -68,12 +69,16 @@ export function Confirm({
   const held = working && workingLabel !== undefined;
 
   const confirm = async () => {
-    if (!ready || working || performance.now() - openedAt.current < SETTLE_MS) return;
+    const asked = openedAt.current;
+    if (!ready || working || performance.now() - asked < SETTLE_MS) return;
+    // On a slow line this can take longer than the question stays up. By then another one may
+    // be up in the same place, and that one has not been answered.
+    const stillUp = () => openedAt.current === asked;
     setWorking(true);
     try {
-      if ((await onConfirm()) !== false) onOpenChange(false);
+      if ((await onConfirm()) !== false && stillUp()) onOpenChange(false);
     } finally {
-      setWorking(false);
+      if (stillUp()) setWorking(false);
     }
   };
 

@@ -120,7 +120,7 @@ export function cardToJoin(boards: readonly Board[], board: Board): Board | null
 }
 
 /** True while one person is still preparing the card as a gift. */
-export function isBeingPrepared(board: Board | null | undefined): boolean {
+export function isBeingPrepared(board: Pick<Board, 'released_at'> | null | undefined): boolean {
   return Boolean(board) && board!.released_at === null;
 }
 

@@ -5,6 +5,7 @@
 import { useEffect, useId, useState } from 'react';
 import { PLAN_MAX, TEASER_MAX, TITLE_MAX, cleanText } from '@/components/square/IdeaWords';
 import { useSquareSaver } from '@/components/square/SheetSaver';
+import { useRoom } from '@/components/square/useRoom';
 import { isBlank } from '@/lib/outbox';
 import { isBeingWritten } from '@/stores/card';
 import type { Persona, Square } from '@/types';
@@ -33,6 +34,9 @@ export function KeptIdeaForm({ square, persona, autoFocus = false }: KeptIdeaFor
   const title = typed.title ?? square.title ?? '';
   const teaser = typed.teaser ?? square.teaser ?? '';
   const plan = typed.plan ?? square.description ?? '';
+  const titleRoom = useRoom(TITLE_MAX, square.title);
+  const teaserRoom = useRoom(TEASER_MAX, square.teaser);
+  const planRoom = useRoom(PLAN_MAX, square.description);
 
   const type = (field: Field, text: string) => setTyped((t) => ({ ...t, [field]: text }));
   const leave = (field: Field) => {
@@ -53,13 +57,13 @@ export function KeptIdeaForm({ square, persona, autoFocus = false }: KeptIdeaFor
           id={`${id}-title`}
           className="field"
           value={title}
-          maxLength={TITLE_MAX}
+          maxLength={titleRoom}
           autoFocus={autoFocus}
           autoComplete="off"
           enterKeyHint="next"
           onChange={(e) => {
             type('title', e.target.value);
-            const words = cleanText(e.target.value, TITLE_MAX);
+            const words = cleanText(e.target.value, titleRoom);
             // An idea keeps its old title while that is being retyped: without one it would
             // be off the card. It goes when the field is left empty.
             if (words !== null || fresh) saveTitle(words);
@@ -79,13 +83,13 @@ export function KeptIdeaForm({ square, persona, autoFocus = false }: KeptIdeaFor
           id={`${id}-teaser`}
           className="field"
           value={teaser}
-          maxLength={TEASER_MAX}
+          maxLength={teaserRoom}
           autoComplete="off"
           enterKeyHint="next"
           aria-describedby={`${id}-teaser-hint`}
           onChange={(e) => {
             type('teaser', e.target.value);
-            saver.save({ teaser: cleanText(e.target.value, TEASER_MAX) });
+            saver.save({ teaser: cleanText(e.target.value, teaserRoom) });
           }}
           onBlur={() => leave('teaser')}
         />
@@ -103,10 +107,10 @@ export function KeptIdeaForm({ square, persona, autoFocus = false }: KeptIdeaFor
           className="field"
           rows={4}
           value={plan}
-          maxLength={PLAN_MAX}
+          maxLength={planRoom}
           onChange={(e) => {
             type('plan', e.target.value);
-            saver.save({ description: cleanText(e.target.value, PLAN_MAX) });
+            saver.save({ description: cleanText(e.target.value, planRoom) });
           }}
           onBlur={() => leave('plan')}
         />

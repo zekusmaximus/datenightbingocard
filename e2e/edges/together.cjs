@@ -140,6 +140,30 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     expect((await t.square(20)).status === 'filled', "the undo touched Ashley's square");
   });
 
+  check('"Undo" takes back your own daub, and not the one the other person made there since', 'played', async (t) => {
+    await blank(t, 24);
+    const jeff = await t.as('jeff', { serviceWorkers: 'block' });
+    // Jeff's idea and its daub are still on their way when Ashley has written there and daubed it.
+    let letGo;
+    const held = new Promise((resolve) => (letGo = resolve));
+    await jeff.page.route('**/rest/v1/squares?**', async (route) => {
+      if (route.request().method() === 'PATCH') await held;
+      return route.continue().catch(() => undefined);
+    });
+    await write(jeff.page, 20, 'Late dumplings');
+    await holdOn(jeff.page, daubRing(jeff.page), 900);
+    const undo = jeff.page.getByRole('button', { name: 'Undo' });
+    await undo.waitFor();
+    await t.change('ashley', 20, { title: 'Tango lesson', status: 'completed', completed_at: '2027-01-10', author: 'a' });
+    letGo();
+    await until('the ink on its new square', async () => (await t.square(24)).status === 'completed');
+    await undo.click();
+    await until('the undo to find it there', async () => (await t.square(24)).status === 'filled');
+    await sleep(1500);
+    const ashleys = await t.square(20);
+    expect(ashleys.title === 'Tango lesson' && ashleys.status === 'completed', `Ashley's became ${JSON.stringify(ashleys)}`);
+  });
+
   check('with no blank square left, an idea waits for the next one that comes free', 'played', async (t) => {
     const jeff = await t.as('jeff');
     await write(jeff.page, 20, 'Balloon ride');

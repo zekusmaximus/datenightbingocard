@@ -12,10 +12,12 @@ import { now } from '@/lib/clock';
 import { leftCodes } from '@/lib/links';
 import { notify } from '@/lib/notify';
 import { defaultGiver } from '@/lib/prizes';
-import { useCard } from '@/stores/card';
+import { beforeOpened, useCard } from '@/stores/card';
+import { usePrefs } from '@/stores/prefs';
 import type { Board, Prize, PrizeRung } from '@/types';
 import { storedLine } from './line';
 import { lookAgain } from './lookAgain';
+import { copyText } from './share';
 
 /** What a draft is for: a card's line, or the sentence in one of its envelopes. */
 export interface DraftFor {
@@ -75,11 +77,20 @@ export function standing(draft: Pick<Draft, 'rung' | 'text' | 'over' | 'instead'
   return draft.instead === onCard ? 'chosen' : 'overtaken';
 }
 
-/** True for a draft that can never be sent: its card is gone from this phone, or was opened without it. */
-export function outlived({ boardId, rung }: DraftFor, boards: readonly Board[], prizes: readonly Prize[]): boolean {
+/**
+ * True for a draft that can never be sent: its card is gone from this phone, or was opened
+ * without it. A card that was opened on this very phone still takes the line for as long as
+ * the server has not heard of that (`openedUnsent`).
+ */
+export function outlived(
+  { boardId, rung }: DraftFor,
+  boards: readonly Board[],
+  prizes: readonly Prize[],
+  openedUnsent: Readonly<Record<string, string>> = {},
+): boolean {
   const board = boards.find((b) => b.id === boardId);
   if (!board) return true;
-  if (!rung) return board.opened_at !== null;
+  if (!rung) return board.opened_at !== null && !(boardId in openedUnsent);
   return prizes.some((p) => p.board_id === boardId && p.rung === rung && p.opened_at !== null);
 }
 
@@ -230,15 +241,55 @@ async function attempt(key: string): Promise<void> {
     }
   } catch (error) {
     if (!isRefusal(error)) return wait(key);
+    if (!draft.rung) return tooLate(key, draft);
     drop(key);
     notify.error(error);
     return;
   }
-  const after = find(key);
-  if (!after) return;
-  if (wordsOf(after) === words) drop(key);
+  landed(key, words);
+}
+
+/** The card has these words now. */
+function landed(key: string, words: string | null): void {
+  const draft = find(key);
+  if (!draft) return;
+  if (wordsOf(draft) === words) drop(key);
   // Typed on in the meantime: that follows by itself.
   else change(key, { over: [words], instead: undefined, waiting: false });
+}
+
+/** What the writer of a line has been told about, by draft: the words that came too late. */
+const told = new Map<string, string>();
+
+/**
+ * The card was opened before the line got there, and takes none now. It stays on this phone
+ * until its writer has said what is to become of it.
+ */
+function tooLate(key: string, line: Draft): void {
+  const words = wordsOf(line);
+  if (words === null || words === onCard(line)) return drop(key);
+  if (told.get(key) === words) return;
+  // Nothing talks over the opening, and whoever has borrowed this phone is not the writer.
+  // It is said the next time the cards have been fetched.
+  if (useCard.getState().guest !== null || window.location?.pathname === '/opening') return;
+  told.set(key, words);
+  change(key, { due: false, waiting: false });
+  const letGo = () => drop(key);
+  notify.ask(`late-line:${key}`, 'The card was opened before your line got there.', {
+    description: `“${words}”`,
+    act: 'Copy it',
+    onAct: () => {
+      void copyText(words).then((copied) => {
+        if (!copied) return notify.error('Couldn’t copy it. Try again.');
+        letGo();
+        notify.settle(`late-line:${key}`);
+        notify.done('Copied.');
+      });
+      return 'stay';
+    },
+    end: 'Let it go',
+    onEnd: letGo,
+  });
 }
 
 /** Sends a draft now if it is due. True when nothing is left to send. */
@@ -279,6 +330,25 @@ export async function sendDrafts(boardId: string): Promise<boolean> {
  * and what can never be sent is forgotten.
  */
 export function startDrafts(): () => void {
+  // A card takes no line anymore once it counts as opened, so one still waiting here goes first.
+  beforeOpened(async (boardId) => {
+    const key = draftKey({ boardId });
+    const line = find(key);
+    // One that was changed somewhere else since is for the person to settle. (One that seems to
+    // be on the card goes all the same: the store shows words before they are sent, and as long
+    // as they are written down here, nobody has said that they got there.)
+    if (!line?.due || standing(line, onCard(line)) === 'overtaken') return true;
+    const words = wordsOf(line);
+    try {
+      // Straight to the card. sendDraft() has the cards fetched first, and that waits for this.
+      await put(line, words);
+    } catch (error) {
+      return isRefusal(error);
+    }
+    landed(key, words);
+    return true;
+  });
+
   let fetchedAt = useCard.getState().syncedAt;
 
   const settle = () => {
@@ -292,11 +362,19 @@ export function startDrafts(): () => void {
     }
     // No card at all is what a phone sees whose new sign-in is not back on it yet.
     if (phase !== 'ready' || boards.length === 0) return;
-    for (const [key, draft] of Object.entries(drafts)) if (outlived(draft, boards, prizes)) drop(key);
+    const { openedUnsent } = usePrefs.getState();
+    const never = (draft: Draft) => outlived(draft, boards, prizes, openedUnsent);
+    for (const [key, draft] of Object.entries(drafts)) {
+      if (!never(draft)) continue;
+      if (!draft.rung && boards.some((b) => b.id === draft.boardId)) tooLate(key, draft);
+      else drop(key);
+    }
     if (syncedAt === null || syncedAt === fetchedAt) return;
     fetchedAt = syncedAt;
     // (One that is being sent has just had the cards fetched itself.)
-    for (const [key, draft] of Object.entries(useDrafts.getState().drafts)) if (draft.waiting && !jobs.has(key)) void sendDraft(draft);
+    for (const [key, draft] of Object.entries(useDrafts.getState().drafts)) {
+      if (draft.waiting && !never(draft) && !jobs.has(key)) void sendDraft(draft);
+    }
   };
 
   /** Going out of sight may be the last this page does: do not wait for the typing to rest. */

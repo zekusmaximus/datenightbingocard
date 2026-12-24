@@ -355,7 +355,7 @@ const prefsFor = (persona, extra = {}) => ({
     await step('words written without a connection are kept and sent when it returns', ap, async () => {
       await goOffline(ap);
       await ap.locator(`[data-position="${line[0]}"]`).click();
-      const field = ap.getByLabel(/Ashley's line/).first();
+      const field = ap.getByLabel(/Ashley.s line/).first();
       await field.waitFor({ timeout: 8000 });
       await field.fill('We should do this every month.');
       await field.blur();

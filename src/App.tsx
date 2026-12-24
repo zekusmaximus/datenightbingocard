@@ -198,11 +198,13 @@ function Home() {
   const board = useActiveBoard();
   const openingSeen = usePrefs((s) => s.openingSeen);
   const persona = useMyPersona(board?.id);
+  const settling = useCard((s) => s.settling);
   if (!board) return <Splash />;
   if (skinFor(board) === '2026') return <KeptCardScreen />;
   const decision = openingDecision(board, openingSeen, persona);
   if (decision === 'play') return <Navigate to="/opening" replace />;
-  if (decision === 'ask-who') return <WhoseGift board={board} />;
+  // Not while the cards are still on their way: the link, or the card itself, may say it.
+  if (decision === 'ask-who') return settling ? <Splash message="One moment" /> : <WhoseGift board={board} />;
   return <CardScreen board={board} />;
 }
 

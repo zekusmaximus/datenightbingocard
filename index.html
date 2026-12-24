@@ -57,6 +57,142 @@
         };
       })();
     </script>
+
+    <!-- If a file the app starts with is cut off on its way, nothing of the app ever runs, and
+         the page stays empty for good. Safari takes that file for broken from then on, across
+         reloads too, until it has been fetched anew. So: fetch the files once more and load the
+         page again. When that does not help, or nothing has come for a while, there are words
+         and a button. (Files that are fetched later have ScreenError in src/App.tsx.) -->
+    <script>
+      (function () {
+        var FILES = 'script[src], link[rel="modulepreload"], link[rel="stylesheet"]';
+        var KEY = 'datebingo.startedAgain';
+        var MOST = 3;
+        var LIMIT = 30000;
+        var SAY_AFTER = 15000;
+        var busy = false;
+        var face = null;
+
+        // Whether the app has drawn something: it takes these words away when it does.
+        function running() {
+          var root = document.getElementById('root');
+          return Boolean(root && root.firstElementChild && root.firstElementChild !== face);
+        }
+
+        // How often this tab has loaded the page again by itself. Without storage it never does.
+        function tries(count) {
+          try {
+            if (count !== undefined) sessionStorage.setItem(KEY, count);
+            return Number(sessionStorage.getItem(KEY)) || 0;
+          } catch (error) {
+            return MOST;
+          }
+        }
+
+        function fetchAnew(address) {
+          var stop = new AbortController();
+          var timer = setTimeout(function () {
+            stop.abort();
+          }, LIMIT);
+          return fetch(address, { cache: 'reload', signal: stop.signal })
+            .then(function (answer) {
+              if (!answer.ok) throw answer;
+              // To the last byte: it may break off halfway again.
+              return answer.blob();
+            })
+            .finally(function () {
+              clearTimeout(timer);
+            });
+        }
+
+        function say(title, text) {
+          var root = document.getElementById('root');
+          if (!root || running()) return;
+          if (!face) {
+            face = document.createElement('div');
+            face.setAttribute('role', 'alert');
+            face.setAttribute(
+              'style',
+              'box-sizing:border-box;min-height:100vh;min-height:100dvh;padding:32px;display:flex;flex-direction:column;align-items:center;' +
+                'justify-content:center;gap:20px;background:#1F3FCC;color:#fff;font:17px/1.5 system-ui,sans-serif;text-align:center'
+            );
+            face.innerHTML =
+              '<h1 style="margin:0;font:800 30px/1.1 system-ui,sans-serif"></h1><p style="margin:0"></p>' +
+              '<button type="button" style="min-height:48px;padding:8px 24px;border:0;border-radius:0;background:#fff;color:#15123F;font:700 18px/1.2 system-ui,sans-serif"></button>';
+            face.lastChild.onclick = function () {
+              again(true);
+            };
+            root.appendChild(face);
+          }
+          face.children[0].textContent = title;
+          face.children[1].textContent = text;
+          showBusy();
+        }
+
+        function showBusy() {
+          if (!face) return;
+          face.lastChild.disabled = busy;
+          face.lastChild.textContent = busy ? 'Trying' : 'Try again';
+        }
+
+        function again(pressed) {
+          if (busy || running()) return;
+          if (!pressed && tries() >= MOST) return giveUp();
+          tries(pressed ? 1 : tries() + 1);
+          busy = true;
+          showBusy();
+          var files = [].map.call(document.querySelectorAll(FILES), function (file) {
+            return file.src || file.href;
+          });
+          // The page itself too: without it, loading it again would leave nothing to press.
+          Promise.all(['/'].concat(files).map(fetchAnew)).then(
+            function () {
+              if (!running()) location.reload();
+            },
+            function () {
+              busy = false;
+              if (pressed || tries() >= MOST) giveUp();
+              else setTimeout(again, 1000);
+            }
+          );
+        }
+
+        function giveUp() {
+          say('Can\u2019t reach the card', 'Check your signal and try again.');
+        }
+
+        // The app runs without its style sheet, so this one is put in again without loading the page.
+        function dress(link, pause) {
+          fetchAnew(link.href).then(
+            function () {
+              link.replaceWith(link.cloneNode());
+            },
+            function () {
+              setTimeout(dress, pause, link, Math.min(pause * 2, 30000));
+            }
+          );
+        }
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            var file = event.target;
+            if (!file || !file.matches || !file.matches(FILES)) return;
+            if (file.rel === 'stylesheet') dress(file, 1000);
+            else setTimeout(again, 300);
+          },
+          true
+        );
+        window.addEventListener('online', function () {
+          if (face) again(true);
+        });
+        // A file that stands still halfway reports nothing at all.
+        setTimeout(function () {
+          if (running()) tries(0);
+          else if (!face) say('Finding your card', 'The signal is weak. Still trying.');
+        }, SAY_AFTER);
+      })();
+    </script>
   </head>
 
   <body>

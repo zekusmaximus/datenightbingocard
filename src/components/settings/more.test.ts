@@ -56,6 +56,14 @@ describe('moreRows', () => {
     expect(rows.find((r) => r.key === 'invitation')).toMatchObject({ caption: 'Put another phone on the 2026 card.', to: '/give?card=b26' });
   });
 
+  it('calls this year’s card kept only once it is', () => {
+    const now26 = { ...b26, archived_at: null };
+    const preparing = { ...b27, released_at: null };
+    const caption = (boards: Board[]) => moreRows({ board: boards[1], boards, persona: 'b', at: march }).find((r) => r.key === 'kept-b26')?.caption;
+    expect(caption([now26, preparing])).toBe('The card you both have now.');
+    expect(caption([b26, b27])).toBe('Kept as it was.');
+  });
+
   it('falls back on who prepared the card when the phone has not said whose it is', () => {
     const preparing = { ...b27, released_at: null };
     expect(moreRows({ board: preparing, boards: [preparing], persona: null, at: march }).find((r) => r.key === 'give')?.title).toBe('Give it to Ashley');

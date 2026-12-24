@@ -67,12 +67,19 @@ export class PhotoQueue<Stored> {
     return stashed;
   }
 
-  /** Photos left waiting from the last time the app ran. */
-  restore(photos: readonly StashedPhoto[]): void {
+  /**
+   * Photos left waiting from the last time the app ran. `squareNow` says where the idea of a
+   * square is by this time, if it has moved before its photos were read back.
+   */
+  restore(photos: readonly StashedPhoto[], squareNow: (squareId: string) => string = (id) => id): void {
     const known = new Set(this.items.map((item) => item.photo.id));
     const left = photos.filter((photo) => !known.has(photo.id));
     if (left.length === 0) return;
-    const back = left.map((photo): Item => ({ photo, url: this.options.makeUrl(photo.full), state: 'waiting', stashed: Promise.resolve() }));
+    const back = left.map((was): Item => {
+      const squareId = squareNow(was.squareId);
+      const photo = squareId === was.squareId ? was : { ...was, squareId };
+      return { photo, url: this.options.makeUrl(photo.full), state: 'waiting', stashed: photo === was ? Promise.resolve() : this.options.stash(photo) };
+    });
     this.items = [...back, ...this.items];
     this.say();
   }

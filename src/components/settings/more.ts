@@ -72,8 +72,10 @@ export function moreRows({
     rows.push({ key: 'invitation', title: 'Invitation', caption: 'Put another phone on the card.', to: '/give' });
   }
 
-  for (const { id, year } of earlier) {
-    rows.push({ key: `kept-${id}`, title: `The ${year} card`, caption: 'Kept as it was.', to: `/kept/${id}` });
+  for (const { id, year, archived_at } of earlier) {
+    // It is kept from the night the next one is given. Until then it is the card both play on.
+    const caption = archived_at ? 'Kept as it was.' : 'The card you both have now.';
+    rows.push({ key: `kept-${id}`, title: `The ${year} card`, caption, to: `/kept/${id}` });
   }
 
   if (canMakeNextCard(board, boards, at)) {

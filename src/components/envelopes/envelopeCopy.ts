@@ -2,6 +2,7 @@
 //
 // Everything the screen shows comes through envelopeView: when a sentence must stay
 // hidden from this phone, the view carries no text at all, so nothing can render it.
+import { cut } from '@/lib/cut';
 import { formatDay, toDay } from '@/lib/dates';
 import type { Envelope } from '@/lib/prizes';
 import { personaName, type Board, type Persona, type PrizeRung } from '@/types';
@@ -30,7 +31,7 @@ export function placeholderFor(rung: PrizeRung, shared: boolean): string {
 
 /** One sentence: line breaks and runs of spaces become single spaces, capped at the limit. */
 export function cleanSentence(text: string): string {
-  return text.replace(/\s+/g, ' ').trim().slice(0, SENTENCE_MAX).trim();
+  return cut(text.replace(/\s+/g, ' ').trim(), SENTENCE_MAX).trim();
 }
 
 export type EnvelopeKind =
@@ -136,10 +137,15 @@ export function openedDay(openedAt: string | null | undefined): string | null {
 /**
  * The one line on the card. Null when there is nothing to point at: every envelope
  * is open, or the card is still being prepared and nothing has been written.
+ *
+ * An envelope that was won before anybody wrote it lies behind them, so it is never "next".
+ * Whoever may write it is asked for its words. The other one reads nothing of it here:
+ * a blank is never held against anybody.
  */
-export function nextEnvelopeLine(list: readonly Envelope[], preparing: boolean): string | null {
+export function nextEnvelopeLine(list: readonly Envelope[], preparing: boolean, persona: Persona | null = null): string | null {
   if (preparing && !list.some((e) => e.prize?.text?.trim())) return null;
   if (list.some((e) => e.state === 'won')) return 'An envelope is ready to open.';
-  const next = list.find((e) => e.state !== 'opened');
+  if (list.some((e) => e.state === 'won-empty' && mayWrite(e, persona))) return 'An envelope is won. Write what’s inside.';
+  const next = list.find((e) => e.state === 'sealed' || e.state === 'empty');
   return next ? `Next envelope: ${next.name.toLowerCase()}.` : null;
 }

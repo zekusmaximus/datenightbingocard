@@ -42,6 +42,29 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
     expect(row.is_surprise && row.revealed_at === null, 'the seal stayed broken');
   });
 
+  check('the foil goes back on, too, when the answer to the daub was lost', 'played', async (t) => {
+    const jeff = await t.as('jeff', { serviceWorkers: 'block' });
+    await sleep(1200);
+    // The daub gets there, and nothing comes back to say so. For a while the live line is silent, too.
+    await jeff.page.evaluate(() => (window.WebSocket = class extends EventTarget {}));
+    await jeff.page.route('**/rest/v1/squares?**', async (route) => {
+      if (route.request().method() === 'PATCH') await route.fetch();
+      return route.abort('connectionreset');
+    });
+    await tile(jeff.page, 3).click();
+    await holdOn(jeff.page, daubRing(jeff.page), 900);
+    await until('the daub to be saved', async () => (await t.square(3)).status === 'completed');
+    await jeff.page.getByRole('button', { name: 'Undo' }).click();
+    await sleep(400);
+    await jeff.page.unroute('**/rest/v1/squares?**');
+    await jeff.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    const row = await until('the undo to be saved', async () => {
+      const now = await t.square(3);
+      return now.status === 'filled' && now;
+    });
+    expect(row.is_surprise && row.revealed_at === null, 'the seal stayed broken');
+  });
+
   check('the middle square keeps its ink until the card is opened', 'prepared', async (t) => {
     const jeff = await t.as('jeff', { wait: false });
     await tile(jeff.page, 12).click();

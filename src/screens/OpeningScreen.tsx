@@ -28,6 +28,8 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState, type Reac
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { leaveCardHere } from '@/components/card/arrival';
 import { fx } from '@/components/fx/fx';
+import { standing, useDraft, wordsOf } from '@/components/give/drafts';
+import { storedLine } from '@/components/give/line';
 import { buildScript, type Beat, type Script } from '@/components/opening/beats';
 import { useThemeColor, useWakeLock } from '@/components/opening/hooks';
 import { LastYearAct } from '@/components/opening/LastYearAct';
@@ -101,7 +103,14 @@ function isNewYear(beat: Beat): beat is { kind: 'ball' } | { kind: 'daub' } | { 
   return beat.kind === 'ball' || beat.kind === 'daub' || beat.kind === 'envelope';
 }
 
-function Show({ board, mode, me }: { board: Board; mode: Mode; me: Persona | null }) {
+function Show({ board: onCard, mode, me }: { board: Board; mode: Mode; me: Persona | null }) {
+  // The giver's phone may hold a line that has not got to the card yet, for want of a signal.
+  // Played on that phone, the show has it all the same.
+  const line = useDraft({ boardId: onCard.id });
+  const board = useMemo(() => {
+    const unsent = line && onCard.opened_at === null && standing(line, storedLine(onCard.dedication ?? '')) !== 'overtaken';
+    return unsent ? { ...onCard, dedication: wordsOf(line) } : onCard;
+  }, [onCard, line]);
   const navigate = useNavigate();
   const reduced = useReducedMotion();
   const boards = useCard((s) => s.boards);

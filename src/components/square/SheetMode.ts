@@ -1,6 +1,6 @@
 // Which face the square sheet shows for a square, what it is called, and which actions
 // go with it. Pure, so the rules read in one place.
-import { isSealedByMe, isSealedFor } from '@/lib/cards';
+import { isBeingPrepared, isSealedByMe, isSealedFor } from '@/lib/cards';
 import type { Board, Persona, Square } from '@/types';
 
 export type SheetMode =
@@ -39,10 +39,13 @@ export interface SheetActionSet {
 
 const NONE: SheetActionSet = { edit: false, seal: false, unseal: false, upNext: null, handOver: false, clear: false, lift: false };
 
-/** What the "more" button offers. A kept card's ideas can no longer be changed, only its memories. */
+/**
+ * What the "more" button offers. A kept card's ideas can no longer be changed, only its
+ * memories. And a card that is still being prepared is nothing to hand to the other person.
+ */
 export function sheetActions(
   square: Square,
-  board: Pick<Board, 'archived_at' | 'up_next_square_id'>,
+  board: Pick<Board, 'archived_at' | 'released_at' | 'up_next_square_id'>,
   persona: Persona | null,
 ): SheetActionSet {
   const mode = sheetMode(square, persona);
@@ -58,7 +61,7 @@ export function sheetActions(
         seal: !kept && mine && !sealedByMe,
         unseal: !kept && sealedByMe,
         upNext,
-        handOver: !kept && sealedByMe,
+        handOver: !kept && sealedByMe && !isBeingPrepared(board),
         clear: !kept,
         lift: false,
       };

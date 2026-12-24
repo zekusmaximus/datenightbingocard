@@ -4,7 +4,7 @@
 // A chosen photo is there at once, from the phone's own copy, pale, and comes to full
 // strength when it has been stored: like an instant photo developing. Without a signal it
 // stays pale, and goes to the card by itself later (see src/lib/photoQueue.ts).
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Glyph } from '@/components/Glyph';
 import { DataError } from '@/data/errors';
 import { MAX_PHOTOS_PER_SQUARE, isSealedFor } from '@/lib/cards';
@@ -35,6 +35,36 @@ interface Pick {
   file: File;
 }
 
+const FIELD_ID = 'photo-field';
+
+/**
+ * Asks the phone for photos. The field for it is made for this one question and stands on
+ * the page itself. In the sheet it would go away with it while somebody is still in the
+ * camera (the card is given at that moment, their idea has to move), and the picture they
+ * just took with it.
+ */
+function askForPhotos(several: boolean, onChosen: (files: File[]) => void): void {
+  // Not every iPhone says so when nothing was chosen. Then the last one is still here.
+  document.getElementById(FIELD_ID)?.remove();
+  const field = document.createElement('input');
+  field.id = FIELD_ID;
+  field.type = 'file';
+  // No `capture`: the phone then offers both the camera and the library.
+  field.accept = 'image/*';
+  field.multiple = several;
+  field.className = 'visually-hidden';
+  field.tabIndex = -1;
+  field.setAttribute('aria-hidden', 'true');
+  field.addEventListener('change', () => {
+    const files = Array.from(field.files ?? []);
+    field.remove();
+    onChosen(files);
+  });
+  field.addEventListener('cancel', () => field.remove());
+  document.body.appendChild(field);
+  field.click();
+}
+
 export function PhotoStrip({ squareId, canAdd = true, canRemove = true }: PhotoStripProps) {
   // A fresh strip for each square, so a photo on its way never shows under another date.
   return <Strip key={squareId} squareId={squareId} canAdd={canAdd} canRemove={canRemove} />;
@@ -54,7 +84,6 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
   const [viewing, setViewing] = useState<string | null>(null);
   const strip = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   /** One photo at a time is made ready, in the order chosen: gentler on a phone's memory. */
   const line = useRef<Promise<void>>(Promise.resolve());
 
@@ -77,14 +106,16 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
   const title = square && !isSealedFor(square, persona) ? (square.title ?? '').trim() : '';
   const alt = photoAlt(title);
   const room = MAX_PHOTOS_PER_SQUARE - photos.length - waiting.length - preparing.length;
+  const roomNow = useRef(room);
+  roomNow.current = room;
   const removable = canRemove && !board?.archived_at;
 
   /** Hands the chosen photos to the store, which keeps them on this phone until they are on the card. */
-  const add = async (chosen: Pick[]) => {
+  const add = async (chosen: Pick[], since: number) => {
     const said = new Set<string>();
     for (const { id, url, file } of chosen) {
       try {
-        await useCard.getState().addPhoto(squareId, file, id);
+        await useCard.getState().addPhoto(squareId, file, id, since);
       } catch (error) {
         // Three photos can be turned down for one reason: say it once.
         const words = error instanceof DataError ? error.message : '';
@@ -96,12 +127,9 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
     }
   };
 
-  const onPick = (event: ChangeEvent<HTMLInputElement>) => {
-    const chosen = Array.from(event.target.files ?? []);
-    // Clear it, so choosing the same photo again still counts as a change.
-    event.target.value = '';
+  const onPick = (chosen: File[], since: number) => {
     if (chosen.length === 0) return;
-    const { taken, leftOut } = takePhotos(chosen, room);
+    const { taken, leftOut } = takePhotos(chosen, roomNow.current);
     if (leftOut > 0) {
       const notice = leftOutNotice(taken.length, MAX_PHOTOS_PER_SQUARE);
       notify.info(notice.message, notice.description);
@@ -109,7 +137,14 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
     if (taken.length === 0) return;
     const next = taken.map((file) => ({ id: crypto.randomUUID(), url: URL.createObjectURL(file), file }));
     setPicks((list) => [...list, ...next]);
-    line.current = line.current.then(() => add(next));
+    line.current = line.current.then(() => add(next, since));
+  };
+
+  const ask = () => {
+    // The date the photos are for is the one on screen now. If it has to move to another
+    // square while they are being chosen, they go there with it.
+    const since = performance.now();
+    askForPhotos(room > 1, (files) => onPick(files, since));
   };
 
   if (known.size === 0 && preparing.length === 0 && !canAdd) return null;
@@ -149,7 +184,7 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
           <li className="flex-none" style={{ width: SNAPSHOT_WIDTH }}>
             <button
               type="button"
-              onClick={() => input.current?.click()}
+              onClick={ask}
               className="relative block w-full rotate-[1.6deg] rounded-lg border-2 border-dashed border-primary p-1 pb-4 text-primary transition-transform duration-press ease-press active:scale-[0.97]"
             >
               {/* Sized exactly like a print: the same borders around the same picture shape. */}
@@ -162,19 +197,6 @@ function Strip({ squareId, canAdd, canRemove }: Required<PhotoStripProps>) {
           </li>
         )}
       </ul>
-      {canAdd && (
-        // No `capture`: the phone then offers both the camera and the library.
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          multiple={room > 1}
-          onChange={onPick}
-          className="visually-hidden"
-          tabIndex={-1}
-          aria-hidden="true"
-        />
-      )}
       {stuck > 0 && (
         <div className="mt-3 flex items-center justify-between gap-3">
           <p className="t-caption min-w-0">{waitingNotice(stuck)}</p>

@@ -24,6 +24,7 @@
 // daub or a line must not end up on whatever is there: what the edit was about goes back
 // on the card, whole, with the edit in it (sameIdea, comeBack).
 import { isSealedFor } from './cards';
+import { cut } from './cut';
 import type { Persona, Square, SquarePatch } from '@/types';
 
 type Field = keyof SquarePatch;
@@ -108,7 +109,13 @@ export const NOTHING_IN_IT: Readonly<Required<SquarePatch>> = {
   carried_from: null,
 };
 
-export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d/;
+/** The database gives a moment back in other letters than it was sent in: "+00:00" for "Z", and no zeros at the end. */
+const comparable = (value: unknown): unknown => {
+  const at = typeof value === 'string' && MOMENT.test(value) ? Date.parse(value) : NaN;
+  return Number.isNaN(at) ? (value ?? null) : at;
+};
+export const same = (a: unknown, b: unknown): boolean => JSON.stringify(comparable(a)) === JSON.stringify(comparable(b));
 const fieldsOf = (patch: SquarePatch): Field[] => Object.keys(patch) as Field[];
 
 /** What each of these fields holds in a square. */
@@ -250,7 +257,10 @@ export function markArrived(outbox: Outbox, squareId: string, about: SquarePatch
   const entry = outbox[squareId];
   if (!entry?.fresh) return outbox;
   const { fresh: _fresh, moved: _moved, after: _after, ...rest } = entry;
-  return { ...outbox, [squareId]: { ...rest, about } };
+  // It was written down as a change to a blank square. The title it has on the card is what
+  // a clear takes away now, and only by that is a clear known for one (isClear).
+  const base = 'title' in rest.patch ? { ...rest.base, title: about.title ?? null } : rest.base;
+  return { ...outbox, [squareId]: { ...rest, base, about } };
 }
 
 /** Lets go of everything that is waiting on a square. */
@@ -307,6 +317,20 @@ export function settleFields(outbox: Outbox, squareId: string, sent: SquarePatch
   return isBlank(sent.title) ? next : markArrived(next, squareId, about ?? { ...NOTHING_IN_IT, ...sent });
 }
 
+/**
+ * A change to the idea that is on the card has been sent, or has arrived. If it was cleared
+ * on this phone meanwhile and a new one is being written in its square, that is news about
+ * the old one, and noted with its clear (`after`): the new one has not been sent at all.
+ */
+export function onTheOld(outbox: Outbox, squareId: string, note: (outbox: Outbox) => Outbox): Outbox {
+  const entry = outbox[squareId];
+  if (!entry?.fresh) return note(outbox);
+  if (!entry.after) return outbox;
+  const { after: old, ...own } = entry;
+  const after = note({ [squareId]: old })[squareId];
+  return { ...outbox, [squareId]: { ...own, ...(after ? { after } : {}) } };
+}
+
 /** Lets go of some fields of a waiting edit (the server refused them, or the other phone's words stay). */
 export function dropFields(outbox: Outbox, squareId: string, fields: readonly Field[]): Outbox {
   const entry = outbox[squareId];
@@ -339,9 +363,14 @@ export function isClear(entry: OutboxEntry): boolean {
   return !entry.fresh && 'title' in entry.patch && isBlank(entry.patch.title) && !isBlank(entry.base.title);
 }
 
+/** Whether a change takes away every word of the idea, as "Clear this square" does. */
+export function takesAll(patch: SquarePatch): boolean {
+  return IDEA_WORDS.every((key) => key in patch && isBlank(patch[key]));
+}
+
 /** True for "Clear this square" itself, and not for a title that is only being typed anew. */
 export function isWiped(entry: OutboxEntry): boolean {
-  return isClear(entry) && IDEA_WORDS.every((key) => key in entry.patch && isBlank(entry.patch[key]));
+  return isClear(entry) && takesAll(entry.patch);
 }
 
 /** True when the ink was taken off on this phone, on purpose. */
@@ -409,6 +438,8 @@ export function resolveEdit(entry: OutboxEntry, server: Square, me: Persona | nu
   if (clearing && (overtaken.length > 0 || (server.status === 'completed' && !liftsDaub(entry)))) {
     return { send: {}, overtaken: [], stays: true };
   }
+  // It goes out whole every time, or the second try would not be known for a clear anymore.
+  if (isWiped(entry)) return { send: { ...entry.patch }, overtaken };
 
   // Foil over a date that has happened since would cover nothing anymore.
   if (send.is_surprise && server.status === 'completed' && !liftsDaub(entry)) {
@@ -446,9 +477,12 @@ export type Standing =
 export function standing(entry: OutboxEntry, server: Square, me: Persona | null): Standing {
   if (server.status === 'empty' && !server.is_free) return isSealedFor(server, me) ? 'taken' : 'blank';
   if (entry.after && !resolveEdit(entry.after, server, me).stays) return 'old';
+  // It may have been cleared again on this phone before the answer came. Then only what was
+  // sent still says what the idea was called, and whose it is.
   const titles = [entry.patch.title, ...(entry.tried.title ?? [])];
+  const authors = [entry.patch.author, ...(entry.tried.author ?? [])];
   const known = titles.some((title) => !isBlank(title) && same(title, server.title));
-  return known && same(server.author, entry.patch.author) ? 'mine' : 'taken';
+  return known && authors.some((author) => same(author, server.author)) ? 'mine' : 'taken';
 }
 
 /** Whether there are any words in it: what may not get lost when a square turns out to be taken. */
@@ -530,7 +564,7 @@ export function forKeptCard(patch: SquarePatch, server: Square, statusFollowsTit
   const notes = (('date_notes' in rest ? rest.date_notes : server.date_notes) ?? '').trim();
   const refused = wordsOf(Object.fromEntries(IDEA_WORDS.filter((key) => key in patch && !same(patch[key], server[key])).map((key) => [key, patch[key]])));
   if (refused !== '' && !notes.includes(refused)) {
-    rest.date_notes = [notes, refused].filter((text) => text !== '').join('\n').slice(0, NOTES_MAX);
+    rest.date_notes = cut([notes, refused].filter((text) => text !== '').join('\n'), NOTES_MAX);
   }
   return rest;
 }

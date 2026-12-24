@@ -117,7 +117,9 @@
   font-family: "Cormorant Garamond", Georgia, serif;
   font-style: normal;
   font-weight: 600;
-  font-size: 1.875rem;
+  /* From 320px of width up this is 30px. On a page that has been zoomed in, 30px would
+     need a third line, and that one would lie across the hints underneath. */
+  font-size: min(1.875rem, 9.4vw);
   line-height: 1.12;
   letter-spacing: -0.005em;
 }
