@@ -146,6 +146,8 @@ With only one phone at hand, the giver taps **Play it on this phone** and passes
 
 **A phone opens to "Couple code" instead of the card.** It has lost its sign-in. Open the invitation link on it, or type the code shown on the other phone under More, then Invitation.
 
+**A phone says "This card is blank."** It once started a card of its own instead of joining yours. Type the couple code in the field right under those words, or open the invitation link on it; from then on it opens on the real card.
+
 **"The database is missing the 2027 update."** The build is newer than the schema. Apply the migration.
 
 **A photo says it hasn't been sent yet.** It is safe on the phone that took it and goes by itself once there is a connection, also after the app was closed. "Try now" sends it at once.
