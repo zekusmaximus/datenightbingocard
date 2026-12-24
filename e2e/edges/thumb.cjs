@@ -38,6 +38,8 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
       const opener = await open();
       await sheet(page).waitFor();
       await until('focus inside the sheet', () => page.evaluate(() => document.querySelector('[role="dialog"]')?.contains(document.activeElement)), 3000);
+      // No finger is as quick as this one: the sheet listens to the key a moment after it is drawn.
+      await sleep(300);
       await page.keyboard.press('Escape');
       await sheet(page).waitFor({ state: 'detached' });
       const back = await until(

@@ -71,6 +71,14 @@ vi.mock('@/data/api', () => ({
   claimBlankSquare: async () => null,
   fetchSquares: (ids: string[]) => request('look', () => ids.map((id) => server.squares.get(id)!)),
   fetchCardSquares: () => request('look at all', () => [...server.squares.values()]),
+  fetchCards: () =>
+    request('cards', () => ({
+      boards: [server.board],
+      squares: [...server.squares.values()],
+      photos: server.photos,
+      members: [{ board_id: 'card', user_id: 'jeff', persona: 'b', joined_at: null }],
+      prizes: [],
+    })),
   updateSquare: (id: string, patch: SquarePatch, seen: string) =>
     request('save', () => {
       const was = server.squares.get(id)!;
@@ -271,6 +279,34 @@ describe('one phone on a slow line', () => {
     await settle();
     expect(onCard()).toEqual([]);
     expect(news()).toEqual([]);
+  });
+
+  it.each([
+    ['while the app is open', () => state().refresh({ quiet: true })],
+    ['as the app starts', () => state().start()],
+  ])('sends what failed while the cards were being fetched as soon as they are here: %s', async (_when, fetchThem) => {
+    void fetchThem();
+    await calm();
+    const cards = onItsWay('cards');
+    save('s7', { title: 'Road trip north' });
+    await calm();
+    onItsWay('save').lose();
+    await calm();
+    cards.answer();
+    await settle();
+    expect(onCard()).toEqual(['s7 Road trip north']);
+    expect(state().unsent).toBe(0);
+  });
+
+  it('sends a change also to a square that carries an earlier time than its own last save', async () => {
+    save('s7', { title: 'Road trip north' });
+    await settle();
+    // The other phone saved something at the same moment. The time is that of when it began to.
+    server.squares.set('s7', { ...server.squares.get('s7')!, teaser: 'Bring snacks', updated_at: '2027-01-10T11:00:00+00:00' });
+    save('s7', { description: 'The lake road.' });
+    await settle();
+    expect(server.squares.get('s7')).toMatchObject({ title: 'Road trip north', teaser: 'Bring snacks', description: 'The lake road.' });
+    expect(state().unsent).toBe(0);
   });
 
   it('takes the photos along with a clear, though its hint was deleted just before', async () => {

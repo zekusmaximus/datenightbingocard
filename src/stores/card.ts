@@ -1241,14 +1241,20 @@ export const useCard = create<CardState>()(
         const news: News = { moved: [], back: [], stays: [], noted: [], refused: null };
         set((s) => ({ saving: s.saving + 1 }));
         try {
+          const known = new Map(ids.map((id) => [id, madeTo.get(id)]));
           const rows = new Map((await api.fetchSquares(ids)).map((row) => [row.id, row]));
           for (const id of ids) {
             let row = rows.get(id);
             // Read before the last change from this very phone had arrived: look again, or that
             // change would pass for one of somebody else's. And once more if another one has
             // gone out while this was looking. After a few times it waits its turn.
-            const isOld = () => Boolean(outbox[id] && row && savedAfter(madeTo.get(id), row.updated_at));
-            for (let look = 1; look < MAX_ROUNDS && isOld(); look += 1) row = (await api.fetchSquares([id]))[0];
+            // (If none has, this is how things stand, whatever time the square carries: that is
+            // when the server began to save it, and two phones may save at the same moment.)
+            const isOld = () => Boolean(outbox[id] && row && known.get(id) !== madeTo.get(id) && savedAfter(madeTo.get(id), row.updated_at));
+            for (let look = 1; look < MAX_ROUNDS && isOld(); look += 1) {
+              known.set(id, madeTo.get(id));
+              row = (await api.fetchSquares([id]))[0];
+            }
             // Settled by another save in the meantime, or being written on again.
             if (!outbox[id] || isBeingWritten(id) || isOld()) continue;
             if (row) {
@@ -1297,6 +1303,14 @@ export const useCard = create<CardState>()(
           void photoQueue.send();
         })();
         return flushPromise;
+      }
+
+      /**
+       * For when the cards have just been fetched. What failed while they were on their way need
+       * not wait for the next time, which may be two minutes off.
+       */
+      function sendStuck(): void {
+        if (stuck.size > 0) void flush();
       }
 
       /** What a round of sending changed for the person, in words. AsideNotices passes them on when it suits. */
@@ -1507,6 +1521,7 @@ export const useCard = create<CardState>()(
               rememberSeen(get().squares, get().boards);
               void sendOpened();
               finishStrays();
+              sendStuck();
               houseTheHomeless();
               void photoQueue.send(true);
             } catch (error) {
@@ -1566,6 +1581,7 @@ export const useCard = create<CardState>()(
                 // The line is back: photos need not sit out the rest of their pause.
                 void photoQueue.send(wasOffline || rejoined);
               } while (refreshAgain);
+              sendStuck();
             } catch (error) {
               if (error instanceof OffTheCard) return;
               const e = toDataError(error, "Couldn’t refresh the card.");
