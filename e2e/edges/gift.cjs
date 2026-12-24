@@ -85,7 +85,8 @@ module.exports = ({ check, expect, until, sleep, tile, holdOn, watchOpening, SEC
     });
     await notMe.click();
     await page.getByText('Couldn’t reach the card.').waitFor({ timeout: 5000 });
-    await notMe.click({ timeout: 5000 });
+    // The notice lies over the button for the seconds it is there.
+    await notMe.click({ timeout: 15000 });
     await whose(page).waitFor();
     await page.getByRole('button', { name: 'Jeff' }).click();
     await until('the words the giver wrote', async () => (await tile(page, 3).innerText()).includes('Hot air balloon'), 15000);
