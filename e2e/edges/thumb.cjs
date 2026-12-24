@@ -72,7 +72,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
     await closeSheet(page);
     await tile(page, 12).waitFor();
     await sleep(400);
-    expect((await page.getByText('Tonight is your free space').count()) === 0, 'it was made again');
+    expect((await page.getByText('is your free space').count()) === 0, 'it was made again');
   });
 
   check('on an iPhone, files go through the share sheet', 'played', async (t) => {

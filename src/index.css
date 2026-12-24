@@ -129,7 +129,6 @@
     --ease-press: cubic-bezier(0.2, 0, 0, 1);
     --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
     --ease-bloom: cubic-bezier(0.16, 1, 0.3, 1);
-    --ease-fall: cubic-bezier(0.55, 0, 1, 0.45);
 
     /* Layout */
     --safe-top: env(safe-area-inset-top, 0px);
