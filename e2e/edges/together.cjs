@@ -1,5 +1,5 @@
 // Both of them on the same square at the same time: both keep their words.
-module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editIdea, holdOn, daubRing }) => {
+module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editIdea, holdOn, daubRing, API }) => {
   const BLANK = { title: null, teaser: null, description: null, tags: [], status: 'empty', author: null, is_surprise: false, revealed_at: null, carried_from: null };
   /** On the sandbox card only square 20 is blank: this makes room in others. */
   const blank = async (t, ...positions) => {
@@ -155,5 +155,36 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     expect((await t.square(2)).author === 'b', 'it lost its writer');
     await jeff.page.getByText(/“Balloon ride” has no square yet/).waitFor({ state: 'detached', timeout: 9000 });
     expect((await everythingOn(jeff.page)).includes('Balloon ride'), "it is not on Jeff's card");
+  });
+
+  check('whose phone it is stands, whatever older rows say', 'played', async (t) => {
+    const { page, context } = await t.as('ashley', { at: '/settings', serviceWorkers: 'block' });
+    const pick = (name) => page.getByRole('radio', { name }).or(page.getByRole('button', { name, exact: true })).first();
+    await pick('Jeff').waitFor({ timeout: 15000 });
+    await sleep(1500);
+    // Read before the answer, and here only after it: the answer itself takes longest.
+    await context.route(`${API}/rest/v1/board_members**`, async (route) => {
+      const response = await route.fetch().catch(() => null);
+      await sleep(600);
+      if (response) await route.fulfill({ response }).catch(() => {});
+    });
+    await context.route(`${API}/rest/v1/rpc/set_my_persona`, async (route) => {
+      await sleep(1800);
+      await route.continue().catch(() => {});
+    });
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('online'));
+    });
+    await sleep(250);
+    await pick('Jeff').click();
+    const says = () =>
+      page.evaluate(() => {
+        const { members, userId } = JSON.parse(localStorage.getItem('datebingo.card')).state;
+        return [...new Set(members.filter((m) => m.user_id === userId).map((m) => m.persona))].join();
+      });
+    const heard = new Set();
+    for (const end = Date.now() + 4000; Date.now() < end; await sleep(80)) heard.add(await says());
+    expect([...heard].join(' then ') === 'b', `it said ${[...heard].join(' then ')}`);
   });
 };

@@ -294,6 +294,21 @@ async function showStored(photo: Photo, url: string): Promise<void> {
  */
 let confirmed = 0;
 
+/** Whose phone this is, while the answer is still on its way to the server. */
+let saying: { persona: Persona } | null = null;
+
+/** Tells the server whose phone this is. Until it knows, its rows may not say otherwise (see load). */
+async function sayWhose(boardId: string, persona: Persona): Promise<void> {
+  const said = { persona };
+  saying = said;
+  try {
+    await api.setMyPersona(boardId, persona);
+    confirmed += 1;
+  } finally {
+    if (saying === said) saying = null;
+  }
+}
+
 const squareWrites = new WriteQueue<SquarePatch, Square>(async (id, patch) => {
   setOutbox(noteSending(outbox, id, patch));
   const row = await api.updateSquare(id, patch);
@@ -601,9 +616,11 @@ export const useCard = create<CardState>()(
         }
         // A phone that has just said whose it is keeps its answer, even if these rows were
         // read before the server had it.
-        const members = data.members.map((m) =>
-          m.persona === null && m.user_id === current.userId ? { ...m, persona: personaOn(current.members, m.user_id, m.board_id) } : m,
-        );
+        const members = data.members.map((m) => {
+          if (m.user_id !== current.userId) return m;
+          const persona = saying?.persona ?? m.persona ?? personaOn(current.members, m.user_id, m.board_id);
+          return persona === m.persona ? m : { ...m, persona };
+        });
         // Photos of this phone's that did arrive, though it never heard so.
         const stored = new Set(data.photos.map((p) => p.id));
         const arrived = photoQueue.drop((photo) => stored.has(photo.id));
@@ -678,7 +695,7 @@ export const useCard = create<CardState>()(
         if (!persona) return;
         usePrefs.getState().setPersonaHint(persona);
         try {
-          await api.setMyPersona(board.id, persona);
+          await sayWhose(board.id, persona);
           set((s) => ({
             members: s.members.map((m) => (m.user_id === s.userId ? { ...m, persona } : m)),
           }));
@@ -1356,7 +1373,7 @@ export const useCard = create<CardState>()(
           const previous = get().members;
           set((s) => ({ members: s.members.map((m) => (m.user_id === s.userId ? { ...m, persona } : m)) }));
           try {
-            await api.setMyPersona(boardId, persona);
+            await sayWhose(boardId, persona);
             persistCookie();
           } catch (error) {
             // Only this phone's own rows: the rest may have been fetched afresh since.
