@@ -36,7 +36,7 @@ describe('cssGradientLine', () => {
     const length = Math.hypot(line.x1 - line.x0, line.y1 - line.y0);
     const angle = (115 * Math.PI) / 180;
     expect(length).toBeCloseTo(Math.abs(350 * Math.sin(angle)) + Math.abs(210 * Math.cos(angle)));
-    // Centred on the box.
+    // Centered on the box.
     expect((line.x0 + line.x1) / 2).toBeCloseTo(175);
     expect((line.y0 + line.y1) / 2).toBeCloseTo(105);
   });

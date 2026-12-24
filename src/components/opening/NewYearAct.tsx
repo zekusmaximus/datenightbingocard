@@ -19,7 +19,7 @@ import { buzz, play } from '@/lib/sound';
 import { cn } from '@/lib/utils';
 import type { Board, Square } from '@/types';
 import type { Cast } from './beats';
-import { CardStage, PRINT_MS, type Centre, type PrintState } from './CardStage';
+import { CardStage, PRINT_MS, type Center, type PrintState } from './CardStage';
 import { Envelope } from './Envelope';
 import { floodReach } from './geometry';
 import { yearGreeting } from './greeting';
@@ -101,7 +101,7 @@ const isOneOf = (phase: Phase, ...phases: Phase[]) => phases.includes(phase);
 
 export function NewYearAct({ board, squares, cast, middleLine, envelopeLine, beat, reduced, onCovered, onGround, onSettled, onSay, onDaub, onFail }: NewYearActProps) {
   const [phase, setPhase] = useState<Phase>('night');
-  const [centre, setCentre] = useState<Centre | null>(null);
+  const [center, setCenter] = useState<Center | null>(null);
   const [greeting, setGreeting] = useState('');
   // Whether the line under the year has changed while on screen (midnight passed).
   const [turned, setTurned] = useState(false);
@@ -116,7 +116,7 @@ export function NewYearAct({ board, squares, cast, middleLine, envelopeLine, bea
   const asking = phase === 'prompt' && free !== null;
   const digits = yearDigits(board.year);
   // Until the card has been measured (or if it has no middle square to find), the middle of the screen.
-  const point = centre ?? { x: viewport.width / 2, y: viewport.height * 0.4, size: 72 };
+  const point = center ?? { x: viewport.width / 2, y: viewport.height * 0.4, size: 72 };
   const ballOnSquare = Math.round(point.size * 0.78);
 
   const live = useLatest({ point, covered: onCovered, ground: onGround, settled: onSettled, say: onSay, daub: onDaub, fail: onFail, free });
@@ -239,8 +239,8 @@ export function NewYearAct({ board, squares, cast, middleLine, envelopeLine, bea
         print={print}
         hushed={asking}
         reduced={reduced}
-        onCentre={setCentre}
-        centre={
+        onCenter={setCenter}
+        center={
           free ? (
             <div className="paper halftone absolute inset-0 flex items-center justify-center" aria-hidden={daubed ? 'true' : undefined}>
               <span aria-hidden="true" className={cn('t-numeral relative z-[3] text-[30px]', daubed ? 'text-white' : 'text-hall')}>

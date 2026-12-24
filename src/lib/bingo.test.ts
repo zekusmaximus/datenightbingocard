@@ -38,7 +38,7 @@ describe('lines', () => {
     expect(LINES.find((l) => l.id === 'diag-up')!.cells).toEqual([20, 16, 12, 8, 4]);
   });
 
-  it('puts the centre on four lines, other diagonal cells on three, the rest on two', () => {
+  it('puts the center on four lines, other diagonal cells on three, the rest on two', () => {
     expect(linesThrough(12)).toHaveLength(4);
     expect(linesThrough(0)).toHaveLength(3);
     expect(linesThrough(24)).toHaveLength(3);
@@ -72,7 +72,7 @@ describe('progress', () => {
     expect(newlyCompletedLines(after, after)).toEqual([]);
   });
 
-  it('can close four lines at once through the centre', () => {
+  it('can close four lines at once through the center', () => {
     const before = done(10, 11, 13, 14, 2, 7, 17, 22, 0, 6, 18, 24, 20, 16, 8, 4);
     expect(linesClosedBy(12, before)).toHaveLength(4);
   });
@@ -84,7 +84,7 @@ describe('progress', () => {
     expect(isBlackout(done(...Array.from({ length: 24 }, (_, i) => i)))).toBe(false);
   });
 
-  it('summarises a card from its squares', () => {
+  it('summarizes a card from its squares', () => {
     const squares = Array.from({ length: 25 }, (_, i) => square(i, i < 5 ? '2027-03-0' + (i + 1) : null));
     const p = cardProgress(squares);
     expect(p.done).toBe(5);

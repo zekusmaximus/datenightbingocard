@@ -126,8 +126,8 @@ export function PhotoViewer({ photos, viewing, onViewingChange, title, alt, canR
 
   const remove = async () => {
     if (!photo) return;
-    const neighbour = photos[index + 1] ?? photos[index - 1] ?? null;
-    onViewingChange(neighbour ? neighbour.id : null);
+    const neighbor = photos[index + 1] ?? photos[index - 1] ?? null;
+    onViewingChange(neighbor ? neighbor.id : null);
     try {
       await useCard.getState().removePhoto(photo);
     } catch (error) {

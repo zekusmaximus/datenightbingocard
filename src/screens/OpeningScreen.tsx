@@ -29,7 +29,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { leaveCardHere } from '@/components/card/arrival';
 import { fx } from '@/components/fx/fx';
 import { buildScript, type Beat, type Script } from '@/components/opening/beats';
-import { useThemeColour, useWakeLock } from '@/components/opening/hooks';
+import { useThemeColor, useWakeLock } from '@/components/opening/hooks';
 import { LastYearAct } from '@/components/opening/LastYearAct';
 import { NewYearAct, type Ground } from '@/components/opening/NewYearAct';
 import '@/components/opening/opening.css';
@@ -156,7 +156,7 @@ function Show({ board, mode, me }: { board: Board; mode: Mode; me: Persona | nul
   const tone: Tone = newYear ? ground : skin === '2026' ? 'cream' : 'paper';
 
   useWakeLock();
-  useThemeColour(THEME[tone]);
+  useThemeColor(THEME[tone]);
   useEffect(
     () => () => {
       clearTimeout(settleTimer.current);

@@ -26,7 +26,7 @@ export function rungInfo(rung: PrizeRung): RungInfo {
   return RUNGS.find((r) => r.rung === rung)!;
 }
 
-/** Every run of three neighbouring squares along a row, a column or a long diagonal: 36 of them. */
+/** Every run of three neighboring squares along a row, a column or a long diagonal: 36 of them. */
 export const THREES: ReadonlyArray<readonly [number, number, number]> = LINES.flatMap((line) =>
   Array.from({ length: GRID_SIZE - 2 }, (_, i) => [line.cells[i], line.cells[i + 1], line.cells[i + 2]] as const),
 );

@@ -5,7 +5,7 @@ import { GRID_SIZE, SQUARE_COUNT, colOf, rowOf } from '@/lib/bingo';
 import { hashSeed, seededRandom } from '@/lib/ink';
 
 /** The middle square: the free space, where the ball lands. */
-export const CENTRE = Math.floor(SQUARE_COUNT / 2);
+export const CENTER = Math.floor(SQUARE_COUNT / 2);
 
 /** A position seen from the back of the card: the same row, the columns swapped over. */
 export function mirrorPosition(position: number): number {
@@ -14,7 +14,7 @@ export function mirrorPosition(position: number): number {
 
 /**
  * The order the squares print in, as a rank per position (0 prints first): from the
- * corners in towards the middle, following the flood as it draws back onto the centre.
+ * corners in towards the middle, following the flood as it draws back onto the center.
  */
 export function printRanks(): number[] {
   const mid = (GRID_SIZE - 1) / 2;

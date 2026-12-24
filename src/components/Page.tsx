@@ -19,7 +19,7 @@ interface PageProps {
   footer?: ReactNode;
   /** Extra classes for the paper, e.g. "skin-2026". */
   className?: string;
-  /** No paper: the content sits straight on the hall blue, and is coloured for it. */
+  /** No paper: the content sits straight on the hall blue, and is colored for it. */
   bare?: boolean;
 }
 

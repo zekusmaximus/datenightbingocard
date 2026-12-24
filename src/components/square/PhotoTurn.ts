@@ -13,7 +13,7 @@ export function dragAxis(dx: number, dy: number, slop = SLOP): 'x' | 'y' | null 
 
 /**
  * What a sideways drag means when the finger lifts: far enough, or a quick flick,
- * turns to the neighbouring photo. Anything else settles back.
+ * turns to the neighboring photo. Anything else settles back.
  */
 export function turnFor(dx: number, width: number, elapsedMs: number): Turn | null {
   const distance = Math.abs(dx);
@@ -23,7 +23,7 @@ export function turnFor(dx: number, width: number, elapsedMs: number): Turn | nu
   return dx < 0 ? 'next' : 'previous';
 }
 
-/** The photo a turn lands on: the neighbour, or the same one at either end. */
+/** The photo a turn lands on: the neighbor, or the same one at either end. */
 export function turnedIndex(index: number, count: number, turn: Turn | null): number {
   if (!turn) return index;
   const next = turn === 'next' ? index + 1 : index - 1;

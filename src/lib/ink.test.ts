@@ -43,14 +43,14 @@ describe('seeded ink', () => {
     }
   });
 
-  it('nudges a blot off centre by a few units at most', () => {
+  it('nudges a blot off center by a few units at most', () => {
     const { dx, dy } = blotOffset(99);
     expect(Math.abs(dx)).toBeLessThanOrEqual(3);
     expect(Math.abs(dy)).toBeLessThanOrEqual(3);
     expect(blotOffset(99)).toEqual({ dx, dy });
   });
 
-  it('draws a streak through a line of centres', () => {
+  it('draws a streak through a line of centers', () => {
     const row: Array<[number, number]> = [[36, 180], [108, 180], [180, 180], [252, 180], [324, 180]];
     const d = streakPath(row, 16, 3);
     expect(d.startsWith('M')).toBe(true);

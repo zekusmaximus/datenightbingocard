@@ -2,7 +2,7 @@
 
 /**
  * `modules[row][col]` is true where the code is dark. Each run of dark modules along
- * a row becomes one rectangle, one unit high, so the path stays short and neighbouring
+ * a row becomes one rectangle, one unit high, so the path stays short and neighboring
  * modules share no edge for a hairline to show through. `margin` shifts everything in
  * by that many modules: the quiet zone a camera needs around the code.
  */

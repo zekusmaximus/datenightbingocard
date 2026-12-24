@@ -20,13 +20,13 @@ interface BingoGridProps {
 
 const BLOOM_MS = 700;
 
-/** The centre of a square in a 500x500 drawing of the grid. */
-function centre(position: number): [number, number] {
+/** The center of a square in a 500x500 drawing of the grid. */
+function center(position: number): [number, number] {
   return [(position % 5) * 100 + 50, Math.floor(position / 5) * 100 + 50];
 }
 
 export function lineStreak(line: BingoLine, boardId: string): string {
-  const points = line.cells.map(centre);
+  const points = line.cells.map(center);
   // Stop a little short of the frame at both ends.
   const [first, last] = [points[0], points[points.length - 1]];
   const dx = Math.sign(last[0] - first[0]) * 12;

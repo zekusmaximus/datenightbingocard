@@ -57,7 +57,7 @@ const SPOKEN: Record<View, string> = {
   free: 'The free space in the middle of the card.',
 };
 
-function centreOf(el: Element | null): FxPoint | null {
+function centerOf(el: Element | null): FxPoint | null {
   if (!el) return null;
   const box = el.getBoundingClientRect();
   return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
@@ -218,7 +218,7 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
 
     play('thock');
     buzz();
-    const at = centreOf(ring.current);
+    const at = centerOf(ring.current);
     if (at) fx.burst(at);
     holdView(view, reduced ? 250 : LANDING_MS);
 

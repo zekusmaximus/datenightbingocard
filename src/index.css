@@ -69,7 +69,7 @@
 
 @layer base {
   :root {
-    /* Named colours */
+    /* Named colors */
     --news: 216 15% 94%; /* #ECEEF1 newsprint */
     --news-2: 218 19% 89%; /* #DDE1E8 a shade down, for wells and disabled */
     --news-3: 218 19% 83%; /* #CCD2DC */
@@ -495,7 +495,7 @@
   /* ---------- Surfaces ---------- */
   /* Newsprint with a faint static grain. */
   /*
-   * Each surface says what colour bare verbs and focus rings take on it. The nearest
+   * Each surface says what color bare verbs and focus rings take on it. The nearest
    * surface wins, so paper laid on the blue frame prints in ink again, and a blue
    * panel on paper goes back to white.
    */
@@ -544,7 +544,7 @@
     color: #fff;
   }
 
-  /* Ground classes: set text colour and tell focus rings which way to go. */
+  /* Ground classes: set text color and tell focus rings which way to go. */
   .on-blue {
     --surface-accent: #fff;
     --surface-focus: #fff;
@@ -564,7 +564,7 @@
     color: hsl(var(--ink));
   }
 
-  /* The app column: phone-width, centred on larger screens. */
+  /* The app column: phone-width, centered on larger screens. */
   .app-column {
     width: 100%;
     max-width: var(--sheet-max);

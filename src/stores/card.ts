@@ -388,7 +388,7 @@ function withPendingEdits(squares: Square[]): Square[] {
 }
 
 /** Keeps status in step with the title: an idea with words is "filled", without is "empty". */
-function normalisePatch(square: Square, patch: SquarePatch): SquarePatch {
+function normalizePatch(square: Square, patch: SquarePatch): SquarePatch {
   const next: SquarePatch = { ...patch };
   if ('title' in next) {
     const title = (next.title ?? '').trim();
@@ -1429,7 +1429,7 @@ export const useCard = create<CardState>()(
         patchSquare: async (squareId, rawPatch, options) => {
           const before = get().squares.find((s) => s.id === squareId);
           if (!before) return;
-          const patch = normalisePatch(before, rawPatch);
+          const patch = normalizePatch(before, rawPatch);
           // A new idea is always somebody's, whichever screen it was written on.
           if (before.status === 'empty' && !before.is_free && !isBlank(patch.title) && !('author' in patch)) {
             patch.author = personaNow(get(), before.board_id);

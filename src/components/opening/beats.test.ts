@@ -311,7 +311,7 @@ describe('the envelope', () => {
 });
 
 describe('counting what came true', () => {
-  it('uses words, capitalised', () => {
+  it('uses words, capitalized', () => {
     expect(cameTrueLine(1)).toBe('This one came true.');
     expect(cameTrueLine(2)).toBe('These two came true.');
     expect(cameTrueLine(4)).toBe('These four came true.');

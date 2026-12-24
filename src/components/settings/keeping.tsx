@@ -47,7 +47,7 @@ export function KeepCopySection() {
     if (result === 'tap-again') {
       setWaiting({ what, files, said });
       setNote(what === 'photos' ? 'The photos are ready. Tap again to save them.' : 'The copy is ready. Tap again to save it.');
-    } else if (result === 'cancelled') {
+    } else if (result === 'canceled') {
       setWaiting({ what, files, said });
       setNote('');
     } else if (rest.length > 0) {

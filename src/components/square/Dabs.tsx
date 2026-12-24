@@ -1,7 +1,7 @@
 // "How was it?" in dauber ink: five small dabs. The ones up to the rating are inked;
 // the rest are dashed rings waiting for ink.
 //
-// The ink is the skin's own (the "heart" colour role: dauber pink on a hall sheet,
+// The ink is the skin's own (the "heart" color role: dauber pink on a hall sheet,
 // last year's red inside .skin-2026), so the row also sits right on a kept card.
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { MiniBlot } from '@/components/ink/Blot';

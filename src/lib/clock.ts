@@ -1,4 +1,4 @@
-// One place that answers "what time is it?", so the New Year's Eve behaviour can be
+// One place that answers "what time is it?", so the New Year's Eve behavior can be
 // rehearsed. Opening the app with ?clock=2026-12-31T23:59:40 pretends that is the
 // current local time (and keeps ticking from there) for that tab.
 
@@ -38,7 +38,7 @@ export function initClock(search: string = typeof window === 'undefined' ? '' : 
   }
 }
 
-/** Current time, honouring a rehearsal clock if one is set. */
+/** Current time, honoring a rehearsal clock if one is set. */
 export function now(): Date {
   return new Date(Date.now() + offsetMs);
 }

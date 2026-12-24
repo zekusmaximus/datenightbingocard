@@ -47,7 +47,7 @@ export function paintFoil(ctx: CanvasRenderingContext2D, width: number, height: 
 
   const line = cssGradientLine(FOIL_ANGLE, width, height);
   const gradient = ctx.createLinearGradient(line.x0, line.y0, line.x1, line.y1);
-  for (const [stop, colour] of FOIL_STOPS) gradient.addColorStop(stop, colour);
+  for (const [stop, color] of FOIL_STOPS) gradient.addColorStop(stop, color);
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, width, height);
 

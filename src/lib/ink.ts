@@ -85,7 +85,7 @@ export function blotSpecks(seed: number, cx: number, cy: number, radius: number)
   return specks;
 }
 
-/** Where the blot sits inside its square: a few percent off centre, like a real hand. */
+/** Where the blot sits inside its square: a few percent off center, like a real hand. */
 export function blotOffset(seed: number, amount = 3): { dx: number; dy: number } {
   const rand = seededRandom(seed ^ 0x51ed270b);
   return { dx: (rand() - 0.5) * 2 * amount, dy: (rand() - 0.5) * 2 * amount };

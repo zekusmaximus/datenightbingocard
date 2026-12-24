@@ -1,5 +1,5 @@
 // Short messages that slide in at the top. Errors say what happened and how to fix
-// it; nothing apologises, nothing is vague.
+// it; nothing apologizes, nothing is vague.
 import { toast } from 'sonner';
 import { DataError } from '@/data/errors';
 import './notify.css';

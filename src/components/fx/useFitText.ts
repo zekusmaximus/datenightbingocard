@@ -14,10 +14,10 @@ export function useFitText<T extends HTMLElement>(maxPx: number, text: string): 
     const element = ref.current;
     const parent = element?.parentElement;
     if (!element || !parent) return;
-    let cancelled = false;
+    let canceled = false;
 
     const fit = () => {
-      if (cancelled) return;
+      if (canceled) return;
       const style = window.getComputedStyle(parent);
       const room = parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       // Measure at full size. offsetWidth ignores transforms, so a running animation does not skew it.
@@ -33,7 +33,7 @@ export function useFitText<T extends HTMLElement>(maxPx: number, text: string): 
     window.addEventListener('resize', fit);
     void document.fonts?.ready.then(fit);
     return () => {
-      cancelled = true;
+      canceled = true;
       window.removeEventListener('resize', fit);
     };
   }, [maxPx, text]);

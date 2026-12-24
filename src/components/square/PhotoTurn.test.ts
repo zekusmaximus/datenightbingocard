@@ -43,7 +43,7 @@ describe('turnFor', () => {
 });
 
 describe('turnedIndex', () => {
-  it('moves to the neighbour', () => {
+  it('moves to the neighbor', () => {
     expect(turnedIndex(0, 3, 'next')).toBe(1);
     expect(turnedIndex(2, 3, 'previous')).toBe(1);
   });

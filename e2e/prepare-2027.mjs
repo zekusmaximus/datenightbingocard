@@ -37,7 +37,7 @@ ok('persona ashley', await ashley.client.rpc('set_my_persona', { p_board_id: see
 
 const { data: old } = await c.from('squares').select('id, position, title, status').eq('board_id', seed.boardId).order('position');
 const open = old.filter((s) => s.status === 'filled');
-// Nine favourites come along, scattered over the card.
+// Nine favorites come along, scattered over the card.
 const targets = [0, 1, 4, 5, 8, 9, 15, 19, 23];
 const carry = targets.map((position, i) => ({ square_id: open[i].id, position }));
 const { data: nextId, error: startError } = await c.rpc('start_next_year', { p_board_id: seed.boardId, p_carry: carry, p_as_gift: true });

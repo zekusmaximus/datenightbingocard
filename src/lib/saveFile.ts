@@ -15,7 +15,7 @@ export type SaveResult =
   /** Handed to the browser's downloads or through the share sheet. */
   | 'saved'
   /** The person closed the share sheet without choosing. */
-  | 'cancelled'
+  | 'canceled'
   /** The phone wants a fresh tap: keep the files, offer a button, and call this again from it. */
   | 'tap-again';
 
@@ -69,7 +69,7 @@ export async function saveFiles(files: File[], means: SaveMeans = browserMeans()
     } catch (error) {
       const name = error instanceof Error || error instanceof DOMException ? error.name : '';
       // Closed without choosing, or still open from the press a moment ago.
-      if (name === 'AbortError' || name === 'InvalidStateError') return 'cancelled';
+      if (name === 'AbortError' || name === 'InvalidStateError') return 'canceled';
       if (name === 'NotAllowedError') return 'tap-again';
       // The share sheet is broken here for some other reason: try the ordinary way.
     }

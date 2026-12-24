@@ -38,7 +38,7 @@ describe('saving files', () => {
 
   it('says when the person closed the share sheet, and when the phone wants another tap', async () => {
     const closed = means({ ios: true, share: failing('AbortError') });
-    expect(await saveFiles([file('a.pdf')], closed)).toBe('cancelled');
+    expect(await saveFiles([file('a.pdf')], closed)).toBe('canceled');
     expect(closed.download).not.toHaveBeenCalled();
 
     const late = means({ ios: true, share: failing('NotAllowedError') });
@@ -48,7 +48,7 @@ describe('saving files', () => {
 
   it('leaves a share sheet alone that is still open from the press before', async () => {
     const open = means({ ios: true, share: failing('InvalidStateError') });
-    expect(await saveFiles([file('a.ics')], open)).toBe('cancelled');
+    expect(await saveFiles([file('a.ics')], open)).toBe('canceled');
     expect(open.download).not.toHaveBeenCalled();
   });
 

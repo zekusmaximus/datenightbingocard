@@ -1,7 +1,7 @@
 /*
  * <Page> lays its paper inside an .on-blue frame, and the frame's rules for what sits
  * on blue (white plain and outline buttons, a white focus ring) reach into the paper,
- * where white cannot be seen. .settings-paper puts the printed colours back. The extra
+ * where white cannot be seen. .settings-paper puts the printed colors back. The extra
  * .on-blue in each selector is only there to outweigh them.
  */
 .on-blue .settings-paper .btn-plain,

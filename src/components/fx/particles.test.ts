@@ -76,7 +76,7 @@ describe('burstFlecks', () => {
     }
   });
 
-  it('throws further and fatter with more power, and takes the colour it is given', () => {
+  it('throws further and fatter with more power, and takes the color it is given', () => {
     const at = { x: 0, y: 0 };
     const reachOf = (power: number) => Math.max(...burstFlecks(at, { count: 40, power, color: WHITE }, seededRandom(5)).map((p) => live(p, at).reach));
     expect(reachOf(2)).toBeGreaterThan(reachOf(1) * 1.5);

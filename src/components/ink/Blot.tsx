@@ -48,9 +48,9 @@ interface BlotProps {
   seed: string | number;
   /** Radius as a share of the box (0 to 50). 40 leaves room for the specks. */
   radius?: number;
-  /** Ink colour. Pink unless there is a reason. */
+  /** Ink color. Pink unless there is a reason. */
   color?: string;
-  /** Lay the ink over what is behind it (multiply). Off for blots on dark or coloured grounds. */
+  /** Lay the ink over what is behind it (multiply). Off for blots on dark or colored grounds. */
   multiply?: boolean;
   /** Draw the flecks thrown outside the blot. */
   specks?: boolean;
@@ -111,7 +111,7 @@ interface PhotoBlotProps {
 
 /**
  * A photo seen through a blot, printed in the card's two inks (see InkDefs). The
- * full-colour photo lives on the square's sheet.
+ * full-color photo lives on the square's sheet.
  */
 export function PhotoBlot({ seed, src, radius = 41, className, bloom = false }: PhotoBlotProps) {
   const clipId = useId();

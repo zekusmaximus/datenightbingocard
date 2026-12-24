@@ -145,9 +145,9 @@ function BackText({ back }: { back: BackLine }) {
     const text = ref.current;
     const face = text?.parentElement;
     if (!text || !face) return;
-    let cancelled = false;
+    let canceled = false;
     const fit = () => {
-      if (cancelled) return;
+      if (canceled) return;
       const style = getComputedStyle(face);
       const room = face.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       if (room <= 0) return;
@@ -168,7 +168,7 @@ function BackText({ back }: { back: BackLine }) {
     observer.observe(face);
     void document.fonts?.ready.then(fit);
     return () => {
-      cancelled = true;
+      canceled = true;
       observer.disconnect();
     };
   }, [back]);

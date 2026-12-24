@@ -78,7 +78,7 @@ export function EnvelopeArt({ foil, flapUp, glint = false, children }: EnvelopeA
   );
 }
 
-/** The same envelope at the size of a word, for the line on the card. Takes the text colour. */
+/** The same envelope at the size of a word, for the line on the card. Takes the text color. */
 export function EnvelopeGlyph({ className }: { className?: string }) {
   return (
     <svg

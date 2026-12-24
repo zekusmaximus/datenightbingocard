@@ -51,7 +51,7 @@ export function rubGrid(grid: ScratchGrid, width: number, height: number, from: 
     for (let col = firstCol; col <= lastCol; col++) {
       const index = row * grid.cols + col;
       if (grid.cells[index]) continue;
-      // A cell counts once the brush has covered its centre.
+      // A cell counts once the brush has covered its center.
       if (distanceToSegment((col + 0.5) * cellW, (row + 0.5) * cellH, from, to) <= radius) {
         grid.cells[index] = 1;
         fresh += 1;

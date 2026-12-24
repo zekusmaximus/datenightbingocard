@@ -61,7 +61,7 @@ const HEART = 'M50 82 C22 62 12 46 12 33 C12 21 21 13 31 13 C39 13 46 17 50 24 C
 const styles = StyleSheet.create({
   page: { backgroundColor: CREAM, padding: MARGIN, paddingBottom: MARGIN + 18, fontFamily: SANS, fontSize: 11, color: INK },
   frame: { position: 'absolute', top: 26, left: 26, right: 26, bottom: 26, borderWidth: 0.75, borderColor: ROSE },
-  centred: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
+  centered: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
 
   coverTitle: { marginTop: 26, fontFamily: SERIF, fontWeight: 700, fontSize: 44, lineHeight: 1.08, color: BURGUNDY, textAlign: 'center' },
   shortRule: { width: 56, height: 0.75, marginVertical: 22, backgroundColor: ROSE },
@@ -129,7 +129,7 @@ function Cover({ content }: { content: BookContent }) {
   return (
     <Page size={PAPER} style={styles.page}>
       <View style={styles.frame} fixed />
-      <View style={styles.centred}>
+      <View style={styles.centered}>
         <HeartMark size={30} color={ROSE} />
         <Text style={styles.coverTitle}>{content.title}</Text>
         <View style={styles.shortRule} />
@@ -159,7 +159,7 @@ function CardPage({ content }: { content: BookContent }) {
   for (let i = 0; i < content.cells.length; i += 5) rows.push(content.cells.slice(i, i + 5));
   return (
     <Page size={PAPER} style={styles.page}>
-      <View style={styles.centred}>
+      <View style={styles.centered}>
         <Text style={styles.heading}>The card</Text>
         <Text style={styles.subheading}>
           {content.names}, {content.year}
@@ -194,9 +194,9 @@ function Footer({ content }: { content: BookContent }) {
   );
 }
 
-function Rating({ value, centred }: { value: number; centred: boolean }) {
+function Rating({ value, centered }: { value: number; centered: boolean }) {
   return (
-    <View style={centred ? [styles.rating, { justifyContent: 'center' }] : styles.rating}>
+    <View style={centered ? [styles.rating, { justifyContent: 'center' }] : styles.rating}>
       {[1, 2, 3, 4, 5].map((step) => (
         <View key={step} style={styles.ratingHeart}>
           <HeartMark size={13} color={step <= value ? BURGUNDY : RULE} />
@@ -234,7 +234,7 @@ function EntryPage({ content, entry, images }: { content: BookContent; entry: Bo
       <Text style={wordsOnly ? [styles.entryTitle, styles.entryTitleLarge, text] : styles.entryTitle}>{entry.title}</Text>
       {entry.aside !== '' && <Text style={[styles.teaser, text]}>{entry.aside}</Text>}
       {entry.teaser !== '' && <Text style={[styles.teaser, text]}>{entry.teaser}</Text>}
-      {entry.rating !== null && <Rating value={entry.rating} centred={wordsOnly} />}
+      {entry.rating !== null && <Rating value={entry.rating} centered={wordsOnly} />}
       {first && (
         <View style={styles.photos} wrap={false}>
           {/* So high that a title of two rows and a line from each of them still fit on the page. */}
@@ -290,7 +290,7 @@ function EntryPage({ content, entry, images }: { content: BookContent; entry: Bo
 
   return (
     <Page size={PAPER} style={styles.page}>
-      {wordsOnly ? <View style={[styles.centred, { paddingHorizontal: 24 }]}>{body}</View> : body}
+      {wordsOnly ? <View style={[styles.centered, { paddingHorizontal: 24 }]}>{body}</View> : body}
       <Footer content={content} />
     </Page>
   );
@@ -301,7 +301,7 @@ function BackPage({ content }: { content: BookContent }) {
   return (
     <Page size={PAPER} style={styles.page}>
       <View style={styles.frame} fixed />
-      <View style={styles.centred}>
+      <View style={styles.centered}>
         <HeartMark size={26} color={ROSE} />
         <Text style={styles.dedication}>
           {'\u201C'}

@@ -58,7 +58,7 @@ export interface BookContent {
  * Every character that all of the book's fonts hold (Latin, extended Latin and
  * Vietnamese, in each weight used). Read from the font files; the test checks it against
  * them. Anything else would not come out as an empty box but as some other letter laid
- * over its neighbours.
+ * over its neighbors.
  */
 const HELD = new RegExp(
   '[' +

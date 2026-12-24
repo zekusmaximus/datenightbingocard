@@ -21,7 +21,7 @@ import { LIFT_STAGGER_MS, LastYearCard, type CardStage } from './LastYearCard';
 import { timeline } from './timeline';
 import type { Picture } from './useShowAssets';
 
-/** How long the whole card is held before anything lifts: time to recognise it. */
+/** How long the whole card is held before anything lifts: time to recognize it. */
 const CARD_HOLD_MS = 2300;
 /** The back of the card is the giver's line: nobody taps past it by accident. */
 const BACK_HOLD_MS = 2500;

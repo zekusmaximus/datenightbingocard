@@ -42,14 +42,14 @@ export function callWeight(position: number, done: ReadonlySet<number>): number 
  * Ideas a label may be read from on this phone. A square sealed for this phone keeps
  * its labels to itself: it can be called under "Anything", never by what it is about.
  */
-function labelled(squares: readonly Square[], persona: Persona | null): Square[] {
+function labeled(squares: readonly Square[], persona: Persona | null): Square[] {
   return openIdeas(squares).filter((s) => !isSealedFor(s, persona));
 }
 
 /** Labels on at least two open ideas, most common first, six at most. */
 export function callLabels(squares: readonly Square[], persona: Persona | null, max = MAX_LABELS): string[] {
   const counts = new Map<string, number>();
-  for (const square of labelled(squares, persona)) {
+  for (const square of labeled(squares, persona)) {
     for (const label of labelsOf(square)) counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   return [...counts.entries()]
@@ -128,7 +128,7 @@ export function callOne(
   const wanted = label ? plainLabel(label) : '';
   if (wanted === '') return { kind: 'called', square: weighted(anything, done, random), offLabel: null };
 
-  const carrying = labelled(open, persona).filter((s) => labelsOf(s).includes(wanted));
+  const carrying = labeled(open, persona).filter((s) => labelsOf(s).includes(wanted));
   if (carrying.length === 0) return { kind: 'called', square: weighted(anything, done, random), offLabel: 'empty' };
   if (fresh(carrying).length > 0) return { kind: 'called', square: weighted(fresh(carrying), done, random), offLabel: null };
   // The label has one open idea and it was just called.

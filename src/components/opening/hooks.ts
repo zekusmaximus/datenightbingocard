@@ -65,16 +65,16 @@ export function useWakeLock(): void {
 
 /**
  * Tints the browser's own bars (Safari's, Chrome's) to match the page while the show
- * runs, and puts the app's colour back afterwards.
+ * runs, and puts the app's color back afterwards.
  */
-export function useThemeColour(colour: string): void {
+export function useThemeColor(color: string): void {
   const original = useRef<string | null>(null);
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) return;
     if (original.current === null) original.current = meta.getAttribute('content') ?? '';
-    meta.setAttribute('content', colour);
-  }, [colour]);
+    meta.setAttribute('content', color);
+  }, [color]);
   useEffect(
     () => () => {
       if (original.current !== null) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', original.current);

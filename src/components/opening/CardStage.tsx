@@ -18,9 +18,9 @@ import { cn } from '@/lib/utils';
 import { useCard, useMyPersona } from '@/stores/card';
 import { personaName, type Board, type Square } from '@/types';
 import { cardAsGiven } from './beats';
-import { CENTRE, printRanks } from './geometry';
+import { CENTER, printRanks } from './geometry';
 
-export interface Centre {
+export interface Center {
   /** Middle of the middle square, in viewport pixels. */
   x: number;
   y: number;
@@ -51,9 +51,9 @@ interface CardStageProps {
   hushed: boolean;
   reduced: boolean;
   /** Where the middle square is on the screen, whenever that changes. */
-  onCentre: (centre: Centre) => void;
+  onCenter: (center: Center) => void;
   /** What the show puts on the middle square; null leaves the sheet's own square showing. */
-  centre: ReactNode;
+  center: ReactNode;
   /** "Tap to go on." comes up under the words, and needs its room. */
   goes: boolean;
   /** What the show says under the card, if anything. */
@@ -67,14 +67,14 @@ interface Box {
   height: number;
 }
 
-export function CardStage({ board, squares, visible, print, hushed, reduced, onCentre, centre, goes, children }: CardStageProps) {
+export function CardStage({ board, squares, visible, print, hushed, reduced, onCenter, center, goes, children }: CardStageProps) {
   const boards = useCard((s) => s.boards);
   const persona = useMyPersona(board.id);
   const wrapRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | null>(null);
-  const reportCentre = useRef(onCentre);
-  reportCentre.current = onCentre;
+  const reportCenter = useRef(onCenter);
+  reportCenter.current = onCenter;
 
   const staged = useMemo(() => cardAsGiven(squares), [squares]);
   // Nothing is up next on the night the card is opened.
@@ -96,8 +96,8 @@ export function CardStage({ board, squares, visible, print, hushed, reduced, onC
       const inner = grid.getBoundingClientRect();
       const next: Box = { left: inner.left - outer.left, top: inner.top - outer.top, width: inner.width, height: inner.height };
       setBox((prev) => (prev && prev.left === next.left && prev.top === next.top && prev.width === next.width && prev.height === next.height ? prev : next));
-      const middle = wrap.querySelector(`[data-position="${CENTRE}"]`)?.getBoundingClientRect();
-      if (middle && middle.width > 0) reportCentre.current({ x: middle.left + middle.width / 2, y: middle.top + middle.height / 2, size: middle.width });
+      const middle = wrap.querySelector(`[data-position="${CENTER}"]`)?.getBoundingClientRect();
+      if (middle && middle.width > 0) reportCenter.current({ x: middle.left + middle.width / 2, y: middle.top + middle.height / 2, size: middle.width });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -132,10 +132,10 @@ export function CardStage({ board, squares, visible, print, hushed, reduced, onC
           {box && (
             <div className="absolute grid grid-cols-5 gap-[2px]" style={box}>
               {POSITIONS.map((position) => {
-                if (position === CENTRE) {
+                if (position === CENTER) {
                   return (
                     <div key={position} className="relative z-10">
-                      {centre}
+                      {center}
                     </div>
                   );
                 }

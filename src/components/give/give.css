@@ -3,7 +3,7 @@
  *
  * <Page> lays its paper inside an .on-blue frame, and the frame's rules for what sits
  * on blue (white plain and outline buttons, a white focus ring) reach into the paper,
- * where white cannot be seen. .give-paper puts the printed colours back for the pages
+ * where white cannot be seen. .give-paper puts the printed colors back for the pages
  * of this package. The extra .on-blue in each selector is only there to outweigh them.
  */
 .on-blue .give-paper .btn-plain,

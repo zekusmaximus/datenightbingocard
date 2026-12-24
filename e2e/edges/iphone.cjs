@@ -8,7 +8,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
 
   /**
    * A finger on something, half of the way down it, moved by the given steps. Says for each
-   * of them whether the page cancelled it: iOS drops the tap of a touch that was cancelled.
+   * of them whether the page canceled it: iOS drops the tap of a touch that was canceled.
    */
   const finger = (locator, steps, down = 0.5) =>
     locator.evaluate((el, [path, part]) => {
@@ -25,9 +25,9 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
         return event.defaultPrevented;
       };
       send('touchstart', [0, 0]);
-      const cancelled = path.map((step) => send('touchmove', step));
+      const canceled = path.map((step) => send('touchmove', step));
       send('touchend', path[path.length - 1]);
-      return cancelled;
+      return canceled;
     }, [steps, down]);
 
   /** Every title stands on its square in whole words, uncut, and in a size that can be read. */
@@ -72,8 +72,8 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
     await tile(page, 2).click();
     await sheet(page).waitFor();
     const drifts = async (name, locator, down) => {
-      const cancelled = await finger(locator, [[0, 0.5], [1, 2], [-3, 4], [6, 6]], down);
-      expect(!cancelled.includes(true), `the tap on ${name} is lost`);
+      const canceled = await finger(locator, [[0, 0.5], [1, 2], [-3, 4], [6, 6]], down);
+      expect(!canceled.includes(true), `the tap on ${name} is lost`);
     };
     const close = sheet(page).getByRole('button', { name: 'Close' });
     await drifts('Close', close);

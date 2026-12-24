@@ -4,7 +4,7 @@ import { REVEAL_SHARE, clearedShare, createScratchGrid, distanceToSegment, rubGr
 const BRUSH_RADIUS = 22;
 
 describe('createScratchGrid', () => {
-  it('lays cells of about a centimetre over the panel', () => {
+  it('lays cells of about a centimeter over the panel', () => {
     const grid = createScratchGrid(350, 210);
     expect(grid.cols).toBe(29);
     expect(grid.rows).toBe(18);

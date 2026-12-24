@@ -42,7 +42,7 @@ export function elsewhereMessage(who: string, year: number, lines: readonly Bing
   if (full) return name === '' ? `The whole ${year} card is finished.` : `${name} finished the whole ${year} card.`;
   const what = `${subtitleFor(lines, false)} on the ${year} card`;
   if (name !== '') return `${name} finished ${what}.`;
-  return `${capitalise(what)} ${lines.length === 1 ? 'is' : 'are'} finished.`;
+  return `${upperFirst(what)} ${lines.length === 1 ? 'is' : 'are'} finished.`;
 }
 
 /** A sealed square the other person opened. */
@@ -51,7 +51,7 @@ export function unsealedMessage(name: string): string {
   return trimmed === '' ? 'One was scratched open.' : `${trimmed} scratched one open.`;
 }
 
-function capitalise(text: string): string {
+function upperFirst(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -66,7 +66,7 @@ export function whileAwayMessage(titles: readonly string[]): string {
     const title = titles[0].trim().replace(/[.!?]+$/, '');
     return title === '' ? 'One date was daubed while you were away.' : `While you were away: ${title}.`;
   }
-  return `${capitalise(numberWord(titles.length))} dates were daubed while you were away.`;
+  return `${upperFirst(numberWord(titles.length))} dates were daubed while you were away.`;
 }
 
 /**

@@ -29,7 +29,7 @@
   border-top: 2px dashed hsl(var(--hall));
 }
 
-/* ---------- Newsprint, for a coloured ground ---------- */
+/* ---------- Newsprint, for a colored ground ---------- */
 
 /* A ticket is a physical thing: it may throw a small flat shadow. */
 .ticket-paper {
@@ -85,7 +85,7 @@
   color: hsl(var(--ink));
 }
 
-/* The notches, drawn rather than cut: a ring centred on each edge, of which only the
+/* The notches, drawn rather than cut: a ring centered on each edge, of which only the
    inner half falls inside the ticket. */
 .ticket-print .ticket-tear::before,
 .ticket-print .ticket-tear::after {

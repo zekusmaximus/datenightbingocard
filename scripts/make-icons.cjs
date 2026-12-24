@@ -19,7 +19,7 @@ const INK = '#15123F';
 const PINK = '#FF3D9A';
 const NEWS = '#ECEEF1';
 
-/** The ball, as SVG, centred at (cx, cy) with radius r, in a 100-unit square. */
+/** The ball, as SVG, centered at (cx, cy) with radius r, in a 100-unit square. */
 function ball(cx, cy, r) {
   return `
     <ellipse cx="${cx}" cy="${cy + r * 1.08}" rx="${r * 0.82}" ry="${r * 0.16}" fill="${INK}" opacity="0.28"/>

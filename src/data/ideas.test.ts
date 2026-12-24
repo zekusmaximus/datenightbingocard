@@ -20,7 +20,7 @@ describe('the idea deck', () => {
       expect(title.length, title).toBeGreaterThan(0);
       expect(title.length, title).toBeLessThanOrEqual(32);
       expect(title[0], title).toBe(title[0].toUpperCase());
-      // Sentence case: no word after the first is capitalised, and nothing is shouted.
+      // Sentence case: no word after the first is capitalized, and nothing is shouted.
       expect(title.slice(1), title).not.toMatch(/[A-Z]/);
     }
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CENTRE, HOLD_DRAIN_MS, HOLD_FILL_MS, fitBox, floodReach, mirrorPosition, pileSpot, printRanks, stepHold, titleStep, wedge } from './geometry';
+import { CENTER, HOLD_DRAIN_MS, HOLD_FILL_MS, fitBox, floodReach, mirrorPosition, pileSpot, printRanks, stepHold, titleStep, wedge } from './geometry';
 
 describe('the back of the card', () => {
   it('swaps the columns over and keeps the row', () => {
@@ -28,7 +28,7 @@ describe('the order the card prints in', () => {
 
   it('starts at the corners and ends on the middle square', () => {
     expect([0, 4, 20, 24].map((p) => ranks[p]).sort((a, b) => a - b)).toEqual([0, 1, 2, 3]);
-    expect(ranks[CENTRE]).toBe(24);
+    expect(ranks[CENTER]).toBe(24);
   });
 
   it('prints the squares next to the middle after the ones further out', () => {
