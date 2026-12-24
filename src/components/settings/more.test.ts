@@ -45,9 +45,15 @@ describe('moreRows', () => {
   it('offers to give a card that is still being prepared, by name', () => {
     const preparing = { ...b27, released_at: null };
     const rows = moreRows({ board: preparing, boards: [b26, preparing], persona: 'b', at: march });
-    expect(keys(rows)).toContain('give');
-    expect(keys(rows)).not.toContain('invitation');
     expect(rows.find((r) => r.key === 'give')).toMatchObject({ title: 'Give it to Ashley', to: '/give' });
+    expect(moreRows({ board: { ...preparing, previous_board_id: null }, boards: [preparing], persona: 'b', at: march }).map((r) => r.key)).not.toContain('invitation');
+  });
+
+  it('still has the way onto this year’s card while next year’s is being prepared', () => {
+    const preparing = { ...b27, released_at: null };
+    const rows = moreRows({ board: preparing, boards: [b26, preparing], persona: 'b', at: march });
+    expect(keys(rows)).toEqual(['keepers', 'envelopes', 'give', 'invitation', 'kept-b26', 'settings']);
+    expect(rows.find((r) => r.key === 'invitation')).toMatchObject({ caption: 'Put another phone on the 2026 card.', to: '/give?card=b26' });
   });
 
   it('falls back on who prepared the card when the phone has not said whose it is', () => {
@@ -70,7 +76,7 @@ describe('moreRows', () => {
     expect(keys(rows).filter((k) => k.startsWith('kept-'))).toEqual(['kept-b27', 'kept-b26']);
   });
 
-  it('offers next year from 1 December', () => {
+  it('offers next year from December 1', () => {
     const boards = [b26, b27];
     expect(keys(moreRows({ board: b27, boards, persona: 'a', at: new Date(2027, 10, 30, 23, 59) }))).not.toContain('deal');
     const rows = moreRows({ board: b27, boards, persona: 'a', at: new Date(2027, 11, 1, 0, 0) });

@@ -61,6 +61,10 @@ export const notify = {
   settle(id: string): void {
     toast.dismiss(id);
   },
+  /** Takes every notice away: something is about to begin that nothing may lie across. */
+  clear(): void {
+    toast.dismiss();
+  },
   /** Something just happened that can be taken back for a few seconds. */
   undo(message: string, onUndo: () => void, seconds = 8): void {
     toast(message, { duration: seconds * 1000, action: { label: 'Undo', onClick: onUndo } });

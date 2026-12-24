@@ -5,6 +5,7 @@
 // It is a real button. From the keyboard (or a switch, or a screen reader) one press
 // does it, and so does one tap when the phone has asked for less motion.
 import { useEffect, useRef } from 'react';
+import { isMadeUpTouch } from '@/lib/device';
 import { cn } from '@/lib/utils';
 import { stepHold, wedge } from './geometry';
 import { useLatest } from './hooks';
@@ -33,6 +34,10 @@ export function HoldTarget({ ring, disabled, instant, onPress, onLetGo, onComple
   const frame = useRef(0);
   const lastFrame = useRef(0);
   const done = useRef(false);
+  /** When the last press began, by the event's own clock. */
+  const pressedAt = useRef(0);
+  /** That press was VoiceOver's, on its way to a click. */
+  const madeUp = useRef(false);
   const complete = useLatest(onComplete);
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
@@ -103,8 +108,15 @@ export function HoldTarget({ ring, disabled, instant, onPress, onLetGo, onComple
         disabled ? 'pointer-events-none opacity-0' : 'cursor-pointer',
       )}
       style={{ width: hit, height: hit, marginLeft: -hit / 2, marginTop: -hit / 2, touchAction: 'none', WebkitTouchCallout: 'none' }}
-      onPointerDown={(event) => press(event.pointerId, event.currentTarget)}
-      onPointerUp={(event) => release(event.pointerId)}
+      onPointerDown={(event) => {
+        pressedAt.current = event.timeStamp;
+        madeUp.current = false;
+        press(event.pointerId, event.currentTarget);
+      }}
+      onPointerUp={(event) => {
+        madeUp.current = isMadeUpTouch(pressedAt.current, event);
+        release(event.pointerId);
+      }}
       onPointerCancel={(event) => release(event.pointerId)}
       onLostPointerCapture={(event) => release(event.pointerId)}
       onContextMenu={(event) => event.preventDefault()}
@@ -113,7 +125,7 @@ export function HoldTarget({ ring, disabled, instant, onPress, onLetGo, onComple
         event.stopPropagation();
         if (disabled) return;
         // detail is 0 when the click came from a key or assistive technology, not a pointer.
-        if (instant || event.detail === 0) finish();
+        if (instant || event.detail === 0 || madeUp.current) finish();
       }}
     >
       <span

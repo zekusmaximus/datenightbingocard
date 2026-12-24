@@ -90,7 +90,7 @@ export function CardStage({ board, squares, visible, print, hushed, reduced, onC
     const wrap = wrapRef.current;
     if (!wrap) return;
     const measure = () => {
-      const grid = wrap.querySelector('[role="grid"]');
+      const grid = wrap.querySelector('[data-squares]');
       if (!grid) return;
       const outer = wrap.getBoundingClientRect();
       const inner = grid.getBoundingClientRect();

@@ -11,7 +11,7 @@ export interface MoreRow {
   to: string;
 }
 
-/** A card can be followed by the next one from 1 December of its own year. */
+/** A card can be followed by the next one from December 1 of its own year. */
 export function isNextCardSeason(cardYear: number, at: Date): boolean {
   return at.getTime() >= new Date(cardYear, 11, 1).getTime();
 }
@@ -50,6 +50,10 @@ export function moreRows({
     rows.push({ key: 'envelopes', title: 'Envelopes', caption: "What you're playing for.", to: '/envelopes' });
   }
 
+  // The newest first.
+  const chain = lineageOf(boards, board.id);
+  const earlier = chain.slice(0, Math.max(0, chain.findIndex((b) => b.id === board.id))).reverse();
+
   if (board.released_at === null) {
     const recipient = recipientName(board, persona);
     rows.push({
@@ -58,14 +62,18 @@ export function moreRows({
       caption: "It's still only on this phone.",
       to: '/give',
     });
+    // Until then every other phone is on the card before it, and one that has lost its way
+    // needs that card's code.
+    const given = earlier.find((b) => b.released_at !== null);
+    if (given) {
+      rows.push({ key: 'invitation', title: 'Invitation', caption: `Put another phone on the ${given.year} card.`, to: `/give?card=${given.id}` });
+    }
   } else {
     rows.push({ key: 'invitation', title: 'Invitation', caption: 'Put another phone on the card.', to: '/give' });
   }
 
-  const chain = lineageOf(boards, board.id);
-  const index = chain.findIndex((b) => b.id === board.id);
-  for (const earlier of chain.slice(0, Math.max(index, 0)).reverse()) {
-    rows.push({ key: `kept-${earlier.id}`, title: `The ${earlier.year} card`, caption: 'Kept as it was.', to: `/kept/${earlier.id}` });
+  for (const { id, year } of earlier) {
+    rows.push({ key: `kept-${id}`, title: `The ${year} card`, caption: 'Kept as it was.', to: `/kept/${id}` });
   }
 
   if (canMakeNextCard(board, boards, at)) {

@@ -272,6 +272,8 @@ describe('the back of the card', () => {
     expect(backLineOf(board({ dedication: null }), cast)).toEqual({ text: 'More of these in 2027.', signedBy: null });
     expect(backLineOf(board({ dedication: '   ' }), cast)).toEqual({ text: 'More of these in 2027.', signedBy: null });
     expect(backLineOf(board(), { recipient: 'Ashley & Jeff', giver: null })).toEqual({ text: 'More of these in 2027.', signedBy: null });
+    // Of what, when nothing happened?
+    expect(backLineOf(board({ dedication: null }), cast, true)).toEqual({ text: 'Here comes 2027.', signedBy: null });
   });
 
   it('does not double quotation marks typed around the whole line', () => {

@@ -15,12 +15,13 @@ import { LINE_COUNTER_FROM, LINE_MAX } from '@/components/give/line';
 import { giftRoles } from '@/components/give/people';
 import { canShare, copyText, shareLink } from '@/components/give/share';
 import { useHandOver } from '@/components/give/useHandOver';
+import { useInvitedCard } from '@/components/give/useInvitedCard';
 import { useLine } from '@/components/give/useLine';
 import { isBeingPrepared, previousBoard } from '@/lib/cards';
 import { isIos } from '@/lib/device';
 import { invitationLink } from '@/lib/links';
 import { notify } from '@/lib/notify';
-import { useActiveBoard, useCard, useMyPersona, usePrizes, useSquares } from '@/stores/card';
+import { useCard, useMyPersona, usePrizes, useSquares } from '@/stores/card';
 import { usePrefs } from '@/stores/prefs';
 import { otherPersona, personaName, type Board, type Persona } from '@/types';
 import '@/components/give/give.css';
@@ -101,7 +102,7 @@ function Preparing({ board, recipient, note, onGive }: PreparingProps) {
             </p>
             <p className="t-teaser mt-2 [overflow-wrap:anywhere]">“{line.typedHere}”</p>
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
-              <button type="button" className="btn btn-printed btn-small min-h-[44px]" onClick={line.useTyped}>
+              <button type="button" className="btn btn-printed btn-small" onClick={line.useTyped}>
                 Use this one
               </button>
               <button type="button" className="btn btn-plain" onClick={line.keepSaved}>
@@ -192,7 +193,9 @@ function Invitation({ board, persona, justGiven }: InvitationProps) {
     // From here until it is taken back, whoever holds this phone is the person the card
     // was made for: the giver's sealed squares stay sealed, after the show as well.
     useCard.getState().lendPhone(gift.recipient);
-    navigate('/opening');
+    // In the place of this page: the phone's own "back" leads to the card, which says who is
+    // holding it and has the button to give it back.
+    navigate('/opening', { replace: true });
   };
 
   return (
@@ -232,7 +235,7 @@ function Invitation({ board, persona, justGiven }: InvitationProps) {
         <button type="button" className={`btn btn-block ${shareable ? 'btn-outline' : 'btn-paper'}`} onClick={() => void copy()}>
           Copy the link
         </button>
-        <Link to={joining ? `/ticket?p=${joining}` : '/ticket'} className="btn btn-outline btn-block">
+        <Link to={`/ticket?card=${board.id}${joining ? `&p=${joining}` : ''}`} className="btn btn-outline btn-block">
           Print the ticket
         </Link>
       </div>
@@ -292,7 +295,7 @@ function Give({ board }: { board: Board }) {
 }
 
 export default function GiveScreen() {
-  const board = useActiveBoard();
+  const board = useInvitedCard();
   if (!board) return <Navigate to="/" replace />;
   // What is typed and pressed here is about this one card.
   return <Give key={board.id} board={board} />;

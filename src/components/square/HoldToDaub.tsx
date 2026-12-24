@@ -18,6 +18,7 @@ import {
 import { Confirm } from '@/components/Confirm';
 import { Blot, INK_PINK } from '@/components/ink/Blot';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { isMadeUpTouch } from '@/lib/device';
 import { blotOffset, blotSpecks, hashSeed } from '@/lib/ink';
 import { cn } from '@/lib/utils';
 import { HOLD_MS, RECEDE_MS, holdConfirmCopy } from './SheetParts';
@@ -58,6 +59,8 @@ export function HoldToDaub({ onDaub, label = 'Hold to daub', disabled = false, s
   const pointer = useRef<number | null>(null);
   const keyDown = useRef(false);
   const pressEndedAt = useRef(Number.NEGATIVE_INFINITY);
+  /** When the press under way began, by the event's own clock. */
+  const pressedAt = useRef(0);
   const onDaubRef = useRef(onDaub);
   useEffect(() => {
     onDaubRef.current = onDaub;
@@ -108,6 +111,7 @@ export function HoldToDaub({ onDaub, label = 'Hold to daub', disabled = false, s
     if (reduced || disabled || pointer.current !== null) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     pointer.current = e.pointerId;
+    pressedAt.current = e.timeStamp;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -124,7 +128,8 @@ export function HoldToDaub({ onDaub, label = 'Hold to daub', disabled = false, s
   const onPointerEnd = (e: PointerEvent<HTMLButtonElement>) => {
     if (pointer.current !== e.pointerId) return;
     pointer.current = null;
-    pressEndedAt.current = performance.now();
+    // VoiceOver's double tap leads up to its click with a touch: that click still asks.
+    pressEndedAt.current = isMadeUpTouch(pressedAt.current, e) ? Number.NEGATIVE_INFINITY : performance.now();
     letGo();
   };
 

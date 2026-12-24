@@ -122,7 +122,8 @@ export function BingoGrid({ board, squares, onOpen, quiet = false }: BingoGridPr
       </div>
 
       <div className="relative mx-3">
-        <div className="grid grid-cols-5 gap-[2px] bg-hall" role="grid" aria-label={`${board.board_title}: the card`}>
+        {/* Not role="grid": Safari reads out a grid only when it has rows, and leaves these squares out. */}
+        <div className="grid grid-cols-5 gap-[2px] bg-hall" role="group" data-squares="" aria-label={`${board.board_title}: the card`}>
           {squares.map((square) => {
             const first = photosOf(photos, square.id)[0];
             const path = first ? (first.thumb_path ?? first.storage_path) : null;

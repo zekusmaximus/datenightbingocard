@@ -3,12 +3,12 @@
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { ClockStrip } from '@/components/ClockStrip';
 import { Ticket } from '@/components/give/Ticket';
+import { useInvitedCard } from '@/components/give/useInvitedCard';
 import { invitationLink } from '@/lib/links';
-import { useActiveBoard } from '@/stores/card';
 import type { Persona } from '@/types';
 
 export default function TicketScreen() {
-  const board = useActiveBoard();
+  const board = useInvitedCard();
   const [params] = useSearchParams();
   if (!board) return <Navigate to="/" replace />;
 
@@ -23,10 +23,10 @@ export default function TicketScreen() {
       <div className="app-column">
         <header className="no-print safe-top">
           <div className="flex h-14 items-center justify-between gap-3 px-4">
-            <Link to="/give" className="btn btn-plain">
+            <Link to={`/give?card=${board.id}`} className="btn btn-plain">
               Back
             </Link>
-            <button type="button" className="btn btn-printed btn-small min-h-[2.75rem]" onClick={() => window.print()}>
+            <button type="button" className="btn btn-printed btn-small" onClick={() => window.print()}>
               Print
             </button>
           </div>

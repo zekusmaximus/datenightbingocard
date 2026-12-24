@@ -123,14 +123,14 @@ export function cameTrueLine(count: number): string {
   return `These ${numberWord(count)} came true.`;
 }
 
-/** The giver's own line for the back of the card, or the show's when there is none. */
-export function backLineOf(board: Pick<Board, 'dedication' | 'year'>, cast: Cast): BackLine {
+/** The giver's own line for the back of the card, or the show's when there is none. `quiet`: no date happened last year. */
+export function backLineOf(board: Pick<Board, 'dedication' | 'year'>, cast: Cast, quiet = false): BackLine {
   // The show adds the quotation marks; a pair typed around the whole line would double them.
   const typed = (board.dedication ?? '').trim();
   const wrapped = /^["“”]([^"“”]*)["“”]$/.exec(typed);
   const words = (wrapped ? wrapped[1] : typed).trim();
   if (cast.giver && words) return { text: words, signedBy: cast.giver };
-  return { text: `More of these in ${board.year}.`, signedBy: null };
+  return { text: quiet ? `Here comes ${board.year}.` : `More of these in ${board.year}.`, signedBy: null };
 }
 
 /** The first envelope is shown when it has something in it and has not been opened. */
@@ -209,7 +209,7 @@ export function buildScript({ board, previous, previousSquares, photos, prizes, 
       lastCard: lastYear ? `Your ${lastYear.year} card.` : '',
       afterCard: quiet ? `A quiet year on the card. This one starts ${when}.` : cameTrueLine(keptSquares.length),
       rest: 'The rest are still good.',
-      back: backLineOf(board, cast),
+      back: backLineOf(board, cast, quiet),
       middle: `The middle square is ${when}.`,
       envelope,
     },

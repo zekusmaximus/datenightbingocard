@@ -157,13 +157,14 @@ function Show({ board, mode, me }: { board: Board; mode: Mode; me: Persona | nul
 
   useWakeLock();
   useThemeColor(THEME[tone]);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // "Link copied", or the offer to watch this again: not across the first thing they see.
+    notify.clear();
+    return () => {
       clearTimeout(settleTimer.current);
       fx.clear();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const leave = useCallback(
     (to: 'card' | 'first-night') => {
@@ -228,6 +229,9 @@ function Show({ board, mode, me }: { board: Board; mode: Mode; me: Persona | nul
 
   const onCover = beat.kind === 'cover';
   const skip = useCallback(() => {
+    if (mode === 'real' && !daubed.current && !gone.current) {
+      notify.offer('The opening stays in Settings.', 'Watch it', () => navigate('/opening?replay=1'));
+    }
     // Nothing has been shown yet: the card stays unopened, for this person's other
     // phone and for whoever is really meant to see it. Only this phone moves on.
     if (onCover) {
@@ -235,14 +239,15 @@ function Show({ board, mode, me }: { board: Board; mode: Mode; me: Persona | nul
       leave('card');
       return;
     }
-    if (mode === 'real' && !daubed.current && !gone.current) {
-      notify.offer('The opening stays in Settings.', 'Watch it', () => navigate('/opening?replay=1'));
-    }
     saveOpened();
     leave(daubed.current ? 'first-night' : 'card');
   }, [board.id, leave, mode, navigate, onCover, saveOpened]);
 
-  /** "Not Ashley?": the giver has it in their hands, and gets out without opening it. */
+  /**
+   * "Not Ashley?": out, without opening it. A phone that was lent goes back to its owner. On
+   * any other it takes back what the link said and nothing more: a tap by mistake, or in
+   * fun, must not turn the phone into the giver's, who can read every surprise.
+   */
   const notMe = useCallback(() => {
     if (gone.current || holder === null) return;
     gone.current = true;
@@ -252,15 +257,13 @@ function Show({ board, mode, me }: { board: Board; mode: Mode; me: Persona | nul
       navigate('/give', { replace: true });
       return;
     }
-    const giver = otherPersona(holder);
-    usePrefs.getState().markOpeningSeen(board.id);
     useCard
       .getState()
-      .setPersona(board.id, giver)
-      .then(() => notify.done(`This phone is ${personaName(board, giver)}'s now.`))
+      .setPersona(board.id, null)
       .catch((error: unknown) => notify.error(error));
+    // Which asks whose phone it is.
     navigate('/', { replace: true });
-  }, [board, guest, holder, navigate]);
+  }, [board.id, guest, holder, navigate]);
 
   const onDaub = useCallback(() => {
     daubed.current = true;
