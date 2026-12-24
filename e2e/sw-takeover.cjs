@@ -27,6 +27,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const server = spawn(process.execPath, [path.join(__dirname, 'serve.mjs'), '--dir', oldDir, '--port', String(PORT)], { stdio: 'inherit' });
   await sleep(1500);
+  // Someone else's server on this port would be told to serve another build.
+  if (server.exitCode !== null) throw new Error(`Port ${PORT} is taken. Choose another with --port=`);
   const browser = await launch();
   let failed = false;
   try {
@@ -38,6 +40,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         if (!localStorage.getItem('sb-127-auth-token')) localStorage.setItem('sb-127-auth-token', JSON.stringify(session));
       }, sandbox[who].session);
     }
+    // Counts whole-page loads in each tab. The app's own moves between screens are not among them.
+    await context.addInitScript(() => sessionStorage.setItem('loads', String(Number(sessionStorage.getItem('loads')) + 1)));
+    const loads = async () => Number(await page.evaluate(() => sessionStorage.getItem('loads')));
     let page = await context.newPage();
 
     await page.goto(ORIGIN, { waitUntil: 'load' });
@@ -66,12 +71,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     console.log(`took over after ${Date.now() - started} ms: "${newTitle}"`);
 
     // And it settles: no reload loop.
-    let navigations = 0;
-    // Whole-page loads only: the app's own moves between screens are not reloads.
-    page.on('domcontentloaded', () => { navigations++; });
+    const until = await loads();
     await sleep(5000);
-    console.log(`navigations in the next 5 s: ${navigations}`);
-    if (navigations > 0) throw new Error('the page kept reloading after the takeover');
+    const more = (await loads()) - until;
+    console.log(`loads in the next 5 s: ${more}`);
+    if (more > 0) throw new Error('the page kept reloading after the takeover');
     if (newTitle === oldTitle) throw new Error('still on the old build');
 
     if (INVITATION) {

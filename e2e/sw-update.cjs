@@ -52,6 +52,8 @@ async function visit(browser, name, stage, port, run) {
   const began = Date.now();
   try {
     await until('the server', () => fetch(origin).then((r) => r.ok, () => false), 8000);
+    // Someone else's server on this port would be told to serve another build.
+    expect(server.exitCode === null, `port ${port} is taken`);
     const deploy = () => fetch(`${origin}/__switch?dir=${encodeURIComponent(NEWER)}`);
     // Asks for the new worker the way the browser does on its own a while later.
     const lookForUpdate = (page) => page.evaluate(async () => void (await (await navigator.serviceWorker.getRegistration())?.update()));
