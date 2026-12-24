@@ -17,6 +17,7 @@ import { canShare, copyText, shareLink } from '@/components/give/share';
 import { useHandOver } from '@/components/give/useHandOver';
 import { useLine } from '@/components/give/useLine';
 import { isBeingPrepared, previousBoard } from '@/lib/cards';
+import { isIos } from '@/lib/device';
 import { invitationLink } from '@/lib/links';
 import { notify } from '@/lib/notify';
 import { useActiveBoard, useCard, useMyPersona, usePrizes, useSquares } from '@/stores/card';
@@ -55,7 +56,8 @@ function Preparing({ board, recipient, note, onGive }: PreparingProps) {
     const field = lineField.current;
     if (!field) return;
     field.scrollIntoView({ block: 'center' });
-    field.focus({ preventScroll: true });
+    // An iPhone brings the field above its keyboard by itself, unless it is told not to scroll.
+    field.focus({ preventScroll: !isIos() });
   }, []);
 
   return (

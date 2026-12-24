@@ -1151,9 +1151,9 @@ export const useCard = create<CardState>()(
               // it, the start address of the Home Screen app, and the cookie.
               const tried = new Set<string>(invited && invitation ? [invitation.code] : []);
               const findWayBack = async (): Promise<boolean> => {
-                const known = [savedCode, invitation?.from === 'start' && !left?.includes(invitation.code) ? invitation.code : null];
+                const known = [savedCode, invitation?.from === 'start' ? invitation.code : null];
                 for (const code of known) {
-                  if (!code || tried.has(code)) continue;
+                  if (!code || tried.has(code) || left?.includes(code)) continue;
                   tried.add(code);
                   if (await join(code)) return true;
                 }

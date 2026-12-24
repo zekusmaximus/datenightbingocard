@@ -82,6 +82,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       console.log(`after the takeover: ${page.url()} shows "${text}"`);
       if (!cover) throw new Error('the invitation did not lead to the opening');
       if (page.url().includes('j=')) throw new Error('the code is still in the address bar');
+      if (page.url().includes('updated')) throw new Error('the takeover left its mark in the address bar');
     }
   } catch (error) {
     failed = true;

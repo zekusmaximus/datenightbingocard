@@ -502,14 +502,20 @@ export async function forgetCard(): Promise<boolean> {
   }
 }
 
+function dropSignIn(): void {
+  for (const suffix of ['', '-code-verifier', '-user']) localStorage.removeItem(AUTH_STORAGE_KEY + suffix);
+}
+
 /** Forgets the sign-in on this phone, whether or not the server can be told about it. */
 export async function signOutThisPhone(): Promise<void> {
+  // First, because the rest may wait seconds for an answer and the app may be closed meanwhile.
+  dropSignIn();
   await forgetCard();
   try {
     await supabase.auth.signOut({ scope: 'local' });
   } catch {
     // The part that matters is below.
   }
-  // With no connection the client keeps the sign-in and only reports an error.
-  for (const suffix of ['', '-code-verifier', '-user']) localStorage.removeItem(AUTH_STORAGE_KEY + suffix);
+  // And once more: a renewal that was on its way may have put it back.
+  dropSignIn();
 }

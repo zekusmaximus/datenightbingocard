@@ -1,6 +1,7 @@
 // The ticket on its own, on a white page, at the size it is printed (about 9cm by 14cm).
 // Nothing happens by itself here: "Print" opens the phone's print sheet when it is tapped.
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { ClockStrip } from '@/components/ClockStrip';
 import { Ticket } from '@/components/give/Ticket';
 import { invitationLink } from '@/lib/links';
 import { useActiveBoard } from '@/stores/card';
@@ -18,6 +19,7 @@ export default function TicketScreen() {
 
   return (
     <div className="min-h-dvh bg-white text-ink">
+      <ClockStrip />
       <div className="app-column">
         <header className="no-print safe-top">
           <div className="flex h-14 items-center justify-between gap-3 px-4">

@@ -63,7 +63,7 @@ export interface Square {
   /** Who wrote the idea. */
   author: Persona | null;
   created_by: string | null;
-  /** A day the two of them pencilled in for this date. */
+  /** A day the two of them penciled in for this date. */
   planned_for: string | null;
   /** One line about the date from each of them. */
   line_a: string | null;

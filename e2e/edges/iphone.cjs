@@ -1,6 +1,6 @@
-// An iPhone in the hand: a finger that is never quite still, a clock over the top of the
-// page, squares narrower than a long word, and a cage the eye can follow.
-module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing }) => {
+// An iPhone in the hand: a finger that is never quite still, a first visit, a clock over the
+// top of the page, squares narrower than a long word, and a cage the eye can follow.
+module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing, ORIGIN }) => {
   const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
   /** The height of the clock and the camera in the app from the Home Screen. */
   const CLOCK = 59;
@@ -115,6 +115,24 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing }
     }
   });
 
+  check('a first visit is not loaded a second time', 'given', async (t) => {
+    // The brand-new worker asks the pages it finds whether they keep themselves up to date.
+    // This one never answers, as if it were busy with the opening.
+    const before = (context) =>
+      context.addInitScript(() => {
+        sessionStorage.setItem('loads', String(Number(sessionStorage.getItem('loads')) + 1));
+        const worker = navigator.serviceWorker;
+        const listen = worker.addEventListener.bind(worker);
+        worker.addEventListener = (type, ...rest) => (type === 'message' ? undefined : listen(type, ...rest));
+      });
+    const { page } = await t.stranger(`/#j=${t.sb.code2027}&p=a`, { before });
+    await page.locator('button.op-open').waitFor({ timeout: 20000 });
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 30000 });
+    await sleep(3000);
+    const loads = await page.evaluate(() => sessionStorage.getItem('loads'));
+    expect(loads === '1', `the page was loaded ${loads} times`);
+  });
+
   check('a page scrolls under a strip, not under the clock', 'played', async (t) => {
     const { page } = await t.as('ashley', { at: '/settings' });
     await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 15000 });
@@ -145,6 +163,10 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, holdOn, daubRing }
     await Promise.all(Object.entries(titles).map(([position, title]) => t.change('ashley', position, { title })));
     const { page } = await t.as('ashley');
     await wellSet(page, '[data-position] .tile-title', 9.5);
+    // Last year's card is set in a wider type, so its longest words may go a little smaller.
+    await page.goto(`${ORIGIN}/kept/${t.sb.boardId}`);
+    await page.locator('.kept-tile-title').first().waitFor({ timeout: 15000 });
+    await wellSet(page, '.kept-tile-title', 8.5);
   });
 
   check('the called ball lands where the cage was', 'played', async (t) => {
