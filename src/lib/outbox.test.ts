@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  NOTHING_IN_IT,
   addEdit,
+  comeBack,
+  contentOf,
   dropEntry,
   dropFields,
   forKeptCard,
   hasWords,
   ideaOf,
   isClear,
+  isWiped,
   markArrived,
   markHeld,
   moveEntry,
@@ -14,6 +18,7 @@ import {
   parseOutbox,
   putIdea,
   resolveEdit,
+  sameIdea,
   settleFields,
   standing,
   wordsOf,
@@ -59,6 +64,9 @@ const clear = (before: Square) =>
   addEdit({}, 's1', { title: null, teaser: null, description: null, tags: [], author: null, is_surprise: false, status: 'empty' }, before, {
     title: null,
   });
+/** A date that has been daubed, with a line about it. */
+const done = (extra: Partial<Square> = {}) => square({ status: 'completed', completed_at: '2027-02-14', line_a: 'So cold.', ...extra });
+const DAUB: SquarePatch = { status: 'completed', completed_at: '2027-02-14' };
 
 describe('edits the server has not confirmed', () => {
   it('are sent when nobody has touched the square since', () => {
@@ -77,9 +85,9 @@ describe('edits the server has not confirmed', () => {
 
   it("leave the other phone's newer words alone and say which fields were overtaken", () => {
     const before = square();
-    let outbox = edit({}, { title: 'My older words' }, before);
+    let outbox = edit({}, { title: 'Pho run, my older words' }, before);
     outbox = edit(outbox, { teaser: 'Bring cash' }, before);
-    const { send, overtaken } = resolveEdit(outbox.s1, square({ title: 'Their newer words' }));
+    const { send, overtaken } = resolveEdit(outbox.s1, square({ title: 'Pho run, their newer words' }));
     expect(send).toEqual({ teaser: 'Bring cash' });
     expect(overtaken).toEqual(['title']);
   });
@@ -178,7 +186,13 @@ describe('crossing off', () => {
     outbox = noteSending(outbox, 's1', { title: 'First' });
     outbox = edit(outbox, { title: 'Second' }, square({ title: 'First' }));
     outbox = settleFields(outbox, 's1', { title: 'First' });
-    expect(outbox.s1).toEqual({ patch: { title: 'Second' }, base: { title: 'First' }, tried: {}, statusFollowsTitle: false });
+    expect(outbox.s1).toEqual({
+      patch: { title: 'Second' },
+      base: { title: 'First' },
+      tried: {},
+      statusFollowsTitle: false,
+      about: { ...contentOf(square()), title: 'First' },
+    });
   });
 
   it('lets go of refused or overtaken fields only', () => {
@@ -211,11 +225,29 @@ describe('a new idea', () => {
     expect(ideaOf(outbox.s1, blank())).toEqual({ teaser: 'Bring towels', title: 'Night swim', status: 'filled', author: 'b' });
   });
 
-  it('is not one when an idea was cleared and written anew before the clear arrived', () => {
-    let outbox = clear(square());
-    outbox = firstWords(outbox, 'Museum late', blank());
-    expect(outbox.s1.fresh).toBeUndefined();
-    expect(resolveEdit(outbox.s1, square()).send).toMatchObject({ title: 'Museum late' });
+  it('takes the place of one that was cleared before the server had heard of that', () => {
+    const cafe = square({ teaser: 'Bring cash', planned_for: '2027-03-01', author: 'a', line_a: 'A line from before the daub was lifted' });
+    const outbox = firstWords(clear(cafe), 'Museum late', blank());
+    expect(outbox.s1.fresh).toBe(true);
+    expect(isWiped(outbox.s1.after!)).toBe(true);
+    // As it was: the new idea goes in, and nothing of the old one stays behind.
+    expect(standing(outbox.s1, cafe, 'b')).toBe('old');
+    expect(ideaOf(outbox.s1, cafe)).toEqual({ ...NOTHING_IN_IT, title: 'Museum late', status: 'filled' });
+    // The other phone has cleared it too.
+    expect(standing(outbox.s1, blank(), 'b')).toBe('blank');
+    // More words do not make it a third one.
+    const more = edit(outbox, { teaser: 'Bring towels' }, square({ title: 'Museum late' }));
+    expect(more.s1.after).toEqual(outbox.s1.after);
+    // Once it is on the card the old one is history.
+    expect(settleFields(more, 's1', ideaOf(outbox.s1, cafe)).s1.after).toBeUndefined();
+  });
+
+  it('leaves the old one alone if that has happened or changed since, and goes to another square', () => {
+    const cafe = square({ title: 'Board-game café' });
+    const outbox = firstWords(clear(cafe), 'Ice skating at noon', blank());
+    expect(standing(outbox.s1, done({ title: 'Board-game café', line_a: 'We lost to a ten year old.' }), 'b')).toBe('taken');
+    expect(standing(outbox.s1, square({ title: 'Board-game café on Main' }), 'b')).toBe('taken');
+    expect(moveEntry(outbox, 's1', blank({ id: 's2' })).s2.moved).toBe('stayed');
   });
 
   it('may only go into a square that is still blank', () => {
@@ -238,7 +270,10 @@ describe('a new idea', () => {
     outbox = edit(outbox, { title: 'Night swim at the lake' }, square({ title: 'Night swim', author: 'b' }));
     const arrived = square({ title: 'Night swim', author: 'b' });
     expect(standing(outbox.s1, arrived, 'b')).toBe('mine');
-    expect(resolveEdit(markArrived(outbox, 's1').s1, arrived)).toEqual({ send: { title: 'Night swim at the lake' }, overtaken: [] });
+    expect(resolveEdit(markArrived(outbox, 's1', contentOf(arrived)).s1, arrived)).toEqual({
+      send: { title: 'Night swim at the lake' },
+      overtaken: [],
+    });
     // The same words from the other person are their idea.
     expect(standing(outbox.s1, square({ title: 'Night swim', author: 'a' }), 'b')).toBe('taken');
   });
@@ -276,7 +311,7 @@ describe('a new idea', () => {
   it('moves whole to another blank square, and remembers that it did', () => {
     let outbox = ideaByB('Night swim');
     outbox = noteSending(outbox, 's1', { title: 'Night swim' });
-    outbox = moveEntry(outbox, 's1', blank({ id: 's2', author: 'a' }), 'shared');
+    outbox = moveEntry(outbox, 's1', blank({ id: 's2', author: 'a' }));
     expect(Object.keys(outbox)).toEqual(['s2']);
     expect(outbox.s2).toEqual({
       patch: { title: 'Night swim', status: 'filled', author: 'b' },
@@ -287,8 +322,9 @@ describe('a new idea', () => {
       moved: 'shared',
     });
     // On from there, if that one is taken too; the reason stays the first one.
-    expect(moveEntry(outbox, 's2', blank({ id: 's3' }), 'waited').s3.moved).toBe('shared');
-    expect(moveEntry(outbox, 'other', blank(), 'shared')).toBe(outbox);
+    const onward = { ...outbox, s2: { ...outbox.s2, moved: 'waited' as const } };
+    expect(moveEntry(onward, 's2', blank({ id: 's3' })).s3.moved).toBe('waited');
+    expect(moveEntry(outbox, 'other', blank())).toBe(outbox);
     const waited = putIdea({}, blank({ id: 's4' }), { title: 'Late dumplings', status: 'completed' }, false, 'waited');
     expect(waited.s4).toMatchObject({ fresh: true, moved: 'waited', base: { title: null, status: 'empty' } });
   });
@@ -323,10 +359,86 @@ describe('clearing a square', () => {
     });
   });
 
-  it("can still take the title off last year's date", () => {
-    const done = square({ status: 'completed', completed_at: '2026-05-01' });
-    const outbox = edit({}, { title: null }, done);
-    expect(resolveEdit(outbox.s1, done)).toEqual({ send: { title: null }, overtaken: [] });
+  it('is not the same as a title that is only being typed anew', () => {
+    const outbox = addEdit({}, 's1', { title: '', status: 'empty' }, square(), { title: '' });
+    expect(isClear(outbox.s1)).toBe(true);
+    expect(isWiped(outbox.s1)).toBe(false);
+    expect(firstWords(outbox, 'Pho again', square({ title: '', status: 'empty' })).s1.after).toBeUndefined();
+  });
+
+  it('is done when the other phone has cleared it already', () => {
+    expect(resolveEdit(clear(square()).s1, blank())).toEqual({ send: {}, overtaken: [] });
+  });
+});
+
+describe('an edit to an idea that is not in its square anymore', () => {
+  it('is recognized by the idea, however it reads by now', () => {
+    const was = contentOf(square({ title: 'Sushi', author: 'a', teaser: 'Eleven seats' }));
+    const now = (extra: Partial<Square>) => square({ title: 'Something', author: 'a', ...extra });
+    expect(sameIdea(was, now({ title: 'Sushi at the harbor' }), 'b')).toBe(true);
+    expect(sameIdea(was, now({ title: 'Raw fish', teaser: 'Eleven seats' }), 'b')).toBe(true);
+    expect(sameIdea(was, now({ title: 'Tango lesson' }), 'b')).toBe(false);
+    // Reworded beyond recognition by its own writer, on this phone or their laptop.
+    expect(sameIdea(was, now({ title: 'Tango lesson' }), 'a')).toBe(true);
+    // The same word in somebody else's new idea.
+    expect(sameIdea(was, now({ title: 'Sushi at home', author: 'b' }), 'a')).toBe(false);
+    // Another title it went by here.
+    expect(sameIdea(was, now({ title: 'Omakase', author: null }), 'b', ['Omakase'])).toBe(true);
+    // Nothing is found out about what is under foil.
+    expect(sameIdea(was, now({ title: 'Sushi in Tokyo', is_surprise: true }), 'b')).toBe(false);
+    expect(sameIdea(was, blank(), 'b')).toBe(false);
+    // Small words are in every other title.
+    expect(sameIdea(contentOf(square({ title: 'A night at the museum' })), square({ title: 'The night train' }), 'b')).toBe(false);
+  });
+
+  it('is not sent to whatever is there now', () => {
+    const outbox = edit({}, DAUB, square());
+    expect(resolveEdit(outbox.s1, square({ title: 'Tango lesson', author: 'a' }), 'b')).toEqual({ send: {}, overtaken: [], gone: true });
+    expect(resolveEdit(outbox.s1, blank(), 'b')).toEqual({ send: {}, overtaken: [], gone: true });
+    expect(resolveEdit(outbox.s1, square({ teaser: 'Bring cash' }), 'b').send).toEqual(DAUB);
+    // A line about a date: the same.
+    const line = edit({}, { line_b: 'Again soon.' }, done());
+    expect(resolveEdit(line.s1, square({ title: 'Tango lesson' }), 'b').gone).toBe(true);
+  });
+
+  it('brings the whole idea back with it when it holds something that would be missed', () => {
+    const was = square({ teaser: 'Bring cash', author: 'a' });
+    let outbox = comeBack(edit({}, DAUB, was), 's1', blank());
+    expect(outbox.s1).toMatchObject({ fresh: true, about: { title: 'Pho run' }, statusFollowsTitle: false });
+    expect(ideaOf(outbox.s1, blank())).toMatchObject({ title: 'Pho run', teaser: 'Bring cash', author: 'a', ...DAUB });
+    // Something else is in the square by now.
+    expect(standing(outbox.s1, square({ title: 'Tango lesson', author: 'a' }), 'b')).toBe('taken');
+    expect(moveEntry(outbox, 's1', blank({ id: 's2' })).s2.moved).toBe('replaced');
+
+    outbox = comeBack(edit({}, { description: 'Meet at six' }, was), 's1', blank());
+    expect(ideaOf(outbox.s1, blank())).toMatchObject({ title: 'Pho run', description: 'Meet at six', status: 'filled' });
+  });
+
+  it('lets go of a seal, or of a daub that was only taken off', () => {
+    expect(comeBack(edit({}, { is_surprise: true }, square({ author: 'a' })), 's1', blank())).toEqual({});
+    expect(comeBack(edit({}, { status: 'filled', completed_at: null }, done()), 's1', blank())).toEqual({});
+    // The free space cannot go away, and nothing is ever about it.
+    const free = blank({ is_free: true });
+    const outbox = edit({}, DAUB, free);
+    expect(outbox.s1.about).toBeUndefined();
+    expect(comeBack(outbox, 's1', free)).toBe(outbox);
+  });
+
+  it('is about the idea the person had in front of them, not the one that has come since', () => {
+    const was = contentOf(square({ title: 'Sushi' }));
+    const outbox = addEdit({}, 's1', { teaser: 'Eleven seats' }, square({ title: 'Tango lesson' }), { teaser: 'Eleven seats' }, was);
+    expect(resolveEdit(outbox.s1, square({ title: 'Tango lesson' }), 'b').gone).toBe(true);
+  });
+});
+
+describe('foil', () => {
+  it('does not go over a date that has happened since', () => {
+    const outbox = edit({}, { is_surprise: true, revealed_at: null, teaser: 'Pack light' }, square());
+    expect(resolveEdit(outbox.s1, done()).send).toEqual({ teaser: 'Pack light' });
+    expect(resolveEdit(outbox.s1, square()).send).toMatchObject({ is_surprise: true, teaser: 'Pack light' });
+    // Lifted on this phone, then sealed: that is what its writer wants.
+    const lifted = edit(edit({}, { status: 'filled', completed_at: null }, done()), { is_surprise: true }, square());
+    expect(resolveEdit(lifted.s1, done()).send).toMatchObject({ is_surprise: true, status: 'filled' });
   });
 });
 
@@ -375,8 +487,13 @@ describe('storage', () => {
   it('reads back what it stored and ignores anything else', () => {
     const outbox = noteSending(edit({}, { teaser: 'x' }, square()), 's1', { teaser: 'x' });
     expect(parseOutbox(JSON.stringify(outbox))).toEqual(outbox);
-    const writing = markHeld(moveEntry(ideaByB('Night swim'), 's1', blank(), 'shared'), 's1', true);
+    const writing = markHeld(moveEntry(ideaByB('Night swim'), 's1', blank()), 's1', true);
     expect(parseOutbox(JSON.stringify(writing))).toEqual(writing);
+    const anew = firstWords(clear(square()), 'Museum late', blank());
+    expect(parseOutbox(JSON.stringify(anew))).toEqual(anew);
+    // What an older build wrote down knows neither what it is about nor what it replaces.
+    const older = parseOutbox(JSON.stringify({ s1: { patch: { teaser: 'x' }, base: { teaser: null }, tried: {}, statusFollowsTitle: false } }));
+    expect(resolveEdit(older.s1, square({ title: 'Tango lesson' })).send).toEqual({ teaser: 'x' });
     expect(parseOutbox(null)).toEqual({});
     expect(parseOutbox('{')).toEqual({});
     expect(parseOutbox('[1,2]')).toEqual({});

@@ -18,6 +18,11 @@
 //                that is still blank when it gets there (standing, ideaOf, moveEntry).
 //   a clear      the whole idea taken off a square. If the other phone has changed or
 //                daubed that idea since, nothing of the clear is sent.
+//
+// And every other edit is about an idea, or a date, not about the square it stands in. If
+// the other phone has cleared the square meanwhile, or something else is in it by now, a
+// daub or a line must not end up on whatever is there: what the edit was about goes back
+// on the card, whole, with the edit in it (sameIdea, comeBack).
 import { isSealedFor } from './cards';
 import type { Persona, Square, SquarePatch } from '@/types';
 
@@ -36,17 +41,39 @@ export interface OutboxEntry {
    * words is "filled"), not because the date was daubed or lifted on purpose.
    */
   statusFollowsTitle: boolean;
+  /**
+   * The idea or the date this edit is about, whole, as it stood on this phone when the
+   * edit was begun. Missing for a new idea, and for the free space, which cannot go away.
+   */
+  about?: SquarePatch;
+  /**
+   * For a new idea: the clear of the one before it, when that was made on this phone too and
+   * the server has not heard of it yet. The new one takes the old one's place only if the
+   * clear would still go through.
+   */
+  after?: OutboxEntry;
   /** Still being written, in an open form: kept on this phone until its writer is done. */
   held?: true;
-  /** A new idea: it was begun in a square that was blank, and is not on the card yet. */
-  fresh?: true;
   /**
-   * Set when a new idea had to go to another square than the one it was written in, until
-   * its writer has been told. "shared": somebody else wrote there too. "waited": the card
-   * was full, and a square has come free since.
+   * A new idea: it was begun in a square that was blank, and is not on the card yet. With
+   * `about` it is one that was on the card before, and has to go back on it.
    */
-  moved?: 'shared' | 'waited';
+  fresh?: true;
+  /** Set when an idea had to go to another square, until its writer has been told: why. */
+  moved?: Move;
 }
+
+export type Move =
+  /** Somebody else wrote in the same square too. */
+  | 'shared'
+  /** It had been taken off the card, and something else was in its square. */
+  | 'replaced'
+  /** The one it was to take the place of has been changed or daubed since, and stays. */
+  | 'stayed'
+  /** The card was full, and a square has come free since. */
+  | 'waited';
+
+const MOVES: readonly Move[] = ['shared', 'replaced', 'stayed', 'waited'];
 
 export type Outbox = Record<string, OutboxEntry>;
 
@@ -56,8 +83,44 @@ const MAX_TRIED = 8;
 /** The words that make an idea. A kept card takes no changes to these. */
 const IDEA_WORDS = ['title', 'teaser', 'description', 'tags'] as const satisfies readonly Field[];
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** Fields that are typed into. What they held when somebody began may not be what they hold when it is saved. */
+export const TYPED: readonly Field[] = ['title', 'teaser', 'description', 'date_notes', 'line_a', 'line_b'];
+
+/** Fields that hold somebody's words: losing one of these to the other phone is worth saying. */
+export const WORDS: readonly Field[] = ['title', 'teaser', 'description', 'tags', 'date_notes', 'line_a', 'line_b'];
+
+/** A square with nothing in it: no idea, and nothing left of a date that was on it. */
+export const NOTHING_IN_IT: Readonly<Required<SquarePatch>> = {
+  title: null,
+  teaser: null,
+  description: null,
+  tags: [],
+  status: 'empty',
+  completed_at: null,
+  date_notes: null,
+  vibe_rating: null,
+  is_surprise: false,
+  revealed_at: null,
+  author: null,
+  planned_for: null,
+  line_a: null,
+  line_b: null,
+  carried_from: null,
+};
+
+export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const fieldsOf = (patch: SquarePatch): Field[] => Object.keys(patch) as Field[];
+
+/** What each of these fields holds in a square. */
+function valuesIn(square: Square, fields: readonly Field[]): Values {
+  const row = square as unknown as Values;
+  return Object.fromEntries(fields.map((key) => [key, row[key] ?? null]));
+}
+
+/** Everything in a square that belongs to its idea, or to the date it became. */
+export function contentOf(square: Square): SquarePatch {
+  return valuesIn(square, fieldsOf(NOTHING_IN_IT)) as SquarePatch;
+}
 
 /** Nothing written: no value, only spaces, or no labels. */
 export function isBlank(value: unknown): boolean {
@@ -71,6 +134,23 @@ function isEntry(value: unknown): value is OutboxEntry {
   return Boolean(entry.patch && typeof entry.patch === 'object' && entry.base && typeof entry.base === 'object');
 }
 
+/** One stored entry, or null when it is not in the current shape. */
+function readEntry(value: unknown): OutboxEntry | null {
+  if (!isEntry(value) || fieldsOf(value.patch).length === 0) return null;
+  const after = value.after ? readEntry(value.after) : null;
+  return {
+    patch: value.patch,
+    base: value.base,
+    tried: value.tried && typeof value.tried === 'object' ? value.tried : {},
+    statusFollowsTitle: value.statusFollowsTitle === true,
+    ...(value.about && typeof value.about === 'object' ? { about: value.about } : {}),
+    ...(after ? { after } : {}),
+    ...(value.held === true ? { held: true } : {}),
+    ...(value.fresh === true ? { fresh: true } : {}),
+    ...(value.moved && MOVES.includes(value.moved) ? { moved: value.moved } : {}),
+  };
+}
+
 /** Reads a stored outbox, dropping anything that is not in the current shape. */
 export function parseOutbox(raw: string | null): Outbox {
   if (!raw) return {};
@@ -79,16 +159,8 @@ export function parseOutbox(raw: string | null): Outbox {
     if (!parsed || typeof parsed !== 'object') return {};
     const outbox: Outbox = {};
     for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!isEntry(value) || fieldsOf(value.patch).length === 0) continue;
-      outbox[id] = {
-        patch: value.patch,
-        base: value.base,
-        tried: value.tried && typeof value.tried === 'object' ? value.tried : {},
-        statusFollowsTitle: value.statusFollowsTitle === true,
-        ...(value.held === true ? { held: true } : {}),
-        ...(value.fresh === true ? { fresh: true } : {}),
-        ...(value.moved === 'shared' || value.moved === 'waited' ? { moved: value.moved } : {}),
-      };
+      const entry = readEntry(value);
+      if (entry) outbox[id] = entry;
     }
     return outbox;
   } catch {
@@ -105,11 +177,23 @@ function withEntry(outbox: Outbox, squareId: string, entry: OutboxEntry): Outbox
 }
 
 /**
- * Writes an edit down. `before` is the square as this phone knew it just before the
- * edit; `explicit` is what the person changed (before the store added anything of its own).
+ * Writes an edit down. `before` is the square as the person had it in front of them when
+ * they began; `explicit` is what they changed (before the store added anything of its own);
+ * `aboutThis` is the idea it is about, when that is known better than from the square.
  */
-export function addEdit(outbox: Outbox, squareId: string, patch: SquarePatch, before: Square, explicit: SquarePatch): Outbox {
-  const existing = outbox[squareId];
+export function addEdit(
+  outbox: Outbox,
+  squareId: string,
+  patch: SquarePatch,
+  before: Square,
+  explicit: SquarePatch,
+  aboutThis?: SquarePatch,
+): Outbox {
+  const earlier = outbox[squareId];
+  // Cleared on this phone, and written in again before the server has heard of that: this is
+  // not the old idea reworded but another one, and what is known of the old one is not its.
+  const after = earlier && isWiped(earlier) && (patch.is_surprise === true || hasWords(patch)) ? earlier : undefined;
+  const existing = after ? undefined : earlier;
   const base: Values = { ...(existing?.base ?? {}) };
   for (const key of fieldsOf(patch)) {
     // The first unconfirmed change to a field is the one whose starting point matters.
@@ -128,6 +212,8 @@ export function addEdit(outbox: Outbox, squareId: string, patch: SquarePatch, be
       isBlank(titleAtFirst) &&
       (patch.is_surprise === true || IDEA_WORDS.some((key) => key in patch)));
 
+  const about = existing ? existing.about : fresh || before.is_free || isBlank(before.title) ? undefined : (aboutThis ?? contentOf(before));
+
   let statusFollowsTitle = existing?.statusFollowsTitle ?? false;
   if ('status' in explicit) {
     statusFollowsTitle = false;
@@ -144,6 +230,8 @@ export function addEdit(outbox: Outbox, squareId: string, patch: SquarePatch, be
       base,
       tried: existing?.tried ?? {},
       statusFollowsTitle,
+      ...(about ? { about } : {}),
+      ...(after ? { after } : {}),
       ...(fresh ? { fresh: true } : {}),
     },
   };
@@ -157,12 +245,12 @@ export function markHeld(outbox: Outbox, squareId: string, on: boolean): Outbox 
   return { ...outbox, [squareId]: on ? { ...rest, held: true } : rest };
 }
 
-/** The new idea is on the card: from here on its fields are edits like any other. */
-export function markArrived(outbox: Outbox, squareId: string): Outbox {
+/** The new idea is on the card, as `about` has it: from here on its fields are edits like any other. */
+export function markArrived(outbox: Outbox, squareId: string, about: SquarePatch): Outbox {
   const entry = outbox[squareId];
   if (!entry?.fresh) return outbox;
-  const { fresh: _fresh, moved: _moved, ...rest } = entry;
-  return { ...outbox, [squareId]: rest };
+  const { fresh: _fresh, moved: _moved, after: _after, ...rest } = entry;
+  return { ...outbox, [squareId]: { ...rest, about } };
 }
 
 /** Lets go of everything that is waiting on a square. */
@@ -204,8 +292,19 @@ export function settleFields(outbox: Outbox, squareId: string, sent: SquarePatch
     const values = key in sent ? undefined : entry.tried[key];
     if (values) tried[key] = values;
   }
-  const next = withEntry(outbox, squareId, { ...entry, patch, base, tried });
-  return isBlank(sent.title) ? next : markArrived(next, squareId);
+  // What the rest of the edit is about reads like this now.
+  const about = entry.about ? { ...entry.about, ...sent } : undefined;
+  // Whatever was in the square before is off it, by a clear or by the new idea itself.
+  const { after, ...kept } = entry;
+  const next = withEntry(outbox, squareId, {
+    ...kept,
+    patch,
+    base,
+    tried,
+    ...(about ? { about } : {}),
+    ...(after && !('title' in sent) ? { after } : {}),
+  });
+  return isBlank(sent.title) ? next : markArrived(next, squareId, about ?? { ...NOTHING_IN_IT, ...sent });
 }
 
 /** Lets go of some fields of a waiting edit (the server refused them, or the other phone's words stay). */
@@ -231,6 +330,8 @@ export interface Resolution {
   overtaken: Field[];
   /** The edit was to clear the square, and the idea has been changed or daubed since: it stays. */
   stays?: true;
+  /** What the edit is about is not in the square anymore. Nothing of it may be sent there as it is. */
+  gone?: true;
 }
 
 /** True when the edit takes the idea off the square ("Clear this square"). */
@@ -238,14 +339,61 @@ export function isClear(entry: OutboxEntry): boolean {
   return !entry.fresh && 'title' in entry.patch && isBlank(entry.patch.title) && !isBlank(entry.base.title);
 }
 
+/** True for "Clear this square" itself, and not for a title that is only being typed anew. */
+export function isWiped(entry: OutboxEntry): boolean {
+  return isClear(entry) && IDEA_WORDS.every((key) => key in entry.patch && isBlank(entry.patch[key]));
+}
+
+/** True when the ink was taken off on this phone, on purpose. */
+function liftsDaub(entry: OutboxEntry): boolean {
+  return 'status' in entry.patch && !entry.statusFollowsTitle && entry.patch.status !== 'completed';
+}
+
+/** Words that are in every other title and say nothing about which idea it is. */
+const SMALL_WORDS = new Set(['the', 'and', 'for', 'with', 'our', 'your', 'out', 'new', 'one', 'two', 'all', 'day', 'night', 'date', 'from', 'into']);
+const tellingWords = (title: unknown): string[] =>
+  (typeof title === 'string' ? (title.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []) : []).filter((word) => !SMALL_WORDS.has(word));
+
+/**
+ * Whether a square still holds the idea it held before (`was`), or still nothing. An idea
+ * can have been reworded since, "Sushi" to "Sushi at the harbor". One that was cleared and
+ * replaced by another is gone, and a daub or a line from before does not belong to the new
+ * one. `me` is whose phone this is; `alsoCalled` are other titles it went by here.
+ */
+export function sameIdea(was: SquarePatch, square: Square, me: Persona | null, alsoCalled: readonly unknown[] = []): boolean {
+  if (isBlank(was.title) || isBlank(square.title)) return isBlank(was.title) && isBlank(square.title);
+  if ([was.title, ...alsoCalled].some((title) => same(title, square.title))) return true;
+  // What is under foil is not to be found out by guessing.
+  if (isSealedFor(square, me)) return false;
+  if (was.author && square.author) {
+    if (was.author !== square.author) return false;
+    // Nobody but this person puts new ideas on the card in their name.
+    if (was.author === me) return true;
+  }
+  const words = tellingWords(was.title);
+  return (
+    (['teaser', 'description', 'carried_from'] as const).some((key) => !isBlank(was[key]) && same(was[key], square[key])) ||
+    tellingWords(square.title).some((word) => words.includes(word))
+  );
+}
+
 /**
  * Decides what a waiting edit may still change, given the square as the server has it
  * now. A field is sent only if nobody else has touched it since this phone edited it.
+ * `me` is whose phone this is.
  */
-export function resolveEdit(entry: OutboxEntry, server: Square): Resolution {
+export function resolveEdit(entry: OutboxEntry, server: Square, me: Persona | null = null): Resolution {
   const send: SquarePatch = {};
   const overtaken: Field[] = [];
   const now = server as unknown as Record<string, unknown>;
+
+  const clearing = isClear(entry);
+  if (clearing) {
+    // The other person has cleared it already.
+    if (server.status === 'empty' && isBlank(server.title)) return { send, overtaken };
+  } else if (entry.about && !sameIdea(entry.about, server, me, [entry.patch.title, ...(entry.tried.title ?? [])])) {
+    return { send, overtaken, gone: true };
+  }
 
   for (const key of fieldsOf(entry.patch)) {
     if (key === 'status' && entry.statusFollowsTitle) continue;
@@ -256,10 +404,16 @@ export function resolveEdit(entry: OutboxEntry, server: Square): Resolution {
     else overtaken.push(key);
   }
 
-  // A clear was meant for the idea as it was. One that has other words by now, or has
-  // happened, is not what the person wanted gone.
-  if (isClear(entry) && (overtaken.includes('title') || (entry.statusFollowsTitle && server.status === 'completed'))) {
+  // A clear was meant for the idea as it was. One that anything has been changed about, or
+  // that has happened, is not what the person wanted gone.
+  if (clearing && (overtaken.length > 0 || (server.status === 'completed' && !liftsDaub(entry)))) {
     return { send: {}, overtaken: [], stays: true };
+  }
+
+  // Foil over a date that has happened since would cover nothing anymore.
+  if (send.is_surprise && server.status === 'completed' && !liftsDaub(entry)) {
+    delete send.is_surprise;
+    delete send.revealed_at;
   }
 
   // A status that only follows the title is worked out afresh, and never takes a daub away.
@@ -273,19 +427,16 @@ export function resolveEdit(entry: OutboxEntry, server: Square): Resolution {
 
 /** Puts another edit in the place of one the server will not take as it is. */
 export function replaceEdit(outbox: Outbox, squareId: string, patch: SquarePatch, server: Square): Outbox {
-  const base: Values = {};
-  for (const key of fieldsOf(patch)) base[key] = (server as unknown as Record<string, unknown>)[key] ?? null;
-  return withEntry(outbox, squareId, { patch, base, tried: {}, statusFollowsTitle: false });
+  return withEntry(outbox, squareId, { patch, base: valuesIn(server, fieldsOf(patch)), tried: {}, statusFollowsTitle: false });
 }
-
-/** Fields that hold somebody's words: losing one of these to the other phone is worth saying. */
-export const WORDS: readonly Field[] = ['title', 'teaser', 'description', 'tags', 'date_notes', 'line_a', 'line_b'];
 
 // ---------------------------------------------------------------- new ideas
 
 export type Standing =
   /** Still blank: the idea can go in. */
   | 'blank'
+  /** The one it was written in place of is still in it, as it was: the idea can go in. */
+  | 'old'
   /** The idea is in it already: an earlier try arrived, and only the answer was lost. */
   | 'mine'
   /** Somebody else's idea, date or surprise is in it now. */
@@ -294,6 +445,7 @@ export type Standing =
 /** How the square a new idea was written in stands now, on the server. `me` is whose phone this is. */
 export function standing(entry: OutboxEntry, server: Square, me: Persona | null): Standing {
   if (server.status === 'empty' && !server.is_free) return isSealedFor(server, me) ? 'taken' : 'blank';
+  if (entry.after && !resolveEdit(entry.after, server, me).stays) return 'old';
   const titles = [entry.patch.title, ...(entry.tried.title ?? [])];
   const known = titles.some((title) => !isBlank(title) && same(title, server.title));
   return known && same(server.author, entry.patch.author) ? 'mine' : 'taken';
@@ -307,25 +459,43 @@ export function hasWords(patch: SquarePatch): boolean {
 /**
  * A new idea as it goes out. With a title everything goes in one piece. Without one the
  * square stays blank and only keeps what was left in it: a hint, or the start of a plan.
- * Empty when there is nothing to send.
+ * Of an idea that it takes the place of nothing stays. Empty when there is nothing to send.
  */
 export function ideaOf(entry: OutboxEntry, server: Square): SquarePatch {
-  if (isBlank(entry.patch.title)) return resolveEdit(entry, server).send;
-  return { ...entry.patch, status: entry.patch.status === 'completed' ? 'completed' : 'filled' };
+  const untitled = isBlank(entry.patch.title);
+  const status = untitled ? 'empty' : entry.patch.status === 'completed' ? 'completed' : 'filled';
+  if (server.status !== 'empty') return { ...NOTHING_IN_IT, ...entry.patch, status };
+  return untitled ? resolveEdit(entry, server).send : { ...entry.patch, status };
 }
 
-/** A new idea goes to another blank square, whole, because the one it was written in is taken. */
-export function moveEntry(outbox: Outbox, fromId: string, to: Square, why: 'shared' | 'waited'): Outbox {
+/** An idea goes to another blank square, whole, because the one it belongs in is taken. */
+export function moveEntry(outbox: Outbox, fromId: string, to: Square): Outbox {
   const entry = outbox[fromId];
   if (!entry) return outbox;
-  return putIdea(dropEntry(outbox, fromId), to, entry.patch, entry.statusFollowsTitle, entry.moved ?? why);
+  const why = entry.moved ?? (entry.about ? 'replaced' : entry.after ? 'stayed' : 'shared');
+  return putIdea(dropEntry(outbox, fromId), to, entry.patch, entry.statusFollowsTitle, why);
 }
 
 /** Writes a whole new idea down for a blank square. */
-export function putIdea(outbox: Outbox, to: Square, idea: SquarePatch, statusFollowsTitle: boolean, moved: 'shared' | 'waited'): Outbox {
-  const base: Values = {};
-  for (const key of fieldsOf(idea)) base[key] = (to as unknown as Record<string, unknown>)[key] ?? null;
-  return { ...outbox, [to.id]: { patch: idea, base, tried: {}, statusFollowsTitle, fresh: true, moved } };
+export function putIdea(outbox: Outbox, to: Square, idea: SquarePatch, statusFollowsTitle: boolean, moved: Move): Outbox {
+  return { ...outbox, [to.id]: { patch: idea, base: valuesIn(to, fieldsOf(idea)), tried: {}, statusFollowsTitle, fresh: true, moved } };
+}
+
+/**
+ * What an edit is about was taken off its square while somebody was still working on it, or
+ * after it had happened. It goes back on the card like a new idea: whole, with the edit in
+ * it, and only where there is room. When the edit holds nothing that would be missed (a
+ * seal, a lifted daub), it is let go with the idea.
+ */
+export function comeBack(outbox: Outbox, squareId: string, server: Square): Outbox {
+  const entry = outbox[squareId];
+  if (!entry?.about) return outbox;
+  const whole: SquarePatch = { ...entry.about, ...entry.patch };
+  const happened = whole.status === 'completed';
+  if (!happened && WORDS.every((key) => isBlank(entry.patch[key]))) return dropEntry(outbox, squareId);
+  const patch: SquarePatch = { ...whole, status: happened ? 'completed' : 'filled' };
+  const base = valuesIn(server, fieldsOf(patch));
+  return { ...outbox, [squareId]: { patch, base, tried: {}, statusFollowsTitle: !happened, about: entry.about, fresh: true } };
 }
 
 // ---------------------------------------------------------------- a card that has been kept

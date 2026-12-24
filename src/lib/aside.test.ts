@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { asideNotice, parseAsides, putAside, quoteOf, takeAside, type Aside } from './aside';
 
-const facts = { otherName: 'Ashley', label: 'B 7', year: 2027, sealed: false };
+const facts = { otherName: 'Ashley', year: 2027, sealed: false };
 const aside = (extra: Partial<Aside> = {}): Aside => ({
   id: 'x',
   kind: 'gave-way',
@@ -48,21 +48,26 @@ describe('quoteOf', () => {
 });
 
 describe('asideNotice', () => {
+  const about = { title: 'Cook something new' };
+
   it('offers the person their own words back', () => {
-    expect(asideNotice(aside(), facts)).toEqual({
-      message: "You both changed B 7. Ashley's words are on the card.",
+    expect(asideNotice(aside({ about }), facts)).toEqual({
+      message: "You both changed “Cook something new”. Ashley's words are on the card.",
       description: 'Yours: “Pho run”',
       act: 'Use mine',
       end: 'Keep theirs',
     });
-    expect(asideNotice(aside(), { ...facts, otherName: '' }).message).toBe("You both changed B 7. The other phone's words are on the card.");
+    expect(asideNotice(aside({ about }), { ...facts, otherName: '' }).message).toBe(
+      "You both changed “Cook something new”. The other phone's words are on the card.",
+    );
+    expect(asideNotice(aside(), facts).message).toBe("You both changed the same square. Ashley's words are on the card.");
   });
 
   it('never offers to write over a surprise, or to put nothing back', () => {
-    const sealed = asideNotice(aside(), { ...facts, sealed: true });
+    const sealed = asideNotice(aside({ about }), { ...facts, sealed: true });
     expect(sealed.act).toBeUndefined();
-    expect(sealed.message).toBe('Ashley has sealed something in B 7 since.');
-    expect(asideNotice(aside({ patch: { teaser: null } }), facts).act).toBeUndefined();
+    expect(sealed.message).toBe('Ashley has since sealed that square.');
+    expect(asideNotice(aside({ about, patch: { teaser: null } }), facts).act).toBeUndefined();
   });
 
   it('says where an idea without a square will go', () => {

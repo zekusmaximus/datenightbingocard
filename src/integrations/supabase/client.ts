@@ -16,10 +16,12 @@ export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE
 const REQUEST_LIMIT_MS = 15_000;
 const UPLOAD_LIMIT_MS = 120_000;
 
-function fetchWithLimit(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+async function fetchWithLimit(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const method = (init.method ?? 'GET').toUpperCase();
-  const upload = url.includes('/storage/v1/object') && method !== 'GET' && method !== 'HEAD' && method !== 'DELETE';
+  // Asking for the links to the photos is a POST to the same place, and the card waits for it.
+  const upload =
+    url.includes('/storage/v1/object') && !url.includes('/storage/v1/object/sign') && method !== 'GET' && method !== 'HEAD' && method !== 'DELETE';
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(new DOMException('The server took too long to answer.', 'TimeoutError')),
@@ -30,7 +32,18 @@ function fetchWithLimit(input: RequestInfo | URL, init: RequestInit = {}): Promi
     if (outer.aborted) controller.abort(outer.reason);
     else outer.addEventListener('abort', () => controller.abort(outer.reason), { once: true });
   }
-  return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+  const answer = await fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+  return isRenewal(url) && (answer.status === 429 || answer.status >= 500) ? new Response(null, { status: 503 }) : answer;
+}
+
+/**
+ * The sign-in is renewed every hour. supabase-js tries again later when the server cannot
+ * be reached, which to it means an answer of 502, 503 or 504. Any other error it takes for a
+ * no and throws the sign-in away, and with it the phone's place on the card. A server that
+ * is busy or having a bad minute has not said no.
+ */
+function isRenewal(url: string): boolean {
+  return url.includes('/auth/v1/token') && url.includes('grant_type=refresh_token');
 }
 
 /**

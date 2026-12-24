@@ -1,12 +1,12 @@
 // Says what became of words that could not go where they were written (src/lib/aside.ts),
 // and asks what to do with them. A question stays until it is answered. One that is pushed
 // off the screen, or a notice that leaves by itself, decides nothing: the words are still
-// on this phone, and it comes back when the app is next opened.
+// on this phone, and it comes back when the app is next opened. What there is only to tell,
+// like the square an idea had to move to, is said here once.
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { copyText } from '@/components/give/share';
 import { asideNotice, type Aside } from '@/lib/aside';
-import { callNumber } from '@/lib/callNumbers';
 import { isSealedFor } from '@/lib/cards';
 import { notify } from '@/lib/notify';
 import { wordsOf } from '@/lib/outbox';
@@ -28,6 +28,7 @@ async function copyAndLetGo(aside: Aside): Promise<void> {
 
 export function AsideNotices() {
   const asides = useCard((s) => s.asides);
+  const news = useCard((s) => s.news);
   const boards = useCard((s) => s.boards);
   const squares = useCard((s) => s.squares);
   const members = useCard((s) => s.members);
@@ -42,6 +43,14 @@ export function AsideNotices() {
   const quiet = pathname === '/opening' || guest !== null;
 
   useEffect(() => {
+    if (quiet || news.length === 0) return;
+    for (const { text, bad } of useCard.getState().takeNews()) {
+      if (bad) notify.error(text);
+      else notify.info(text);
+    }
+  }, [news, quiet]);
+
+  useEffect(() => {
     const standing = new Set<string>();
     for (const aside of quiet ? [] : asides) {
       const board = boards.find((b) => b.id === aside.boardId);
@@ -50,7 +59,6 @@ export function AsideNotices() {
       const me = personaNow({ members, userId, guest: null }, board.id);
       const { message, description, act, end, passing } = asideNotice(aside, {
         otherName: me ? personaName(board, otherPersona(me)) : '',
-        label: callNumber(board.id, square.position).label,
         year: board.year,
         sealed: isSealedFor(square, me),
       });

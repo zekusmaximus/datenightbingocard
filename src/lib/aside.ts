@@ -16,6 +16,8 @@ export interface Aside {
   /** The square the words were written in. */
   squareId: string;
   patch: SquarePatch;
+  /** For an edit: the idea it was about. By the time of the answer another may be in the square. */
+  about?: SquarePatch;
 }
 
 function isAside(value: unknown): value is Aside {
@@ -41,12 +43,15 @@ export function parseAsides(raw: string | null): Aside[] {
   }
 }
 
-/** Adds to the list. Words about the same square and for the same reason are kept together. */
+/** Adds to the list. Words about the same idea and for the same reason are kept together. */
 export function putAside(list: readonly Aside[], aside: Omit<Aside, 'id'>, id: string): Aside[] {
-  // A new idea is a thing of its own; the rest are fields of one square.
-  const same = aside.kind === 'homeless' ? undefined : list.find((a) => a.kind === aside.kind && a.squareId === aside.squareId);
-  if (!same) return [...list, { ...aside, id }];
-  return list.map((a) => (a === same ? { ...a, patch: { ...a.patch, ...aside.patch } } : a));
+  // A new idea is a thing of its own; the rest are fields of one that was on the card.
+  const earlier =
+    aside.kind === 'homeless'
+      ? undefined
+      : list.find((a) => a.kind === aside.kind && a.squareId === aside.squareId && (a.about?.title ?? null) === (aside.about?.title ?? null));
+  if (!earlier) return [...list, { ...aside, id }];
+  return list.map((a) => (a === earlier ? { ...a, ...aside, id: a.id, patch: { ...a.patch, ...aside.patch } } : a));
 }
 
 export function takeAside(list: readonly Aside[], id: string): Aside[] {
@@ -76,8 +81,6 @@ export interface AsideNotice {
 export interface AsideFacts {
   /** The other person, when this phone has said whose it is. */
   otherName: string;
-  /** "B 7": the square the words were written in. */
-  label: string;
   /** The card's year. */
   year: number;
   /** The other person's words are under foil for this phone. */
@@ -85,7 +88,7 @@ export interface AsideFacts {
 }
 
 /** What to say about words that were put aside, and what can be done about them. */
-export function asideNotice(aside: Pick<Aside, 'kind' | 'patch'>, facts: AsideFacts): AsideNotice {
+export function asideNotice(aside: Pick<Aside, 'kind' | 'patch' | 'about'>, facts: AsideFacts): AsideNotice {
   const quote = `“${quoteOf(aside.patch)}”`;
   const who = facts.otherName || 'The other phone';
   if (aside.kind === 'homeless') {
@@ -94,12 +97,15 @@ export function asideNotice(aside: Pick<Aside, 'kind' | 'patch'>, facts: AsideFa
   if (aside.kind === 'refused') {
     return { message: `The ${facts.year} card is kept now and takes no new ideas. You wrote: ${quote}`, act: 'Copy it', end: 'Let it go' };
   }
+  if (facts.sealed) return { message: `${who} has since sealed that square.`, description: `Yours was: ${quote}`, end: 'Let it go' };
   const theirs = facts.otherName ? `${facts.otherName}'s` : "The other phone's";
-  if (facts.sealed) return { message: `${who} has sealed something in ${facts.label} since.`, description: `Yours was: ${quote}`, end: 'Let it go' };
+  // By the name it had for both of them. The squares have no numbers a person could look for.
+  const idea = quoteOf({ title: aside.about?.title });
+  const message = `You both changed ${idea ? `“${idea}”` : 'the same square'}. ${theirs} words are on the card.`;
   // Words that were taken away again on this phone are nothing to put back.
-  if (quoteOf(aside.patch) === '') return { message: `You both changed ${facts.label}. ${theirs} words are on the card.`, end: 'Fine' };
+  if (quoteOf(aside.patch) === '') return { message, end: 'Fine' };
   return {
-    message: `You both changed ${facts.label}. ${theirs} words are on the card.`,
+    message,
     description: `Yours: ${quote}`,
     act: 'Use mine',
     end: 'Keep theirs',

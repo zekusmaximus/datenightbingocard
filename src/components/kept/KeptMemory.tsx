@@ -1,17 +1,17 @@
 // A date that happened, on last year's card: when it was, how it was, its photos, a
 // line from each of them and the notes they wrote at the time. All of it can still be
 // added to after the card is kept; only the idea itself is fixed.
-import { useCallback, useId, useLayoutEffect, useRef } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Dabs } from '@/components/square/Dabs';
 import { DateStamp } from '@/components/square/DateStamp';
 import { LinesEditor } from '@/components/square/LinesEditor';
 import { PhotoStrip } from '@/components/square/PhotoStrip';
+import { useSquareSaver } from '@/components/square/SheetSaver';
 import { notify } from '@/lib/notify';
 import { skinFor } from '@/lib/skin';
 import { useCard } from '@/stores/card';
 import type { Board, Square, SquarePatch } from '@/types';
 import { happenedText } from './kept';
-import { useSavedText } from './useSavedText';
 
 interface KeptMemoryProps {
   board: Board;
@@ -25,17 +25,17 @@ export function KeptMemory({ board, square, onLift }: KeptMemoryProps) {
   const teaser = (square.teaser ?? '').trim();
   const when = happenedText(board, square.completed_at);
 
-  const patch = useCallback(
-    (fields: SquarePatch) => {
-      useCard
-        .getState()
-        .patchSquare(square.id, fields)
-        .catch((error: unknown) => notify.error(error));
-    },
-    [square.id],
-  );
+  const patch = (fields: SquarePatch) => {
+    useCard
+      .getState()
+      .patchSquare(square.id, fields)
+      .catch((error: unknown) => notify.error(error));
+  };
 
-  const notes = useSavedText(square.date_notes, (value) => patch({ date_notes: value }));
+  const saver = useSquareSaver(square.id);
+  // The notes follow the card, except while somebody is typing here.
+  const [typed, setTyped] = useState<string | null>(null);
+  const notes = typed ?? square.date_notes ?? '';
 
   // The notes grow with what is written, so a long one reads whole instead of in a slot.
   const notesRef = useRef<HTMLTextAreaElement>(null);
@@ -44,7 +44,7 @@ export function KeptMemory({ board, square, onLift }: KeptMemoryProps) {
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
-  }, [notes.text]);
+  }, [notes]);
 
   return (
     <div>
@@ -82,10 +82,17 @@ export function KeptMemory({ board, square, onLift }: KeptMemoryProps) {
           // It sizes itself; the kit's drag handle would only fight that.
           style={{ resize: 'none' }}
           rows={3}
-          value={notes.text}
+          value={notes}
           maxLength={4000}
-          onChange={(e) => notes.onChange(e.target.value)}
-          onBlur={notes.onBlur}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            const text = e.target.value.trim();
+            saver.save({ date_notes: text === '' ? null : text });
+          }}
+          onBlur={() => {
+            saver.flush();
+            setTyped(null);
+          }}
         />
       </div>
 

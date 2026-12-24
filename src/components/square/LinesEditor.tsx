@@ -54,20 +54,16 @@ interface LineFieldProps {
 function LineField({ label, value, placeholder, autoFocus = false, onType, onLeave }: LineFieldProps) {
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
-  const focused = useRef(false);
-  const [draft, setDraft] = useState(value);
-
-  // What the other phone writes shows up here, unless this phone is in the middle of typing.
-  useEffect(() => {
-    if (!focused.current) setDraft(value);
-  }, [value]);
+  // What the other phone writes shows up here, unless somebody is in the middle of typing.
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? value;
 
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
-  }, [draft]);
+  }, [text]);
 
   useEffect(() => {
     // An iPhone may move: that is how it brings the field above its keyboard.
@@ -81,7 +77,7 @@ function LineField({ label, value, placeholder, autoFocus = false, onType, onLea
     }
   };
 
-  const count = nearlyFull(draft.length, LINE_MAX);
+  const count = nearlyFull(text.length, LINE_MAX);
 
   return (
     <div>
@@ -95,23 +91,20 @@ function LineField({ label, value, placeholder, autoFocus = false, onType, onLea
         className="field scroll-mb-6 scroll-mt-28"
         // One line that wraps: the shared textarea rules (a tall minimum, a resize grip) do not apply.
         style={{ minHeight: 0, resize: 'none', overflow: 'hidden' }}
-        value={draft}
+        value={text}
         maxLength={LINE_MAX}
         placeholder={placeholder}
         enterKeyHint="done"
         autoCapitalize="sentences"
-        onFocus={() => {
-          focused.current = true;
-        }}
         onBlur={() => {
-          focused.current = false;
           onLeave();
+          setTyped(null);
         }}
         onKeyDown={onKeyDown}
         onChange={(e) => {
-          const text = singleLine(e.target.value);
-          setDraft(text);
-          onType(text);
+          const next = singleLine(e.target.value);
+          setTyped(next);
+          onType(next);
         }}
       />
       {count && <p className="field-hint text-right">{count}</p>}

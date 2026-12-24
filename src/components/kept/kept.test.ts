@@ -12,7 +12,6 @@ import {
   nextCard,
   nextYearLine,
   startingDay,
-  textToSave,
 } from './kept';
 
 const square = (boardId: string, position: number, extra: Partial<Square> = {}): Square => ({
@@ -177,18 +176,5 @@ describe('bringing an idea forward', () => {
     expect(landingSquare(squares, 'b27')?.id).toBe('b27-3');
     const full = squares.filter((s) => s.status !== 'empty');
     expect(landingSquare(full, 'b27')).toBeNull();
-  });
-});
-
-describe('a field that saves itself', () => {
-  it('keeps a trailing space until the field is left', () => {
-    expect(textToSave('We burned the first pot ', false)).toBe('We burned the first pot ');
-    expect(textToSave('  We burned the first pot \n', true)).toBe('We burned the first pot');
-  });
-
-  it('sends nothing for only spaces', () => {
-    expect(textToSave('   ', false)).toBe('');
-    expect(textToSave(' \n ', true)).toBe('');
-    expect(textToSave('', true)).toBe('');
   });
 });

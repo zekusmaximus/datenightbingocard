@@ -10,6 +10,10 @@ const SIGNED_URL_SECONDS = 60 * 60 * 24 * 7;
 
 // ---------------------------------------------------------------- session
 
+/** The sign-in the last request was made with, or null before the first and without one. */
+let signedIn: string | null = null;
+export const signedInAs = (): string | null => signedIn;
+
 /**
  * Who this phone is signed in as, or null when it has no sign-in. Throws "offline" when
  * there is one but it has run out and cannot be renewed just now: that is not the same
@@ -17,13 +21,13 @@ const SIGNED_URL_SECONDS = 60 * 60 * 24 * 7;
  */
 export async function currentUserId(): Promise<string | null> {
   const { data, error } = await supabase.auth.getSession();
-  if (data.session) return data.session.user.id;
+  if (data.session) return (signedIn = data.session.user.id);
   if (error) {
     const e = toDataError(error, "Couldn't check whether this phone is signed in.");
     if (e.kind === 'offline') throw e;
     // The server no longer accepts this sign-in; the client has already let go of it.
   }
-  return null;
+  return (signedIn = null);
 }
 
 /**
@@ -43,7 +47,7 @@ export async function signInThisPhone(): Promise<string> {
   if (existing) return existing;
   const { data, error } = await supabase.auth.signInAnonymously();
   if (error || !data.user) throw toDataError(error, "Couldn't sign this phone in. Try again in a moment.");
-  return data.user.id;
+  return (signedIn = data.user.id);
 }
 
 // ---------------------------------------------------------------- reading
@@ -194,7 +198,8 @@ export async function markCardOpened(boardId: string): Promise<void> {
   if (error) throw toDataError(error, "Couldn't save that the card was opened.");
 }
 
-export async function setMyPersona(boardId: string, persona: Persona): Promise<void> {
+/** Null takes back what was said: the phone asks again. */
+export async function setMyPersona(boardId: string, persona: Persona | null): Promise<void> {
   await asThisPhone();
   const { error } = await supabase.rpc('set_my_persona', { p_board_id: boardId, p_persona: persona });
   if (error) throw toDataError(error, "Couldn't save whose phone this is.");
@@ -216,11 +221,17 @@ export async function updateBoard(boardId: string, patch: BoardPatch): Promise<B
 
 // ---------------------------------------------------------------- squares
 
-export async function updateSquare(squareId: string, patch: SquarePatch): Promise<Square> {
+/**
+ * Saves a change to a square that is still as this phone last saw it: `seen` is the
+ * updated_at of the row the change was made to. Null when anything in the square has been
+ * changed since; nothing has been written then, and what the change may still do to the
+ * square as it is now has to be worked out first.
+ */
+export async function updateSquare(squareId: string, patch: SquarePatch, seen: string): Promise<Square | null> {
   await asThisPhone();
-  const { data, error } = await supabase.from('squares').update(patch).eq('id', squareId).select('*').single();
-  if (error || !data) throw toDataError(error, "Couldn't save that. Check your connection and try again.");
-  return data as unknown as Square;
+  const { data, error } = await supabase.from('squares').update(patch).eq('id', squareId).eq('updated_at', seen).select('*');
+  if (error) throw toDataError(error, "Couldn't save that. Check your connection and try again.");
+  return ((data ?? [])[0] ?? null) as unknown as Square | null;
 }
 
 /**
@@ -273,6 +284,25 @@ export async function savePrize(boardId: string, rung: PrizeRung, patch: PrizePa
     .single();
   if (error || !data) throw toDataError(error, "Couldn't save the envelope. Check your connection and try again.");
   return data as unknown as Prize;
+}
+
+/**
+ * Puts a sentence into an envelope that still says `over` (null for nothing). Null, with
+ * nothing changed, if another one got there first: nobody's sentence is replaced unseen.
+ */
+export async function sealPrize(boardId: string, rung: PrizeRung, patch: PrizePatch, over: string | null): Promise<Prize | null> {
+  const failed = "Couldn't save the envelope. Check your connection and try again.";
+  await asThisPhone();
+  const row = supabase.from('prizes').update(patch).eq('board_id', boardId).eq('rung', rung);
+  const { data, error } = await (over === null ? row.is('text', null) : row.eq('text', over)).select('*');
+  if (error) throw toDataError(error, failed);
+  if (data.length > 0) return data[0] as unknown as Prize;
+  if (over !== null) return null;
+  // Nothing was ever written for this one: there is no row to change yet.
+  const made = await supabase.from('prizes').insert({ board_id: boardId, rung, ...patch }).select('*').single();
+  if (made.error?.code === '23505') return null;
+  if (made.error || !made.data) throw toDataError(made.error, failed);
+  return made.data as unknown as Prize;
 }
 
 // ---------------------------------------------------------------- photos

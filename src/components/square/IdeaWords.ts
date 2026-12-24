@@ -2,6 +2,7 @@
 // tidied, and what filling a square from the deck or from last year's card writes.
 import type { CalledIdea } from '@/components/caller/IdeaCaller';
 import { isSealedFor, openIdeas, squaresOf } from '@/lib/cards';
+import { NOTHING_IN_IT, isBlank } from '@/lib/outbox';
 import type { Persona, Square, SquarePatch } from '@/types';
 
 export const TITLE_MAX = 60;
@@ -93,14 +94,14 @@ export function fromLastYear(idea: Square): IdeaFields {
   };
 }
 
-/** "Clear this square": the idea goes and the square is blank again. */
-export const CLEARED: SquarePatch = {
-  title: null,
-  teaser: null,
-  description: null,
-  tags: [],
-  is_surprise: false,
-  author: null,
-  carried_from: null,
-  planned_for: null,
-};
+/**
+ * "Clear this square": the idea goes and the square is blank again. So does what is left of
+ * a date whose daub was lifted, or the next date there would come with its lines. (That the
+ * square counts as empty then follows from the title, as always.)
+ */
+export const CLEARED: SquarePatch = (({ status: _status, ...everything }) => everything)({ ...NOTHING_IN_IT });
+
+/** Whether an idea that is about to be cleared still has something of a date on it: its lines, its notes, how it was. */
+export function hasMemories(square: Square): boolean {
+  return [square.line_a, square.line_b, square.date_notes, square.vibe_rating].some((value) => !isBlank(value));
+}

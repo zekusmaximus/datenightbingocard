@@ -44,8 +44,10 @@ const settled = () => vi.advanceTimersByTimeAsync(0);
 const patchBoard = vi.fn(async (_id: string, patch: Partial<Board>) => {
   useCard.setState({ boards: [board(patch)] });
 });
-const savePrize = vi.fn(async (_id: string, _rung: string, patch: Partial<Prize>) => {
+const sealPrize = vi.fn(async (_id: string, _rung: string, patch: Partial<Prize>, over: string | null) => {
+  if (sentence() !== over) return false;
   useCard.setState({ prizes: [envelope(null, patch)] });
+  return true;
 });
 const line = () => useCard.getState().boards[0]?.dedication ?? null;
 const sentence = () => useCard.getState().prizes[0]?.text ?? null;
@@ -62,7 +64,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
-  useCard.setState({ phase: 'ready', boards: [board()], prizes: [], syncedAt: 0, patchBoard, savePrize } as never);
+  useCard.setState({ phase: 'ready', boards: [board()], prizes: [], syncedAt: 0, patchBoard, sealPrize } as never);
   stop = startDrafts();
 });
 afterEach(() => {
@@ -223,7 +225,7 @@ describe('an envelope', () => {
     keepDraft(ENVELOPE, 'A weekend away.', null);
     await vi.advanceTimersByTimeAsync(5000);
     await fetchCards();
-    expect(savePrize).not.toHaveBeenCalled();
+    expect(sealPrize).not.toHaveBeenCalled();
     expect(await sealDraft(ENVELOPE)).toBe(true);
     expect(sentence()).toBe('A weekend away.');
 
@@ -237,7 +239,7 @@ describe('an envelope', () => {
     vi.mocked(lookAgain).mockResolvedValueOnce(false);
     keepDraft(ENVELOPE, 'A weekend away.', null);
     expect(await sealDraft(ENVELOPE)).toBe(false);
-    expect(savePrize).not.toHaveBeenCalled();
+    expect(sealPrize).not.toHaveBeenCalled();
     await fetchCards();
     expect(sentence()).toBe('A weekend away.');
   });
@@ -250,6 +252,19 @@ describe('an envelope', () => {
     });
     expect(await sealDraft(ENVELOPE)).toBe(false);
     expect(sentence()).toBe('A dog.');
+    expect(await insistOnDraft(ENVELOPE)).toBe(true);
+    expect(sentence()).toBe('A weekend away.');
+  });
+
+  it('does not cover one that gets there while this one is on its way', async () => {
+    keepDraft(ENVELOPE, 'A weekend away.', null);
+    sealPrize.mockImplementationOnce(async () => {
+      useCard.setState({ prizes: [envelope('A dog.')] });
+      return false;
+    });
+    expect(await sealDraft(ENVELOPE)).toBe(false);
+    expect(sentence()).toBe('A dog.');
+    // Asked, and answered: now it may.
     expect(await insistOnDraft(ENVELOPE)).toBe(true);
     expect(sentence()).toBe('A weekend away.');
   });

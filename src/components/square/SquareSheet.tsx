@@ -14,6 +14,7 @@ import { Sheet } from '@/components/Sheet';
 import { fx, type FxPoint } from '@/components/fx/fx';
 import { Ball } from '@/components/ink/Ball';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { on } from '@/lib/bus';
 import { callNumber } from '@/lib/callNumbers';
 import { yearDigits } from '@/lib/cardCopy';
 import { isBeingPrepared, isSealedByMe } from '@/lib/cards';
@@ -21,12 +22,12 @@ import { notify } from '@/lib/notify';
 import { skinFor } from '@/lib/skin';
 import { buzz, play } from '@/lib/sound';
 import { tonightOrToday } from '@/lib/tonight';
-import { isBeingWritten, useBoard, useCard, useMyPersona, useSquare } from '@/stores/card';
+import { isBeingWritten, useBoard, useCard, useMyPersona, useSquare, useSquarePhotos } from '@/stores/card';
 import { otherPersona, personaName, type Board, type Square, type SquarePatch } from '@/types';
 import { HoldToDaub } from './HoldToDaub';
 import { IdeaForm, type IdeaField } from './IdeaForm';
 import { IdeaView } from './IdeaView';
-import { CLEARED } from './IdeaWords';
+import { CLEARED, hasMemories } from './IdeaWords';
 import { SheetActions, type SheetAction } from './SheetActions';
 import { SheetHeader } from './SheetHeader';
 import { useKeyboardUp } from './SheetKeyboard';
@@ -105,7 +106,11 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
   // A view kept on screen for a beat after the card has already moved on (ink landing, foil falling).
   const [held, setHeld] = useState<View | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
-  const [asking, setAsking] = useState<'clear' | 'lift' | null>(null);
+  /** A question on top of the sheet, and the idea it is about. */
+  const [asking, setAsking] = useState<{ what: 'clear' | 'lift'; title: string | null } | null>(null);
+  // The other phone can answer it first: a date that was daubed meanwhile is not to be
+  // cleared by a button that was put up for an idea.
+  if (asking && (asking.title !== square.title || !actions[asking.what])) setAsking(null);
   const [ringKey, setRingKey] = useState(0);
 
   const header = useRef<HTMLDivElement>(null);
@@ -281,7 +286,7 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
         break;
       case 'clear':
       case 'lift':
-        setAsking(action);
+        setAsking({ what: action, title: square.title });
         break;
     }
   };
@@ -371,6 +376,13 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
     ) : undefined;
 
   const showMore = held === null && view !== 'form' && !(view === 'sealed' && mode !== 'sealed') && hasActions(actions);
+  // While a view is held its button is gone, but what is on the page stays where it is.
+  const [hadMore, setHadMore] = useState(showMore);
+  if (held === null && hadMore !== showMore) setHadMore(showMore);
+
+  const photos = useSquarePhotos(square.id).length;
+  const photosOnTheWay = useCard((s) => s.waitingPhotos.some((p) => p.squareId === square.id));
+  const wasDaubed = hasMemories(square) || photos > 0 || photosOnTheWay;
 
   return (
     <>
@@ -394,22 +406,27 @@ function OpenSquare({ square, board, open, onClose }: { square: Square; board: B
           title={title}
           onMore={showMore ? () => setActionsOpen(true) : undefined}
           moreRef={moreButton}
+          keepPlace={held !== null && hadMore}
         />
         {body}
       </Sheet>
 
       <SheetActions open={actionsOpen} onOpenChange={closeActions} title={title} actions={actions} otherName={otherName} onPick={pick} />
       <Confirm
-        open={asking === 'clear'}
+        open={asking?.what === 'clear'}
         onOpenChange={(next) => !next && setAsking(null)}
         title="Clear this square?"
-        body="The idea goes and the square is blank again. This cannot be taken back."
-        confirmLabel="Clear this square"
+        body={
+          wasDaubed
+            ? 'The idea goes, and so do the photos, lines and notes from when it was daubed. This cannot be taken back.'
+            : 'The idea goes and the square is blank again. This cannot be taken back.'
+        }
+        confirmLabel="Clear it"
         danger
         onConfirm={clearSquare}
       />
       <Confirm
-        open={asking === 'lift'}
+        open={asking?.what === 'lift'}
         onOpenChange={(next) => !next && setAsking(null)}
         title="Lift the daub?"
         body="The ink comes off. Your photos and lines stay."
@@ -436,13 +453,25 @@ export function SquareSheet({ squareId, onClose }: SquareSheetProps) {
     return square && board && skinFor(board) === 'hall' ? square.id : null;
   });
 
+  // An idea that had to go to another square takes its sheet along as it is: somebody may
+  // be typing in it.
+  const moved = useRef<{ from: string; to: string } | null>(null);
+  useEffect(
+    () =>
+      on('ideaMoved', (move) => {
+        moved.current = move;
+      }),
+    [],
+  );
+
   // The sheet slides away after its square id is gone, so the last square stays in it
-  // until then. Every visit starts the sheet afresh (`visit` is part of its key).
+  // until then. Every visit starts the sheet afresh (`visit` is its key).
   const [shown, setShown] = useState({ id: openId, open: openId !== null, visit: 0 });
   if (shown.open !== (openId !== null) || (openId !== null && openId !== shown.id)) {
-    setShown({ id: openId ?? shown.id, open: openId !== null, visit: openId !== null ? shown.visit + 1 : shown.visit });
+    const along = shown.open && moved.current?.from === shown.id && moved.current.to === openId;
+    setShown({ id: openId ?? shown.id, open: openId !== null, visit: openId !== null && !along ? shown.visit + 1 : shown.visit });
   }
 
   if (shown.id === null) return null;
-  return <Visit key={`${shown.id}:${shown.visit}`} squareId={shown.id} open={shown.open} onClose={onClose} />;
+  return <Visit key={shown.visit} squareId={shown.id} open={shown.open} onClose={onClose} />;
 }

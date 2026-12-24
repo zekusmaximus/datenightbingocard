@@ -13,9 +13,14 @@ interface SheetHeaderProps {
   /** Opens the square's actions. Omit when there are none. */
   onMore?: () => void;
   moreRef?: Ref<HTMLButtonElement>;
+  /** Leaves the button's place empty while it is away for a moment, so the title is not set anew around it. */
+  keepPlace?: boolean;
 }
 
-export const SheetHeader = forwardRef<HTMLDivElement, SheetHeaderProps>(function SheetHeader({ letter, title, onMore, moreRef }, ref) {
+export const SheetHeader = forwardRef<HTMLDivElement, SheetHeaderProps>(function SheetHeader(
+  { letter, title, onMore, moreRef, keepPlace = false },
+  ref,
+) {
   return (
     // The right padding leaves room for the sheet's close button, which sits on this line.
     // Sticky offsets are measured from inside the scroller's padding, so -top-2 (with the
@@ -31,7 +36,7 @@ export const SheetHeader = forwardRef<HTMLDivElement, SheetHeaderProps>(function
       <h2 tabIndex={-1} className={cn('t-title min-w-0 flex-1 break-words py-1 outline-none', titleSizeClass(title))}>
         {title}
       </h2>
-      {onMore && (
+      {onMore ? (
         <button
           ref={moreRef}
           type="button"
@@ -41,6 +46,8 @@ export const SheetHeader = forwardRef<HTMLDivElement, SheetHeaderProps>(function
         >
           <Glyph name="more" />
         </button>
+      ) : (
+        keepPlace && <span aria-hidden="true" className="h-11 w-11 flex-none" />
       )}
     </div>
   );

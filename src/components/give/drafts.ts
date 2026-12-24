@@ -186,13 +186,17 @@ function onCard({ boardId, rung }: DraftFor): string | null {
   return storedLine(boards.find((b) => b.id === boardId)?.dedication ?? '');
 }
 
-function put({ boardId, rung }: DraftFor, words: string | null): Promise<void> {
-  const { boards, prizes, patchBoard, savePrize } = useCard.getState();
-  if (!rung) return patchBoard(boardId, { dedication: words });
+/** False if a sentence from somewhere else got into the envelope first. */
+async function put({ boardId, rung }: DraftFor, words: string | null): Promise<boolean> {
+  const { boards, prizes, patchBoard, sealPrize } = useCard.getState();
+  if (!rung) {
+    await patchBoard(boardId, { dedication: words });
+    return true;
+  }
   const board = boards.find((b) => b.id === boardId);
   const prize = prizes.find((p) => p.board_id === boardId && p.rung === rung);
   const giver = prize || !board ? (prize?.giver ?? null) : defaultGiver(rung, board);
-  return savePrize(boardId, rung, { giver, text: words, sealed_at: now().toISOString() });
+  return sealPrize(boardId, rung, { giver, text: words, sealed_at: now().toISOString() }, prize?.text ?? null);
 }
 
 /** This phone has not heard from the card for a while: it may say something else by now. */
@@ -219,7 +223,11 @@ async function attempt(key: string): Promise<void> {
 
   change(key, { over: [...draft.over, words] });
   try {
-    await put(draft, words);
+    if (!(await put(draft, words))) {
+      // Once this phone knows of it, the form asks which one stays.
+      if (!(await lookAgain())) wait(key);
+      return;
+    }
   } catch (error) {
     if (!isRefusal(error)) return wait(key);
     drop(key);
@@ -282,7 +290,8 @@ export function startDrafts(): () => void {
       if (leftCodes() !== null) for (const key of Object.keys(drafts)) drop(key);
       return;
     }
-    if (phase !== 'ready') return;
+    // No card at all is what a phone sees whose new sign-in is not back on it yet.
+    if (phase !== 'ready' || boards.length === 0) return;
     for (const [key, draft] of Object.entries(drafts)) if (outlived(draft, boards, prizes)) drop(key);
     if (syncedAt === null || syncedAt === fetchedAt) return;
     fetchedAt = syncedAt;

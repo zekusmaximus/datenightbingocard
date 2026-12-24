@@ -1,11 +1,13 @@
 // Writing or rewriting an idea on last year's card while it is still the current one.
-// Three plain fields that save as they are typed; once the card is kept the database
-// refuses these changes, so this form is never shown there.
-import { useCallback, useId } from 'react';
-import { notify } from '@/lib/notify';
-import { useCard } from '@/stores/card';
-import type { Persona, Square, SquarePatch } from '@/types';
-import { useSavedText } from './useSavedText';
+// Three plain fields that save as they are typed, the way the newer card's form does (see
+// SheetSaver). Once the card is kept the database takes no more ideas, so this form is
+// never shown there.
+import { useEffect, useId, useState } from 'react';
+import { PLAN_MAX, TEASER_MAX, TITLE_MAX, cleanText } from '@/components/square/IdeaWords';
+import { useSquareSaver } from '@/components/square/SheetSaver';
+import { isBlank } from '@/lib/outbox';
+import { isBeingWritten } from '@/stores/card';
+import type { Persona, Square } from '@/types';
 
 interface KeptIdeaFormProps {
   square: Square;
@@ -15,30 +17,31 @@ interface KeptIdeaFormProps {
   autoFocus?: boolean;
 }
 
+type Field = 'title' | 'teaser' | 'plan';
+
 export function KeptIdeaForm({ square, persona, autoFocus = false }: KeptIdeaFormProps) {
   const id = useId();
+  const saver = useSquareSaver(square.id);
 
-  const patch = useCallback(
-    (fields: SquarePatch) => {
-      const { patchSquare, refresh } = useCard.getState();
-      patchSquare(square.id, fields).catch(async (error: unknown) => {
-        // The next card may have been given while this was being written: from then on this
-        // one is kept, and the phone is on its way to the new one. No complaints there.
-        await refresh({ quiet: true });
-        const kept = useCard.getState().boards.some((b) => b.id === square.board_id && b.archived_at !== null);
-        if (!kept) notify.error(error);
-      });
-    },
-    [square.id, square.board_id],
-  );
+  // A new idea stays on this phone until the form is left. Then it goes on the card, and if
+  // the other person has written in the same square meanwhile, into the next blank one.
+  const [fresh] = useState(() => isBlank(square.title) || isBeingWritten(square.id));
+  useEffect(() => saver.keepHere(fresh), [saver, fresh]);
 
-  const title = useSavedText(square.title, (value) => {
-    // Whoever first puts words on a blank square wrote it.
-    const firstWords = value !== null && (square.title ?? '').trim() === '' && square.author === null && persona !== null;
-    patch(firstWords ? { title: value, author: persona } : { title: value });
-  });
-  const teaser = useSavedText(square.teaser, (value) => patch({ teaser: value }));
-  const plan = useSavedText(square.description, (value) => patch({ description: value }));
+  /** What is in a field that is being typed in. Every other field shows the card. */
+  const [typed, setTyped] = useState<Partial<Record<Field, string>>>({});
+  const title = typed.title ?? square.title ?? '';
+  const teaser = typed.teaser ?? square.teaser ?? '';
+  const plan = typed.plan ?? square.description ?? '';
+
+  const type = (field: Field, text: string) => setTyped((t) => ({ ...t, [field]: text }));
+  const leave = (field: Field) => {
+    saver.flush();
+    setTyped((t) => ({ ...t, [field]: undefined }));
+  };
+
+  /** Whoever first puts words on a blank square wrote it. */
+  const saveTitle = (words: string | null) => saver.save(fresh ? { title: words, author: words === null ? null : persona } : { title: words });
 
   return (
     <div className="flex flex-col gap-4">
@@ -49,13 +52,22 @@ export function KeptIdeaForm({ square, persona, autoFocus = false }: KeptIdeaFor
         <input
           id={`${id}-title`}
           className="field"
-          value={title.text}
-          maxLength={60}
+          value={title}
+          maxLength={TITLE_MAX}
           autoFocus={autoFocus}
           autoComplete="off"
           enterKeyHint="next"
-          onChange={(e) => title.onChange(e.target.value)}
-          onBlur={title.onBlur}
+          onChange={(e) => {
+            type('title', e.target.value);
+            const words = cleanText(e.target.value, TITLE_MAX);
+            // An idea keeps its old title while that is being retyped: without one it would
+            // be off the card. It goes when the field is left empty.
+            if (words !== null || fresh) saveTitle(words);
+          }}
+          onBlur={() => {
+            if (!fresh && typed.title !== undefined && isBlank(typed.title)) saveTitle(null);
+            leave('title');
+          }}
         />
       </div>
 
@@ -66,13 +78,16 @@ export function KeptIdeaForm({ square, persona, autoFocus = false }: KeptIdeaFor
         <input
           id={`${id}-teaser`}
           className="field"
-          value={teaser.text}
-          maxLength={80}
+          value={teaser}
+          maxLength={TEASER_MAX}
           autoComplete="off"
           enterKeyHint="next"
           aria-describedby={`${id}-teaser-hint`}
-          onChange={(e) => teaser.onChange(e.target.value)}
-          onBlur={teaser.onBlur}
+          onChange={(e) => {
+            type('teaser', e.target.value);
+            saver.save({ teaser: cleanText(e.target.value, TEASER_MAX) });
+          }}
+          onBlur={() => leave('teaser')}
         />
         <p id={`${id}-teaser-hint`} className="field-hint">
           A line to look forward to.
@@ -87,10 +102,13 @@ export function KeptIdeaForm({ square, persona, autoFocus = false }: KeptIdeaFor
           id={`${id}-plan`}
           className="field"
           rows={4}
-          value={plan.text}
-          maxLength={600}
-          onChange={(e) => plan.onChange(e.target.value)}
-          onBlur={plan.onBlur}
+          value={plan}
+          maxLength={PLAN_MAX}
+          onChange={(e) => {
+            type('plan', e.target.value);
+            saver.save({ description: cleanText(e.target.value, PLAN_MAX) });
+          }}
+          onBlur={() => leave('plan')}
         />
       </div>
     </div>

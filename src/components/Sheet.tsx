@@ -78,6 +78,9 @@ export function Sheet({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
+            // Unless the next sheet is up already, with the cursor in one of its fields.
+            const now = document.activeElement;
+            if (now && now !== document.body && !(event.currentTarget as Node).contains(now)) return;
             if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
           }}
           // A press on "Undo", or on "Bingo!" to be done with it, is not a press beside the

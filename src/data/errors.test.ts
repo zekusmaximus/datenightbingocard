@@ -10,7 +10,6 @@ describe('what a failed save means', () => {
   it('is a refusal only when the server will never take this change', () => {
     expect(isRefusal({ code: '23514', message: 'violates check constraint' })).toBe(true);
     expect(isRefusal({ code: '22001', message: 'value too long' })).toBe(true);
-    expect(isRefusal({ code: 'PGRST116', message: 'no rows returned' })).toBe(true);
     expect(isRefusal({ code: 'P0001', message: 'This card is kept' })).toBe(true);
   });
 
@@ -25,6 +24,8 @@ describe('what a failed save means', () => {
     expect(isRefusal({ name: 'TimeoutError', message: 'signal timed out' })).toBe(false);
     expect(isRefusal({ code: '57014', message: 'canceling statement due to statement timeout' })).toBe(false);
     expect(isRefusal({ code: 'PGRST301', message: 'JWT expired' })).toBe(false);
+    // No row to change: that says something about the sign-in, not about the change.
+    expect(isRefusal({ code: 'PGRST116', message: 'no rows returned' })).toBe(false);
     expect(isRefusal(new DataError('signed-out', 'This phone is signed out.'))).toBe(false);
     expect(isRefusal(null)).toBe(false);
     expect(isRefusal(undefined)).toBe(false);

@@ -204,6 +204,7 @@ export function IdeaForm({ board, square, persona, saver, fresh, focus = null, o
   const fillIn = (idea: SquarePatch) => {
     setTyped({});
     save(idea, true);
+    saver.flush();
   };
 
   const toggleSeal = () => {

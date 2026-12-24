@@ -105,15 +105,6 @@ export function landingSquare(squares: readonly Square[], newerBoardId: string):
   return blankSquares(squaresOf(squares, newerBoardId))[0] ?? null;
 }
 
-/**
- * What a self-saving text field sends. Only spaces is nothing; a trailing space is part
- * of what is being typed until the field is left.
- */
-export function textToSave(raw: string, leaving: boolean): string {
-  if (raw.trim() === '') return '';
-  return leaving ? raw.trim() : raw;
-}
-
 /** What a square says to a screen reader on last year's card. */
 export function describeKeptSquare(board: Pick<Board, 'year'>, square: Pick<Square, 'title' | 'status' | 'completed_at' | 'is_free'>): string {
   const title = (square.title ?? '').trim() || (square.is_free ? 'Free space' : '');

@@ -347,7 +347,7 @@ export type Database = {
       new_unique_couple_code: { Args: Record<PropertyKey, never>; Returns: string };
       photo_path_is_kept: { Args: { p_name: string }; Returns: boolean };
       regenerate_couple_code: { Args: { p_board_id: string }; Returns: string };
-      set_my_persona: { Args: { p_board_id: string; p_persona: string }; Returns: undefined };
+      set_my_persona: { Args: { p_board_id: string; p_persona: string | null }; Returns: undefined };
       start_next_year: { Args: { p_as_gift?: boolean; p_board_id: string; p_carry?: Json }; Returns: string };
       sync_my_cards: { Args: Record<PropertyKey, never>; Returns: string[] };
     };
