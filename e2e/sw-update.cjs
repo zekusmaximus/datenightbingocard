@@ -3,7 +3,7 @@
 // The "newer build" is a copy of the given one with another title and a changed
 // revision, so one build is enough.
 //
-//   node e2e/sw-update.cjs <dist> [--browser=webkit]
+//   node e2e/sw-update.cjs <dist> [--browser=webkit] [--port=4321]
 //
 // Needs the local Supabase stack, like e2e/edges.cjs. Takes about 40 seconds.
 const { spawn, execFileSync } = require('node:child_process');
@@ -15,8 +15,9 @@ const { launch, phone, sleep, STATE, ROOT, ENGINE } = require('./lib.cjs');
 const DIST = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? path.join(ROOT, 'dist'));
 const NEWER = fs.mkdtempSync(path.join(os.tmpdir(), 'date-bingo-newer-'));
 const TITLE = 'Date Bingo, newer';
-// Each engine has ports of its own, so both can be checked at the same time.
-const PORT = ENGINE === 'webkit' ? 4331 : 4321;
+// Two servers, on this port and the next. Each engine has its own, so both can be checked at
+// the same time.
+const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) ?? '').slice('--port='.length)) || (ENGINE === 'webkit' ? 4331 : 4321);
 
 function makeNewer() {
   fs.cpSync(DIST, NEWER, { recursive: true });
