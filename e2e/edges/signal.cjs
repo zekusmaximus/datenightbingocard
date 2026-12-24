@@ -16,14 +16,14 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     await t.change('ashley', 17, { status: 'completed', completed_at: '2027-02-14' });
     await context.setOffline(false);
     await page.getByText(/You both changed/).waitFor({ timeout: 15000 });
-    expect((await t.square(2)).title === 'Cook, from Ashley', 'her newer words were overwritten');
+    expect((await t.square(2)).title === 'Cook, from Ashley', "Ashley's newer words were overwritten");
     const other = await until('the edit that clashed with nothing', async () => {
       const row = await t.square(17);
       return row.title === 'Ice skating, then cocoa' && row;
     });
-    expect(other.status === 'completed' && other.completed_at === '2027-02-14', 'the late edit took her daub off');
+    expect(other.status === 'completed' && other.completed_at === '2027-02-14', "the late edit took Ashley's daub off");
     await page.getByRole('button', { name: 'Use mine' }).click();
-    await until('his words, once he chose them', async () => (await t.square(2)).title === 'Cook, from Jeff');
+    await until("Jeff's words, once chosen", async () => (await t.square(2)).title === 'Cook, from Jeff');
   });
 
   // Checks that hold a request back run without the service worker: in WebKit a request
@@ -99,7 +99,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     await t.change('ashley', 21, { title: 'Swim in the rain', status: 'filled', author: 'a' });
     await context.setOffline(false);
     await until('it to find a square', async () => (await t.square(24)).title === 'Lantern festival', 15000);
-    expect((await t.square(20)).title === 'Pizza night' && (await t.square(21)).title === 'Swim in the rain', 'it wrote over hers');
+    expect((await t.square(20)).title === 'Pizza night' && (await t.square(21)).title === 'Swim in the rain', "it wrote over Ashley's");
   });
 
   check('a refresh that was already on its way does not take a daub back', 'played', async (t) => {

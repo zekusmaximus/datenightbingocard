@@ -56,7 +56,7 @@ const IDEAS = [
 const DONE = {
   20: { completed_at: '2026-01-01', vibe_rating: 5, date_notes: 'We burned the first pot and started over. Ate it on the floor by the tree at midnight. Best start to a year.' },
   10: { completed_at: '2026-03-21', vibe_rating: 3, date_notes: 'Too early for most of the blooms, but the greenhouse was warm.' },
-  1: { completed_at: '2026-08-30', vibe_rating: 5, date_notes: 'Her bowl is the good one.' },
+  1: { completed_at: '2026-08-30', vibe_rating: 5, date_notes: 'Your bowl is the good one.' },
   14: { completed_at: '2026-08-30', vibe_rating: 4, date_notes: '' },
 };
 

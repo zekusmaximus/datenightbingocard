@@ -3,8 +3,8 @@ import { pickWords, trimWords } from './words';
 
 describe('which words to quote', () => {
   it('takes the first line that has anything in it, then the notes', () => {
-    expect(pickWords({ line_a: 'Hers.', line_b: 'His.', date_notes: 'Notes.' })).toBe('Hers.');
-    expect(pickWords({ line_a: '   ', line_b: 'His.', date_notes: 'Notes.' })).toBe('His.');
+    expect(pickWords({ line_a: 'From one.', line_b: 'From the other.', date_notes: 'Notes.' })).toBe('From one.');
+    expect(pickWords({ line_a: '   ', line_b: 'From the other.', date_notes: 'Notes.' })).toBe('From the other.');
     expect(pickWords({ line_a: null, line_b: null, date_notes: 'Notes.' })).toBe('Notes.');
   });
 
@@ -19,7 +19,7 @@ describe('which words to quote', () => {
 
 describe('how much of them to quote', () => {
   it('leaves a short note alone', () => {
-    expect(trimWords('Her bowl is the good one.')).toBe('Her bowl is the good one.');
+    expect(trimWords('Your bowl is the good one.')).toBe('Your bowl is the good one.');
     expect(trimWords('No full stop at all')).toBe('No full stop at all');
   });
 
@@ -35,8 +35,8 @@ describe('how much of them to quote', () => {
   });
 
   it('counts question marks, exclamation marks and closing quotes as sentence ends', () => {
-    expect(trimWords('He said "this is the best one yet, and I have had a lot of them." Then we went home.')).toBe(
-      'He said "this is the best one yet, and I have had a lot of them."',
+    expect(trimWords('You said "this is the best one yet, and I have had a lot of them." Then we went home.')).toBe(
+      'You said "this is the best one yet, and I have had a lot of them."',
     );
     expect(trimWords('You said it was the best night of the whole entire year so far! I agreed. Twice.')).toBe(
       'You said it was the best night of the whole entire year so far!',

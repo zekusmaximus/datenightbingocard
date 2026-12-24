@@ -211,7 +211,7 @@ test('couple codes are well formed and unpredictable enough', () => {
 let nextId;
 
 test('next year starts as a surprise: only the person preparing it can see it', async () => {
-  // Jeff's phone knows which person it is before he starts.
+  // Jeff's phone knows which person it is before the card is started.
   assert.ifError((await creator.rpc('set_my_persona', { p_board_id: boardId, p_persona: 'b' })).error);
 
   const { data: old } = await creator.from('squares').select('id, position, title, tags, teaser').eq('board_id', boardId).order('position');
@@ -426,7 +426,7 @@ test('a kept card can gain memories but cannot be wiped', async () => {
   const { error: rewrite } = await partner.from('squares').update({ title: 'Something else' }).eq('id', squares[5].id);
   assert.ok(rewrite);
   assert.ifError((await partner.from('squares').update({ status: 'completed', completed_at: '2026-10-17', line_a: 'We did do this one.' }).eq('id', squares[5].id)).error);
-  assert.ifError((await partner.from('squares').update({ date_notes: 'Her bowl is still the good one.', vibe_rating: 5 }).eq('id', squares[1].id)).error);
+  assert.ifError((await partner.from('squares').update({ date_notes: 'Your bowl is still the good one.', vibe_rating: 5 }).eq('id', squares[1].id)).error);
   assert.ifError((await partner.from('squares').update({ status: 'filled', completed_at: null }).eq('id', squares[5].id)).error);
   // Sending the unchanged title along with a memory is fine.
   assert.ifError((await partner.from('squares').update({ title: squares[1].title, vibe_rating: 5 }).eq('id', squares[1].id)).error);

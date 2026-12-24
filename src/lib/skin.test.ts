@@ -41,7 +41,7 @@ describe('who gets the opening', () => {
 
   it('plays once: not after this phone watched it, not after anyone opened the card', () => {
     expect(openingDecision(card(), { b27: true }, 'a')).toBe('no');
-    // Opened somewhere else already: her other browser, or his phone on the night.
+    // Opened somewhere else already: Ashley's other browser, or Jeff's phone on the night.
     expect(openingDecision(card({ opened_at: '2027-01-01T04:42:00Z' }), {}, 'a')).toBe('no');
   });
 

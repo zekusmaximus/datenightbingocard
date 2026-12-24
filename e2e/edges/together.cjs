@@ -46,9 +46,9 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     await closeSheet(ashley.page);
     await ashley.page.getByText(/You both wrote in the same square/).waitFor({ timeout: 9000 });
     await saved(t, 24, 'Pizza night');
-    const [his, hers] = [await t.square(20), await t.square(24)];
-    expect(his.title === 'Lantern festival' && his.teaser === 'By the river' && his.author === 'b', `his: ${JSON.stringify(his)}`);
-    expect(hers.teaser === 'Extra olives' && hers.author === 'a', `hers: ${JSON.stringify(hers)}`);
+    const [first, moved] = [await t.square(20), await t.square(24)];
+    expect(first.title === 'Lantern festival' && first.teaser === 'By the river' && first.author === 'b', `Jeff's: ${JSON.stringify(first)}`);
+    expect(moved.teaser === 'Extra olives' && moved.author === 'a', `Ashley's: ${JSON.stringify(moved)}`);
   });
 
   check('two forms closed in the same moment lose nothing', 'played', async (t) => {
@@ -73,7 +73,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     await type(jeff.page, 'Weekend in');
     await write(ashley.page, 20, 'P');
     await sleep(2000);
-    expect((await field(jeff.page).inputValue()) === 'Weekend in', 'his form was taken away from him');
+    expect((await field(jeff.page).inputValue()) === 'Weekend in', 'the form was taken away from Jeff');
     await type(ashley.page, 'icnic on the roof');
     await closeSheet(ashley.page);
     await saved(t, 20, 'Picnic on the roof');
@@ -82,8 +82,8 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     await saved(t, 24, 'Weekend in Lisbon');
     const row = await t.square(24);
     expect(row.is_surprise && row.revealed_at === null && row.author === 'b', `saved as ${JSON.stringify(row)}`);
-    await until('foil on her card', async () => (await tile(ashley.page, 24).getAttribute('data-state')) === 'sealed');
-    expect(!/Lisbon/.test(await ashley.page.evaluate(() => document.body.innerText)), 'she can read it');
+    await until("foil on Ashley's card", async () => (await tile(ashley.page, 24).getAttribute('data-state')) === 'sealed');
+    expect(!/Lisbon/.test(await ashley.page.evaluate(() => document.body.innerText)), 'Ashley can read it');
   });
 
   check('rewording a sealed idea never takes the foil off', 'played', async (t) => {
@@ -106,7 +106,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     await look();
     const row = await t.square(3);
     expect(row.is_surprise && row.revealed_at === null && row.author === 'b', `saved as ${JSON.stringify(row)}`);
-    expect([...seen].join() === 'sealed', `her tile went through ${[...seen].join(', ')}`);
+    expect([...seen].join() === 'sealed', `Ashley's tile went through ${[...seen].join(', ')}`);
   });
 
   check('changes to different parts of one idea both stay', 'played', async (t) => {
@@ -132,12 +132,12 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     await t.change('ashley', 20, { title: 'Tango lesson', status: 'filled', author: 'a' });
     await holdOn(jeff.page, daubRing(jeff.page), 900);
     await until('the ink on its new square', async () => (await t.square(24)).status === 'completed');
-    const hers = await t.square(20);
-    expect(hers.title === 'Tango lesson' && hers.status === 'filled', `hers became ${JSON.stringify(hers)}`);
+    const ashleys = await t.square(20);
+    expect(ashleys.title === 'Tango lesson' && ashleys.status === 'filled', `Ashley's became ${JSON.stringify(ashleys)}`);
     expect((await t.square(24)).title === 'Late dumplings', 'the ink went without the idea');
     await jeff.page.getByRole('button', { name: 'Undo' }).click();
     await until('the undo to find it there', async () => (await t.square(24)).status === 'filled');
-    expect((await t.square(20)).status === 'filled', 'the undo touched her square');
+    expect((await t.square(20)).status === 'filled', "the undo touched Ashley's square");
   });
 
   check('with no blank square left, an idea waits for the next one that comes free', 'played', async (t) => {
@@ -154,6 +154,6 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, editId
     await saved(t, 2, 'Balloon ride');
     expect((await t.square(2)).author === 'b', 'it lost its writer');
     await jeff.page.getByText(/“Balloon ride” has no square yet/).waitFor({ state: 'detached', timeout: 9000 });
-    expect((await everythingOn(jeff.page)).includes('Balloon ride'), 'it is not on his card');
+    expect((await everythingOn(jeff.page)).includes('Balloon ride'), "it is not on Jeff's card");
   });
 };

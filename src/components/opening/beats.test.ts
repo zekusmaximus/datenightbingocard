@@ -96,7 +96,7 @@ function card2026(): Square[] {
       date_notes: 'We burned the first pot and started over. Ate it on the floor by the tree at midnight. Best start to a year.',
     },
     10: { title: 'Botanical gardens', completed_at: '2026-03-21', date_notes: 'Too early for most of the blooms, but the greenhouse was warm.' },
-    1: { title: 'Pottery wheel class', completed_at: '2026-08-30', date_notes: 'Her bowl is the good one.' },
+    1: { title: 'Pottery wheel class', completed_at: '2026-08-30', date_notes: 'Your bowl is the good one.' },
     14: { title: 'Dance lesson', completed_at: '2026-08-30' },
   };
   return Array.from({ length: 25 }, (_, p) => square(p, done[p] ? { status: 'completed', ...done[p] } : {}));
@@ -164,7 +164,7 @@ describe('the beats', () => {
   it('quotes their words, trimmed, and leaves a wordless date wordless', () => {
     const { scenes } = buildScript(input());
     expect(scenes[0].words).toBe('We burned the first pot and started over. Ate it on the floor by the tree at midnight.');
-    expect(scenes[2].words).toBe('Her bowl is the good one.');
+    expect(scenes[2].words).toBe('Your bowl is the good one.');
     expect(scenes[3]).toMatchObject({ title: 'Dance lesson', month: 'August', words: null, aside: null, photo: null });
   });
 

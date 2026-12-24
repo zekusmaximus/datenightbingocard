@@ -162,15 +162,15 @@ const prefsFor = (persona, extra = {}) => ({
       await second.context.close();
 
       // The other person's phone, on the new app, before the card is given.
-      const hers = await phone(browser, { session: sandbox.ashley.session, prefs: prefsFor('a'), scale: 1 });
-      track("other person's phone", hers.problems);
-      await hers.page.goto(`${ORIGIN}/`, { waitUntil: 'load' });
-      await hers.page.locator('[data-kept-position="1"]').waitFor({ timeout: 15000 });
+      const partner = await phone(browser, { session: sandbox.ashley.session, prefs: prefsFor('a'), scale: 1 });
+      track("other person's phone", partner.problems);
+      await partner.page.goto(`${ORIGIN}/`, { waitUntil: 'load' });
+      await partner.page.locator('[data-kept-position="1"]').waitFor({ timeout: 15000 });
       await sleep(1500);
-      const seen = await hers.page.locator('body').innerText();
+      const seen = await partner.page.locator('body').innerText();
       if (/2027|somewhere else|Bring it/.test(seen)) throw new Error('the surprise shows on the other phone');
-      await shot(hers.page, 'other-phone-before-giving');
-      await hers.context.close();
+      await shot(partner.page, 'other-phone-before-giving');
+      await partner.context.close();
     });
 
     await step('the giver writes a line, checks the list and gives the card', jp, async () => {

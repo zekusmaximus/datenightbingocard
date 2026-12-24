@@ -158,7 +158,7 @@ export function openIdeas(squares: readonly Square[]): Square[] {
   return squares.filter((s) => s.status === 'filled' && !s.is_free && (s.title ?? '').trim() !== '');
 }
 
-/** How long "Jeff is writing" stands without another word from his phone. */
+/** How long "Jeff is writing" stands without another word from that phone. */
 export const WRITING_MS = 10 * 60 * 1000;
 
 /**

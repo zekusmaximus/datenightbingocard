@@ -11,7 +11,7 @@ module.exports = ({ check, expect, until, sleep, tile, sheet, closeSheet, holdOn
     expect(!(await ashley.page.evaluate(() => document.body.innerText + JSON.stringify(localStorage))).includes('Lantern'), "the words are on Ashley's phone");
     await sheet(jeff.page).getByRole('switch').click();
     await closeSheet(jeff.page);
-    await until('foil on her square', async () => (await tile(ashley.page, 20).getAttribute('data-state')) === 'sealed');
+    await until("foil on Ashley's square", async () => (await tile(ashley.page, 20).getAttribute('data-state')) === 'sealed');
     const row = await t.square(20);
     expect(row.title === 'Lantern festival' && row.is_surprise && row.author === 'b', `saved as ${JSON.stringify(row)}`);
   });
