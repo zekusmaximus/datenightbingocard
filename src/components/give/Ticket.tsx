@@ -74,10 +74,15 @@ export function Ticket({ board, link, variant = 'paper', className }: TicketProp
           <span
             aria-hidden="true"
             className="t-hall tabular flex select-all flex-wrap justify-center gap-x-[0.5em] font-extrabold leading-none text-hall"
-            style={{ fontSize: 'clamp(1.5rem, 7.4vw, 1.875rem)' }}
+            style={{ fontSize: paper ? 'clamp(1.5rem, 7.4vw, 1.875rem)' : '1.625rem' }}
           >
-            {groups.map((group, i) => (
-              <span key={i}>{group}</span>
+            {/* Two and two, so that a code without the room for one line never leaves one group alone. */}
+            {[groups.slice(0, 2), groups.slice(2)].map((pair, i) => (
+              <span key={i} className="flex gap-x-[0.5em]">
+                {pair.map((group, j) => (
+                  <span key={j}>{group}</span>
+                ))}
+              </span>
             ))}
           </span>
         </p>
